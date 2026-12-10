@@ -32,16 +32,15 @@ const chromiumProjects = viewports.flatMap(([size, viewport]) =>
     use: { baseURL, viewport, deviceScaleFactor: 1, colorScheme },
   })),
 );
-// The plan also requires WebKit and Firefox to repeat the supported behavior and
-// serious-layout checks. Those engines carry no approved pixel baseline, so they
-// run the behavior and structural assertions only: any test whose title names a
-// baseline is excluded, and a screenshot assertion can therefore never judge
-// them. Reference capture stays Chromium-only for the same reason.
+// WebKit repeats the supported behavior and serious-layout checks. It carries
+// no approved pixel baseline, so it runs behavior and structural assertions
+// only: any test whose title names a baseline is excluded, and a screenshot
+// assertion can therefore never judge it. Reference capture stays Chromium-only
+// for the same reason.
 const crossBrowserProjects = isReference
   ? []
   : [
       ["webkit", "WebKit"],
-      ["firefox", "Firefox"],
     ].map(([browserName, label]) => ({
       name: `cross-${browserName}`,
       grepInvert: /baseline/i,

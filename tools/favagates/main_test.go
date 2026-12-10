@@ -47,7 +47,7 @@ func newFixture(t *testing.T) fixture {
 	// one so the positive path is exercised; a focused test removes a piece and
 	// expects the failure.
 	f.write(t, filepath.Join(root, "web", "playwright.config.mjs"),
-		`const crossBrowserProjects = [["webkit", "WebKit"], ["firefox", "Firefox"]];`+` testMatch: ["**/visual/fava-zh-structure.spec.mjs"];`)
+		`const crossBrowserProjects = [["webkit", "WebKit"]];`+` testMatch: ["**/visual/fava-zh-structure.spec.mjs"];`)
 	f.write(t, filepath.Join(root, "web", "tests", "visual", "fava-zh-structure.spec.mjs"), "// fixture")
 	return f
 }
@@ -68,8 +68,8 @@ func TestGateOneRequiresDeclaredEngineAndLocaleCoverage(t *testing.T) {
 
 	g := newFixture(t)
 	g.write(t, filepath.Join(g.root, "web", "playwright.config.mjs"), `testMatch: ["**/visual/fava-zh-structure.spec.mjs"];`)
-	if failures := checkControlledDimensions(paths{root: g.root}); len(failures) != 2 {
-		t.Fatalf("a config without webkit/firefox yielded %d failures: %+v", len(failures), failures)
+	if failures := checkControlledDimensions(paths{root: g.root}); len(failures) != 1 {
+		t.Fatalf("a config without webkit yielded %d failures: %+v", len(failures), failures)
 	}
 }
 

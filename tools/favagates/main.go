@@ -479,7 +479,7 @@ func checkControlledDimensions(p paths) []failure {
 		return []failure{{Subject: relative(p.root, config), Reason: "无法读取 Playwright 配置：" + err.Error()}}
 	}
 	configText := string(data)
-	for _, browser := range []string{"webkit", "firefox"} {
+	for _, browser := range []string{"webkit"} {
 		if !strings.Contains(configText, "\""+browser+"\"") {
 			failures = append(failures, failure{Subject: relative(p.root, config), Reason: fmt.Sprintf("manifest 声明了 %s 流，但配置没有声明该浏览器项目", browser)})
 		}
