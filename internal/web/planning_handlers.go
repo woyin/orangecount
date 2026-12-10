@@ -91,8 +91,7 @@ func (s *Server) handlePlanningCommit(w http.ResponseWriter, r *http.Request, cu
 	result, err := s.authoring.Publish(current.ID, change)
 	if err != nil {
 		status := authoringStatus(err)
-		w.WriteHeader(status)
-		writeJSON(w, map[string]any{"published": false, "backup": result.Backup, "diagnostics": diagnosticsPayload(result.Build.Diagnostics, current.Graph())})
+		writeJSONStatus(w, status, map[string]any{"published": false, "backup": result.Backup, "diagnostics": diagnosticsPayload(result.Build.Diagnostics, current.Graph())})
 		return
 	}
 	writeJSON(w, map[string]any{"published": true, "snapshot_id": result.Build.Snapshot.ID, "backup": result.Backup})

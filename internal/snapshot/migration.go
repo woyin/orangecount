@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// ProfileSummary summarizes evaluation outcomes, error counts, and active extensions for one semantics profile.
 type ProfileSummary struct {
 	Profile    ledger.SemanticsProfile `json:"semantics_profile"`
 	Revision   string                  `json:"evaluation_revision"`
@@ -23,6 +24,7 @@ type ProfileSummary struct {
 	Extensions []string                `json:"active_extensions"`
 }
 
+// MigrationChange records a single difference between Legacy and V3 evaluation along a named dimension.
 type MigrationChange struct {
 	Dimension string `json:"dimension"`
 	Key       string `json:"key"`
@@ -43,6 +45,7 @@ type MigrationComparison struct {
 // InputIdentity binds a migration preview to the exact source graph bytes.
 func InputIdentity(graph *source.Graph) string { return snapshotID(graph) }
 
+// CompareSemantics evaluates graph under both Legacy and V3 semantics profiles and summarizes the differences.
 func CompareSemantics(graph *source.Graph, localDetails bool) MigrationComparison {
 	old := BuildGraphWithOptions(graph, BuildOptions{Evaluation: ledger.EvalOptions{SemanticsProfile: ledger.Legacy}})
 	new := BuildGraphWithOptions(graph, BuildOptions{Evaluation: ledger.EvalOptions{SemanticsProfile: ledger.V3}})

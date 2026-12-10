@@ -49,3 +49,55 @@ func BenchmarkWatchSignature(b *testing.B) {
 		_ = patrol.signature()
 	}
 }
+
+func TestSnapshotOptionsDefensiveCopy(t *testing.T) {
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	data := []byte("option \"title\" \"Demo\"\noption \"operating_currency\" \"USD\"\n2000-01-01 open Assets:Cash USD\n")
+	if err := os.WriteFile(entry, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	built := Build(entry)
+	if built.Snapshot == nil {
+		t.Fatalf("build failed: %+v", built.Diagnostics)
+	}
+	opts := built.Snapshot.Options()
+	if opts["title"] != "Demo" || opts["operating_currency"] != "USD" {
+		t.Fatalf("unexpected options: %+v", opts)
+	}
+	opts["title"] = "Mutated"
+	if got := built.Snapshot.Options()["title"]; got != "Demo" {
+		t.Fatalf("Options() was not a defensive copy: got %q", got)
+	}
+	var nilSnap *Snapshot
+	if got := nilSnap.Options(); got == nil || len(got) != 0 {
+		t.Fatalf("nil Snapshot.Options() = %#v, want empty non-nil map", got)
+	}
+}
+
+func BenchmarkSnapshotOptionsVsEvaluation(b *testing.B) {
+	dir := b.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	line := "2010-01-01 * \"payee\" \"narration\"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD\n"
+	content := "option \"title\" \"Bench\"\n2000-01-01 open Assets:Cash USD\n2000-01-01 open Expenses:Food USD\n" + strings.Repeat(line, 200)
+	if err := os.WriteFile(entry, []byte(content), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	built := Build(entry)
+	if built.Snapshot == nil {
+		b.Fatal(built.Diagnostics)
+	}
+	snap := built.Snapshot
+	b.Run("Options", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = snap.Options()
+		}
+	})
+	b.Run("Evaluation", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = snap.Evaluation()
+		}
+	})
+}

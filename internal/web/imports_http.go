@@ -173,10 +173,21 @@ func rejectImportDirectives(file *ledger.File) error {
 func evaluateImportMerged(current *snapshot.Snapshot, file *ledger.File) *ledger.Evaluation {
 	order := append([]source.FileID(nil), current.Graph().Order...)
 	parsed := current.Parsed()
-	importID := source.FileID(len(parsed) + 1)
+	var maxID source.FileID
+	for id := range parsed {
+		if id > maxID {
+			maxID = id
+		}
+	}
+	for _, id := range order {
+		if id > maxID {
+			maxID = id
+		}
+	}
+	importID := maxID + 1
 	parsed[importID] = file
 	order = append(order, importID)
-	return ledger.EvaluateFiles(parsed, order, ledger.EvalOptions{})
+	return ledger.EvaluateFiles(parsed, order, current.EvalOptions())
 }
 
 // importedRowsOnly projects the merged evaluation's postings and keeps only

@@ -18,6 +18,7 @@ import (
 	"orangecount/internal/diagnostic"
 	"orangecount/internal/logging"
 	"orangecount/internal/snapshot"
+	"orangecount/internal/source"
 )
 
 // The tests in this file exercise the CLI's dispatch, help, query, and serve
@@ -287,10 +288,17 @@ func TestWatchLedgerReloadsChangedLedger(t *testing.T) {
 	}
 	store.Publish(built.Snapshot, built.Diagnostics)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	events := make(eventSink, 1)
 	logger := logging.New(events, logging.Options{})
-	watchLedger(ctx, store, entry, 5*time.Millisecond, time.Millisecond, logger)
+	watchDone := watchLedger(ctx, store, entry, 5*time.Millisecond, time.Millisecond, logger)
+	defer func() {
+		cancel()
+		select {
+		case <-watchDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("watchLedger goroutine did not exit after cancel")
+		}
+	}()
 	// Let the first patrol tick seed the old signature before touching the
 	// file, otherwise the change lands inside the seeding read.
 	time.Sleep(100 * time.Millisecond)
@@ -305,5 +313,42 @@ func TestWatchLedgerReloadsChangedLedger(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no reload event observed")
+	}
+}
+
+func TestStartServeLoopDrainsOnCancel(t *testing.T) {
+	entry := writeLedger(t, "2000-01-01 open Assets:Cash USD\n")
+	built := snapshot.Build(entry)
+	if built.Snapshot == nil {
+		t.Fatalf("build diagnostics=%+v", built.Diagnostics)
+	}
+	store := snapshot.NewStore(built.Snapshot)
+	roots, err := source.NewDocumentRoots(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+
+	// Pre-canceled context must drain the serve goroutine without hanging.
+	canceled, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if srv, done, code := startServeLoop(canceled, store, roots, "127.0.0.1:0", nil, &stderr); srv != nil || done != nil || code != 0 {
+		t.Fatalf("canceled startServeLoop = (%v, %v, %d), want (nil, nil, 0)", srv, done, code)
+	}
+
+	// Active server must stop cleanly once ctx cancels.
+	ctx, cancel := context.WithCancel(context.Background())
+	srv, done, code := startServeLoop(ctx, store, roots, "127.0.0.1:0", nil, &stderr)
+	if srv == nil || done == nil || code != 0 {
+		t.Fatalf("active startServeLoop = (%v, %v, %d), stderr=%q", srv, done, code, stderr.String())
+	}
+	cancel()
+	select {
+	case serveErr := <-done:
+		if serveErr != nil {
+			t.Fatalf("serve returned error after cancel: %v", serveErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("serve goroutine did not exit after cancel")
 	}
 }

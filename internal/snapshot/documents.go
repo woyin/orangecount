@@ -16,6 +16,7 @@ type DocumentDeclaration struct {
 	Filename   string
 }
 
+// DocumentDeclarations returns a copy of all parsed document declarations captured during the build.
 func (result BuildResult) DocumentDeclarations() []DocumentDeclaration {
 	return append([]DocumentDeclaration{}, result.documents...)
 }

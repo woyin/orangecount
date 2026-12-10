@@ -36,6 +36,7 @@ type statementError struct {
 	message string
 }
 
+// Error returns the statement lookup error message.
 func (e statementError) Error() string { return e.message }
 
 // favaStatement implements GET statement?entry_hash=…&key=…: it resolves the

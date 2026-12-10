@@ -18,13 +18,7 @@ func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		current := s.store.Current()
-		evaluationOptions := map[string]string{}
-		if current != nil {
-			for key, value := range current.Evaluation().Options {
-				evaluationOptions[key] = value
-			}
-		}
+		evaluationOptions := s.store.Current().Options()
 		s.optionsMu.RLock()
 		for key, value := range s.options {
 			evaluationOptions[key] = value

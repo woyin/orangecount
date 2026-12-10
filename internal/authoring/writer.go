@@ -30,7 +30,10 @@ type classifiedError struct {
 	err  error
 }
 
+// Error returns the underlying failure message.
 func (e classifiedError) Error() string { return e.err.Error() }
+
+// Unwrap returns the sentinel error category for errors.Is matching.
 func (e classifiedError) Unwrap() error { return e.kind }
 
 func ioError(format string, args ...any) error {
@@ -153,7 +156,12 @@ func (w *Writer) publish(current *snapshot.Snapshot, target, path string, before
 		if restoreErr := atomicWrite(path, before, info.Mode().Perm()); restoreErr != nil {
 			return Result{Build: built, Backup: backupDisplay}, ioError("restore target after validation failure: %w", restoreErr)
 		}
-		_ = w.store.Reload(current.EntryPath, snapshot.BuildOptions{})
+		if rollback := w.store.Reload(current.EntryPath, snapshot.BuildOptions{}); rollback.Snapshot == nil {
+			if rollback.Err != nil {
+				return Result{Build: built, Backup: backupDisplay}, fmt.Errorf("%w: rollback reload failed: %w", ErrValidation, rollback.Err)
+			}
+			return Result{Build: built, Backup: backupDisplay}, fmt.Errorf("%w: rollback reload did not produce a valid snapshot", ErrValidation)
+		}
 		return Result{Build: built, Backup: backupDisplay}, fmt.Errorf("%w", ErrValidation)
 	}
 	result := Result{Build: built, Backup: backupDisplay}

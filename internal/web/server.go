@@ -90,7 +90,12 @@ func NewServer(config Config) (*Server, error) {
 		version = "dev"
 	}
 	server := &Server{store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore()}
-	server.http = &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	server.http = &http.Server{
+		Handler:           server.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	return server, nil
 }
 
@@ -222,10 +227,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PublishedAt     string `json:"published_at,omitempty"`
 	}{Version: s.version, DiagnosticCount: len(s.store.Diagnostics())}
 	if current != nil {
-		evaluation := current.Evaluation()
 		response.SnapshotID = current.ID
-		response.Valid = evaluation.Valid
-		response.AccountCount = len(evaluation.Accounts)
+		response.Valid = current.Valid()
+		response.AccountCount = current.AccountCount()
 		response.PublishedAt = current.BuiltAt.UTC().Format(time.RFC3339Nano)
 	}
 	writeJSON(w, response)

@@ -76,8 +76,6 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, target any, limit in
 	return nil
 }
 
-// handleImport serves the import pipeline: GET lists adapters and files,
-// POST parses a source file into staged entries pending preview and commit.
 func displayDiagnosticPath(value diagnostic.Diagnostic, graph *source.Graph) string {
 	if graph != nil {
 		if graph.File(value.Span.File) != nil {
@@ -111,10 +109,16 @@ func writeJSON(w http.ResponseWriter, value any) {
 	_ = enc.Encode(value)
 }
 
-func writeAPIError(w http.ResponseWriter, status int, message string) {
+func writeJSONStatus(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	writeJSON(w, struct {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(value)
+}
+
+func writeAPIError(w http.ResponseWriter, status int, message string) {
+	writeJSONStatus(w, status, struct {
 		Error string `json:"error"`
 	}{Error: message})
 }

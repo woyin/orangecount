@@ -31,7 +31,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/reports/"), "/")
-	result, chartRoute, known, err := s.buildReport(r, current, name)
+	result, evaluation, chartRoute, known, err := s.buildReport(r, current, name)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
@@ -55,7 +55,6 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, presented)
 		return
 	}
-	evaluation := current.Evaluation()
 	period := strings.TrimSpace(r.URL.Query().Get("period"))
 	valuation := strings.TrimSpace(r.URL.Query().Get("valuation"))
 	if valuation == "" {
@@ -83,18 +82,20 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 // Keeping one builder prevents the two surfaces from drifting in filtering,
 // redaction, or report ownership. Known-but-failing parses are reported as
 // (result, route, true, err); unknown names as (…, false, nil).
-func (s *Server) buildReport(r *http.Request, current *snapshot.Snapshot, name string) (query.Result, string, bool, error) {
-	result, chartRoute, err := reportForRequest(r, current, name)
-	if err != nil {
-		return query.Result{}, "", true, err
+func (s *Server) buildReport(r *http.Request, current *snapshot.Snapshot, name string) (query.Result, ledger.Evaluation, string, bool, error) {
+	route, ok := lookupReportRoute(name)
+	if !ok {
+		return query.Result{}, ledger.Evaluation{}, "", false, nil
 	}
-	if !reportKnown(name) {
-		return query.Result{}, "", false, nil
+	evaluation := current.Evaluation()
+	result, chartRoute, err := route.build(r, evaluation, current)
+	if err != nil {
+		return query.Result{}, ledger.Evaluation{}, "", true, err
 	}
 	result = redactQueryPaths(result, current.Graph())
 	filters, err := globalReportFilters(r)
 	if err != nil {
-		return query.Result{}, "", true, err
+		return query.Result{}, ledger.Evaluation{}, "", true, err
 	}
 	// The pivot applies the global filters itself while accumulating (its rows
 	// are intervals, not postings), so the generic row filter must not re-run.
@@ -104,13 +105,7 @@ func (s *Server) buildReport(r *http.Request, current *snapshot.Snapshot, name s
 	if strings.EqualFold(name, "journal") {
 		result = report.FilterJournal(result, journalFiltersFromQuery(r))
 	}
-	return result, chartRoute, true, nil
-}
-
-// reportKnown reports whether name maps to a report this server serves.
-func reportKnown(name string) bool {
-	_, ok := lookupReportRoute(name)
-	return ok
+	return result, evaluation, chartRoute, true, nil
 }
 
 // reportRoute binds one report name to its builder and optional chart route.
@@ -122,8 +117,8 @@ type reportRoute struct {
 	build   func(*http.Request, ledger.Evaluation, *snapshot.Snapshot) (query.Result, string, error)
 }
 
-// reportRoutes is the single name table behind both reportKnown and
-// reportForRequest, so the served set and the alias spellings cannot drift.
+// reportRoutes is the single name table behind lookupReportRoute, so the
+// served set and the alias spellings cannot drift.
 var reportRoutes = []reportRoute{
 	{aliases: []string{"accounts", "account"}, chart: "accounts", build: func(r *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
 		return accountReport(r, evaluation)
@@ -183,17 +178,6 @@ func lookupReportRoute(name string) (reportRoute, bool) {
 		}
 	}
 	return reportRoute{}, false
-}
-
-// reportForRequest computes the unfiltered result and chart route for one
-// report name. A nil result with empty columns and nil error means the name
-// was unknown.
-func reportForRequest(r *http.Request, current *snapshot.Snapshot, name string) (query.Result, string, error) {
-	route, ok := lookupReportRoute(name)
-	if !ok {
-		return query.Result{}, "", nil
-	}
-	return route.build(r, current.Evaluation(), current)
 }
 
 // reportPivot builds the Excel-style cross-tab from the request's row,

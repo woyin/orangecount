@@ -6,6 +6,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,8 +19,21 @@ import (
 	"orangecount/internal/web/favaadapter"
 )
 
+const maxDocumentUploadBytes = 32 << 20
+
+// handleDocumentUpload stores an uploaded attachment beneath a configured
+// document root, in the subfolder chain of the target account, the way
+// Fava's put_document endpoint lays out uploads. It is a reviewed write path:
+// POST and same-origin only, bounded upload size, account validated against
+// the snapshot, filename reduced to its basename, and no overwrite of existing
+// files.
 func (s *Server) handleDocumentUpload(w http.ResponseWriter, r *http.Request, current *snapshot.Snapshot) {
 	if !requireSameOrigin(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeAPIError(w, http.StatusMethodNotAllowed, "Only POST is supported.")
 		return
 	}
 	roots := s.roots.Paths()
@@ -27,12 +41,18 @@ func (s *Server) handleDocumentUpload(w http.ResponseWriter, r *http.Request, cu
 		writeAPIError(w, http.StatusBadRequest, "No document root is configured (serve --document-root).")
 		return
 	}
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, maxDocumentUploadBytes)
+	if err := r.ParseMultipartForm(maxDocumentUploadBytes); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			writeAPIError(w, http.StatusRequestEntityTooLarge, "Uploaded file exceeds the maximum allowed size.")
+			return
+		}
 		writeAPIError(w, http.StatusBadRequest, "The upload could not be parsed.")
 		return
 	}
 	account := strings.TrimSpace(r.FormValue("account"))
-	if _, ok := current.Evaluation().Accounts[account]; !ok {
+	if !current.AccountExists(account) {
 		writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("Not a valid account: %q", account))
 		return
 	}
@@ -61,8 +81,12 @@ func (s *Server) handleDocumentUpload(w http.ResponseWriter, r *http.Request, cu
 		writeAPIError(w, http.StatusBadRequest, "Uploaded file is missing a filename.")
 		return
 	}
-	if _, err := os.Stat(target); err == nil {
+	if _, err := os.Lstat(target); err == nil {
 		writeAPIError(w, http.StatusConflict, "Target path already exists: "+name)
+		return
+	}
+	if dirErr := ensureDocumentDirWithinRoot(folder, filepath.Dir(target)); dirErr != nil {
+		writeAPIError(w, dirErr.status, dirErr.message)
 		return
 	}
 	if writeErr := storeUploadedFile(target, file); writeErr != nil {
@@ -83,6 +107,7 @@ type httpError struct {
 	message string
 }
 
+// Error returns the HTTP error message.
 func (e httpError) Error() string { return e.message }
 
 // uploadFolder resolves the form's folder selector against the configured
@@ -114,7 +139,63 @@ func documentTargetPath(root, account, name string) (string, error) {
 	if !pathWithin(root, filepath.Clean(target)) {
 		return "", fmt.Errorf("target escapes document root")
 	}
+	if err := verifyExistingAncestorsWithinRoot(root, filepath.Dir(target)); err != nil {
+		return "", err
+	}
 	return target, nil
+}
+
+// verifyExistingAncestorsWithinRoot checks that the deepest existing directory
+// ancestor of dir stays inside the real path of root, preventing MkdirAll from
+// following a pre-existing symlink out of the document root.
+func verifyExistingAncestorsWithinRoot(root, dir string) error {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	realRoot = filepath.Clean(realRoot)
+	probe := filepath.Clean(dir)
+	for {
+		if realProbe, err := filepath.EvalSymlinks(probe); err == nil {
+			if !pathWithin(realRoot, filepath.Clean(realProbe)) {
+				return fmt.Errorf("target escapes document root")
+			}
+			return nil
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return fmt.Errorf("target escapes document root")
+		}
+		probe = parent
+	}
+}
+
+// ensureDocumentDirWithinRoot creates dir and verifies via EvalSymlinks that
+// the resulting parent directory remains inside the resolved document root.
+func ensureDocumentDirWithinRoot(root, dir string) *httpError {
+	if err := verifyExistingAncestorsWithinRoot(root, dir); err != nil {
+		return &httpError{status: http.StatusBadRequest, message: "Target path escapes document root."}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return &httpError{status: http.StatusInternalServerError, message: "The account folder could not be created."}
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return &httpError{status: http.StatusInternalServerError, message: "The document root could not be resolved."}
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return &httpError{status: http.StatusInternalServerError, message: "The account folder could not be resolved."}
+	}
+	if !pathWithin(filepath.Clean(realRoot), filepath.Clean(realDir)) {
+		return &httpError{status: http.StatusBadRequest, message: "Target path escapes document root."}
+	}
+	return nil
 }
 
 // storeUploadedFile writes the upload into target without ever overwriting:
@@ -177,7 +258,7 @@ func (s *Server) handleDocumentMove(w http.ResponseWriter, r *http.Request, curr
 		return
 	}
 	account := strings.TrimSpace(request.Account)
-	if _, ok := current.Evaluation().Accounts[account]; !ok {
+	if !current.AccountExists(account) {
 		writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("Not a valid account: %q", account))
 		return
 	}
@@ -209,12 +290,12 @@ func (s *Server) handleDocumentMove(w http.ResponseWriter, r *http.Request, curr
 		}{Filename: documentRelativePath(root, target), Message: "Document unchanged."}, current.BuiltAt))
 		return
 	}
-	if _, err := os.Stat(target); err == nil {
+	if _, err := os.Lstat(target); err == nil {
 		writeAPIError(w, http.StatusConflict, "Target path already exists: "+name)
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		writeAPIError(w, http.StatusInternalServerError, "The account folder could not be created.")
+	if dirErr := ensureDocumentDirWithinRoot(root, filepath.Dir(target)); dirErr != nil {
+		writeAPIError(w, dirErr.status, dirErr.message)
 		return
 	}
 	if err := os.Rename(sourcePath, target); err != nil {
@@ -272,5 +353,19 @@ func (s *Server) handleDocument(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if isActiveDocumentExtension(path) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Content-Disposition", "attachment")
+	}
 	http.ServeFile(w, r, path)
+}
+
+func isActiveDocumentExtension(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".html", ".htm", ".xhtml", ".svg", ".xml", ".js", ".mjs":
+		return true
+	default:
+		return false
+	}
 }

@@ -172,11 +172,6 @@ func (s *Server) handleEditorSave(w http.ResponseWriter, r *http.Request, curren
 	}{Published: true, SnapshotID: result.Build.Snapshot.ID, Backup: result.Backup, Diagnostics: diagnosticsPayload(result.Build.Diagnostics, result.Build.Snapshot.Graph())})
 }
 
-// handleDocumentUpload stores an uploaded attachment beneath a configured
-// document root, in the subfolder chain of the target account, the way
-// Fava's put_document endpoint lays out uploads. It is a reviewed write path:
-// same-origin only, account validated against the evaluation, filename
-// reduced to its basename, and no overwrite of existing files.
 func graphFile(graph *source.Graph, displayPath string) (*source.SourceFile, string, bool) {
 	if graph == nil {
 		return nil, "", false
@@ -208,7 +203,3 @@ func authoringStatus(err error) int {
 		return http.StatusInternalServerError
 	}
 }
-
-// safeImportName resolves a user-supplied import path: absolute paths are
-// rejected, the file must live under the adapter's root, and the name must
-// stay within ASCII word characters plus a short allowlist.

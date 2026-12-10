@@ -6,9 +6,13 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"syscall"
 
 	"orangecount/internal/ledger"
 	"orangecount/internal/presentation"
@@ -74,18 +78,28 @@ func spreadsheetCell(value any) spreadsheet.Cell {
 	}
 }
 
+func isClientDisconnect(err error) bool {
+	return errors.Is(err, context.Canceled) ||
+		errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, syscall.ECONNRESET)
+}
+
 // writeQuerySpreadsheet streams one query result as XLSX or ODS with the
 // download headers Fava uses for its spreadsheet exports.
 func writeQuerySpreadsheet(w http.ResponseWriter, format string, result query.Result, queryText string) {
 	sheets := querySheets(result, queryText)
+	var err error
 	switch format {
 	case "xlsx":
 		w.Header().Set("Content-Type", xlsxContentType)
 		w.Header().Set("Content-Disposition", `attachment; filename="query_result.xlsx"`)
-		_ = spreadsheet.WriteXLSX(w, sheets)
+		err = spreadsheet.WriteXLSX(w, sheets)
 	case "ods":
 		w.Header().Set("Content-Type", odsContentType)
 		w.Header().Set("Content-Disposition", `attachment; filename="query_result.ods"`)
-		_ = spreadsheet.WriteODS(w, sheets)
+		err = spreadsheet.WriteODS(w, sheets)
+	}
+	if err != nil && !isClientDisconnect(err) {
+		slog.Warn("spreadsheet export write failed", "format", format, "error", err)
 	}
 }

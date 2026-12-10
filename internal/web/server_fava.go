@@ -11,6 +11,7 @@ import (
 
 	"orangecount/internal/authoring"
 	"orangecount/internal/diagnostic"
+	"orangecount/internal/ledger"
 	"orangecount/internal/query"
 	"orangecount/internal/repairguidance"
 	"orangecount/internal/report"
@@ -138,10 +139,7 @@ func (s *Server) favaMetadata(w http.ResponseWriter, r *http.Request, current *s
 // favaOptions merges evaluation options with locally overridden ones; the
 // fava_options half is static presentation configuration.
 func (s *Server) favaOptions(w http.ResponseWriter, r *http.Request, current *snapshot.Snapshot) {
-	options := map[string]string{}
-	for key, value := range current.Evaluation().Options {
-		options[key] = value
-	}
+	options := current.Options()
 	s.optionsMu.RLock()
 	for key, value := range s.options {
 		options[key] = value
@@ -475,7 +473,7 @@ func (s *Server) favaReportStatistics(w http.ResponseWriter, r *http.Request, cu
 // favaSemanticReport serves a named semantic report together with its chart
 // payload when the report has a chart route.
 func (s *Server) favaSemanticReport(name string, w http.ResponseWriter, r *http.Request, current *snapshot.Snapshot) {
-	result, chartRoute, known, err := s.buildReport(r, current, name)
+	result, evaluation, chartRoute, known, err := s.buildReport(r, current, name)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
@@ -491,9 +489,9 @@ func (s *Server) favaSemanticReport(name string, w http.ResponseWriter, r *http.
 		AverageCostChart *report.PresentedChartSpec `json:"average_cost_chart,omitempty"`
 	}{Result: presented}
 	if chartRoute != "" {
-		chart := s.reportChartPayload(chartRoute, r, current)
+		chart := s.reportChartPayload(chartRoute, r, evaluation)
 		payload.Chart = &chart
-		if extra := s.averageCostChartPayload(chartRoute, r, current); extra != nil {
+		if extra := s.averageCostChartPayload(chartRoute, r, evaluation); extra != nil {
 			payload.AverageCostChart = extra
 		}
 	}
@@ -501,20 +499,20 @@ func (s *Server) favaSemanticReport(name string, w http.ResponseWriter, r *http.
 }
 
 // reportChartPayload builds the primary chart for a chart-carrying report.
-func (s *Server) reportChartPayload(chartRoute string, r *http.Request, current *snapshot.Snapshot) report.PresentedChartSpec {
+func (s *Server) reportChartPayload(chartRoute string, r *http.Request, evaluation ledger.Evaluation) report.PresentedChartSpec {
 	valuation := strings.TrimSpace(r.URL.Query().Get("valuation"))
 	if valuation == "" {
 		valuation = "at-cost"
 	}
-	return report.PresentChart(report.ReportChart(current.Evaluation(), chartRoute, r.URL.Query().Get("period"), r.URL.Query().Get("currency"), valuation, r.URL.Query().Get("account")))
+	return report.PresentChart(report.ReportChart(evaluation, chartRoute, r.URL.Query().Get("period"), r.URL.Query().Get("currency"), valuation, r.URL.Query().Get("account")))
 }
 
 // averageCostChartPayload adds the per-account average-cost drilldown chart
 // on the accounts report when an account is selected.
-func (s *Server) averageCostChartPayload(chartRoute string, r *http.Request, current *snapshot.Snapshot) *report.PresentedChartSpec {
+func (s *Server) averageCostChartPayload(chartRoute string, r *http.Request, evaluation ledger.Evaluation) *report.PresentedChartSpec {
 	if chartRoute != "accounts" || strings.TrimSpace(r.URL.Query().Get("account")) == "" {
 		return nil
 	}
-	chart := report.PresentChart(report.AccountAverageCostChart(current.Evaluation(), r.URL.Query().Get("period"), r.URL.Query().Get("account")))
+	chart := report.PresentChart(report.AccountAverageCostChart(evaluation, r.URL.Query().Get("period"), r.URL.Query().Get("account")))
 	return &chart
 }

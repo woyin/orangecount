@@ -32,6 +32,7 @@ type DirectiveRecord struct {
 	accounts   []string
 }
 
+// DirectiveCatalogue holds the dated and configuration directive records indexed from a snapshot.
 type DirectiveCatalogue struct {
 	Dated         []DirectiveRecord
 	Configuration []DirectiveRecord
@@ -154,12 +155,15 @@ type DirectiveSelection struct {
 	Offset, Limit                               int
 	Descending                                  bool
 }
+
+// DirectiveRecordPage holds a paginated slice of matched directive records and total counts.
 type DirectiveRecordPage struct {
 	Records                   []DirectiveRecord
 	TotalCount, Offset, Limit int
 	HasMore                   bool
 }
 
+// SelectDirectives validates selection criteria and returns a bounded page of matching directive records.
 func (s *Snapshot) SelectDirectives(selection DirectiveSelection) (DirectiveRecordPage, error) {
 	page := DirectiveRecordPage{Records: []DirectiveRecord{}, Offset: selection.Offset, Limit: selection.Limit}
 	if len(selection.Text) > 65536 || !utf8.ValidString(selection.Text) {

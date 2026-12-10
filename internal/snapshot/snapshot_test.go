@@ -414,3 +414,99 @@ func TestPluginDeclarationNeverPublishesAValidSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotLightweightAccessors(t *testing.T) {
+	var nilSnap *Snapshot
+	if nilSnap.Valid() || nilSnap.AccountExists("Assets:Cash") || nilSnap.AccountCount() != 0 {
+		t.Fatal("nil snapshot accessors returned non-zero values")
+	}
+	if opts := nilSnap.EvalOptions(); opts.SemanticsProfile != "" {
+		t.Fatalf("nil snapshot EvalOptions=%+v", opts)
+	}
+
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	content := "2000-01-01 open Assets:Cash USD\n2000-01-01 open Equity:Opening USD\n2000-01-02 * \"init\"\n  Assets:Cash 10 USD\n  Equity:Opening -10 USD\n"
+	if err := os.WriteFile(entry, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tol, err := ledger.ParseDecimal("0.05")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := BuildWithOptions(entry, BuildOptions{
+		Evaluation: ledger.EvalOptions{
+			SemanticsProfile:      ledger.V3,
+			DefaultTolerance:      tol,
+			InferDecimalTolerance: true,
+		},
+	})
+	if res.Snapshot == nil {
+		t.Fatalf("build failed: %+v", res.Diagnostics)
+	}
+	snap := res.Snapshot
+	if !snap.Valid() {
+		t.Fatal("expected valid snapshot")
+	}
+	if !snap.AccountExists("Assets:Cash") || !snap.AccountExists("Equity:Opening") || snap.AccountExists("Assets:Missing") {
+		t.Fatal("AccountExists mismatch")
+	}
+	if got := snap.AccountCount(); got != 2 {
+		t.Fatalf("AccountCount=%d want 2", got)
+	}
+	gotOpts := snap.EvalOptions()
+	if gotOpts.SemanticsProfile != ledger.V3 || !gotOpts.InferDecimalTolerance || gotOpts.DefaultTolerance.String() != "0.05" {
+		t.Fatalf("EvalOptions=%+v", gotOpts)
+	}
+}
+
+func TestStoreReloadConcurrency(t *testing.T) {
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	base := "2000-01-01 open Assets:Cash USD\n2000-01-01 open Equity:Opening USD\n2000-01-02 * \"v0\"\n  Assets:Cash 1 USD\n  Equity:Opening -1 USD\n"
+	if err := os.WriteFile(entry, []byte(base), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initial := Build(entry)
+	if initial.Snapshot == nil {
+		t.Fatalf("initial build failed: %+v", initial.Diagnostics)
+	}
+	store := NewStore(initial.Snapshot)
+
+	var wg sync.WaitGroup
+	// Concurrent reloaders and readers to verify reloadMu serialization under -race.
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 10; j++ {
+				_ = store.Reload(entry, BuildOptions{})
+			}
+		}()
+	}
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				if cur := store.Current(); cur != nil {
+					_ = cur.Valid()
+					_ = cur.AccountCount()
+					_ = cur.AccountExists("Assets:Cash")
+				}
+				_ = store.Diagnostics()
+				_ = store.LatestGraph()
+			}
+		}()
+	}
+	wg.Wait()
+
+	final := "2000-01-01 open Assets:Cash USD\n2000-01-01 open Equity:Opening USD\n2000-01-02 * \"final\"\n  Assets:Cash 99 USD\n  Equity:Opening -99 USD\n"
+	if err := os.WriteFile(entry, []byte(final), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := store.Reload(entry, BuildOptions{})
+	if res.Snapshot == nil || store.Current() != res.Snapshot {
+		t.Fatalf("final reload failed: %+v", res)
+	}
+}

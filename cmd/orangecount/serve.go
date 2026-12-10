@@ -61,7 +61,12 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if server == nil {
 		return code
 	}
-	watchLedger(ctx, store, entry, *pollInterval, *debounce, logging.New(stderr, logging.Options{Sensitive: *sensitiveLogs}))
+	watchCtx, cancelWatch := context.WithCancel(ctx)
+	watchDone := watchLedger(watchCtx, store, entry, *pollInterval, *debounce, logging.New(stderr, logging.Options{Sensitive: *sensitiveLogs}))
+	defer func() {
+		cancelWatch()
+		<-watchDone
+	}()
 	fmt.Fprintf(stdout, "serving on http://%s\n", server.Addr())
 	if err := <-serveDone; err != nil {
 		fmt.Fprintln(stderr, err)
@@ -86,12 +91,15 @@ func serveInitialSnapshot(entry, locale string, stdout, stderr io.Writer, option
 	return entry, &initial, 0
 }
 
-func watchLedger(ctx context.Context, store *snapshot.Store, entry string, pollInterval, debounce time.Duration, logger *logging.Logger) {
+func watchLedger(ctx context.Context, store *snapshot.Store, entry string, pollInterval, debounce time.Duration, logger *logging.Logger) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		_ = store.Watch(ctx, entry, snapshot.BuildOptions{}, snapshot.WatchOptions{PollInterval: pollInterval, Debounce: debounce}, func(result snapshot.ReloadResult) {
 			_ = logger.Event("reload", map[string]any{"reload": true, "published": result.Published, "snapshot_id": snapshotID(result.Snapshot)})
 		})
 	}()
+	return done
 }
 
 func startServeLoop(ctx context.Context, store *snapshot.Store, roots source.DocumentRoots, addr string, stdin io.Reader, stderr io.Writer) (*web.Server, <-chan error, int) {
@@ -107,10 +115,10 @@ func startServeLoop(ctx context.Context, store *snapshot.Store, roots source.Doc
 		if readyErr == nil {
 			return candidate, done, 0
 		}
+		<-done
 		if ctx.Err() != nil {
 			return nil, nil, 0
 		}
-		<-done
 		if errors.Is(readyErr, syscall.EADDRINUSE) {
 			retry, promptErr := resolvePortConflict(addr, stdin, stderr)
 			if promptErr != nil {

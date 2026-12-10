@@ -8,7 +8,6 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"sync"
 	"time"
 
 	"orangecount/internal/authoring"
@@ -21,25 +20,14 @@ type quickPreview struct {
 	Token   string
 	Entries []authoring.Entry
 	Target  string
-	expires int64
 }
 
-// quickPreviewTTL bounds how long a quick-entry preview may wait before
-// commit. Like import previews, abandoned quick previews must not accumulate.
-const quickPreviewTTL = 30 * time.Minute
-
-// maxQuickPreviews caps the number of simultaneous quick-entry previews, the
-// same bound the import preview store uses.
-const maxQuickPreviews = 32
-
 type quickPreviewStore struct {
-	mu      sync.Mutex
-	items   map[string]quickPreview
-	nowUnix func() int64
+	store *previewStore[quickPreview]
 }
 
 func newQuickPreviewStore() *quickPreviewStore {
-	return &quickPreviewStore{items: make(map[string]quickPreview), nowUnix: func() int64 { return time.Now().Unix() }}
+	return &quickPreviewStore{store: newPreviewStore[quickPreview]()}
 }
 
 // Store stages a preview batch and returns its single-use token; expired
@@ -47,14 +35,6 @@ func newQuickPreviewStore() *quickPreviewStore {
 func (s *quickPreviewStore) Store(entries []authoring.Entry, target string) string {
 	if s == nil {
 		return ""
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.nowUnix()
-	for id, existing := range s.items {
-		if existing.expires <= now {
-			delete(s.items, id)
-		}
 	}
 	// Single-use token derived from the entries and the current time so two
 	// identical batches still get distinct tokens.
@@ -70,23 +50,11 @@ func (s *quickPreviewStore) Store(entries []authoring.Entry, target string) stri
 		}
 	}
 	token := hex.EncodeToString(hasher.Sum(nil))[:16]
-	// Evict the oldest if at capacity and this is a new token.
-	if _, exists := s.items[token]; !exists && len(s.items) >= maxQuickPreviews {
-		var oldestID string
-		var oldest int64
-		for id, existing := range s.items {
-			if oldestID == "" || existing.expires < oldest {
-				oldestID, oldest = id, existing.expires
-			}
-		}
-		delete(s.items, oldestID)
-	}
-	s.items[token] = quickPreview{
+	s.store.Store(token, quickPreview{
 		Token:   token,
 		Entries: entries,
 		Target:  target,
-		expires: now + int64(quickPreviewTTL/time.Second),
-	}
+	})
 	return token
 }
 
@@ -94,32 +62,15 @@ func (s *quickPreviewStore) Store(entries []authoring.Entry, target string) stri
 // which is how the duplicate-guard contract is enforced: one preview, one
 // commit, no retry duplication.
 func (s *quickPreviewStore) Take(token string) (quickPreview, bool) {
-	if s == nil || token == "" {
+	if s == nil {
 		return quickPreview{}, false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	preview, ok := s.items[token]
-	if !ok || preview.expires <= s.now() {
-		delete(s.items, token)
-		return quickPreview{}, false
-	}
-	delete(s.items, token)
-	return preview, true
+	return s.store.Take(token)
 }
 
 func (s *quickPreviewStore) len() int {
 	if s == nil {
 		return 0
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.items)
-}
-
-func (s *quickPreviewStore) now() int64 {
-	if s.nowUnix != nil {
-		return s.nowUnix()
-	}
-	return time.Now().Unix()
+	return s.store.len()
 }

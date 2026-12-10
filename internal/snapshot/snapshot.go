@@ -166,6 +166,47 @@ func (s *Snapshot) Graph() *source.Graph {
 // Valid reports whether the snapshot carries an evaluation safe to publish.
 func (s *Snapshot) Valid() bool { return s != nil && s.evaluation != nil && s.evaluation.Valid }
 
+// EvalOptions returns the normalized evaluation options used to build this
+// snapshot.
+func (s *Snapshot) EvalOptions() ledger.EvalOptions {
+	if s == nil {
+		return ledger.EvalOptions{}
+	}
+	return s.options.Evaluation
+}
+
+// AccountExists reports whether name is a known account in the evaluated
+// ledger without copying the full Evaluation.
+func (s *Snapshot) AccountExists(name string) bool {
+	if s == nil || s.evaluation == nil {
+		return false
+	}
+	_, ok := s.evaluation.Accounts[name]
+	return ok
+}
+
+// AccountCount returns the number of accounts in the evaluated ledger without
+// copying the full Evaluation.
+func (s *Snapshot) AccountCount() int {
+	if s == nil || s.evaluation == nil {
+		return 0
+	}
+	return len(s.evaluation.Accounts)
+}
+
+// Options returns a shallow copy of the ledger's declared options without
+// deep-copying the full Evaluation.
+func (s *Snapshot) Options() map[string]string {
+	if s == nil || s.evaluation == nil {
+		return map[string]string{}
+	}
+	out := make(map[string]string, len(s.evaluation.Options))
+	for k, v := range s.evaluation.Options {
+		out[k] = v
+	}
+	return out
+}
+
 // Parsed returns a defensive copy of the per-file parsed ASTs.
 func (s *Snapshot) Parsed() map[source.FileID]*ledger.File {
 	if s == nil {
@@ -206,6 +247,7 @@ func cloneEvaluation(value ledger.Evaluation) ledger.Evaluation {
 // exposes diagnostics from the latest attempted reload.
 type Store struct {
 	mu          sync.RWMutex
+	reloadMu    sync.Mutex
 	current     *Snapshot
 	attempted   *source.Graph
 	diagnostics []diagnostic.Diagnostic
@@ -279,6 +321,8 @@ func (s *Store) Reload(entry string, options BuildOptions) BuildResult {
 	if s == nil {
 		return BuildResult{Err: fmt.Errorf("nil snapshot store")}
 	}
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	s.mu.Lock()
 	if s.bound && options.Evaluation.SemanticsProfile == "" {
 		options = s.options
@@ -387,10 +431,12 @@ type graphPatrol struct {
 // no files; Signature only stats the known files and missing include targets.
 type ChangeDetector struct{ patrol *graphPatrol }
 
+// NewChangeDetector creates a stat-only ChangeDetector watching entry and all paths referenced by graph.
 func NewChangeDetector(entry string, graph *source.Graph) *ChangeDetector {
 	return &ChangeDetector{patrol: patrolFromGraph(entry, graph)}
 }
 
+// Signature returns a stat-based fingerprint of the watched files to detect external modifications.
 func (d *ChangeDetector) Signature() string { return d.patrol.signature() }
 
 // newGraphPatrol seeds the watched paths with one full graph load. A missing
