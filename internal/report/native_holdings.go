@@ -14,6 +14,7 @@ import (
 	"orangecount/internal/source"
 )
 
+// ProjectionSource identifies a source file path and line/column span for a projected report item.
 type ProjectionSource struct {
 	Path      string `json:"path"`
 	Line      int    `json:"line"`
@@ -22,6 +23,7 @@ type ProjectionSource struct {
 	EndColumn int    `json:"end_column"`
 }
 
+// HoldingLot represents an individual inventory lot in a holdings projection.
 type HoldingLot struct {
 	ID           string            `json:"id"`
 	Account      string            `json:"account"`
@@ -36,6 +38,7 @@ type HoldingLot struct {
 	Origin       string            `json:"origin"`
 }
 
+// HoldingGroup aggregates lots by account or commodity along with cost, market valuation, and unrealized gain.
 type HoldingGroup struct {
 	ID              string            `json:"id"`
 	Account         string            `json:"account"`
@@ -54,6 +57,7 @@ type HoldingGroup struct {
 	LotsPage        ProjectionPage    `json:"lots_page"`
 }
 
+// ProjectionPage describes pagination metadata for a bounded list in a report projection.
 type ProjectionPage struct {
 	TotalCount    int  `json:"total_count"`
 	Offset        int  `json:"offset"`
@@ -63,6 +67,7 @@ type ProjectionPage struct {
 	Truncated     bool `json:"truncated"`
 }
 
+// HoldingsProjection holds grouped holdings, reduction events, average-cost history, and pagination metadata.
 type HoldingsProjection struct {
 	Events         []ReductionEvent         `json:"events"`
 	AverageHistory []AverageCostSeries      `json:"average_history"`
@@ -81,12 +86,15 @@ type HoldingsProjection struct {
 	SourceFiles    map[source.FileID]string `json:"source_files"`
 }
 
+// HoldingsOptions configures target currency, valuation mode, and grouping for a holdings projection.
 type HoldingsOptions struct{ Currency, Valuation, GroupBy string }
 
+// HoldingsView builds a HoldingsProjection using default options for the given account, scope, and date range.
 func HoldingsView(e ledger.Evaluation, account, scope, from, to string) (*HoldingsProjection, error) {
 	return HoldingsViewWithOptions(e, account, scope, from, to, HoldingsOptions{})
 }
 
+// HoldingsViewWithOptions builds a HoldingsProjection for the given account, scope, date range, and display options.
 func HoldingsViewWithOptions(e ledger.Evaluation, account, scope, from, to string, options HoldingsOptions) (*HoldingsProjection, error) {
 	if account != "" {
 		exists := false

@@ -16,6 +16,7 @@ type BookedInventoryChange struct {
 	ConsumedLots             []Position
 }
 
+// InventoryReplay holds the replayed per-account positions and booked inventory changes through a cutoff.
 type InventoryReplay struct {
 	Accounts map[string][]Position
 	Changes  []BookedInventoryChange

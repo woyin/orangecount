@@ -28,11 +28,13 @@ func fullJSON(value any) []byte {
 	return bytes.TrimSpace(buffer.Bytes())
 }
 
+// FullAmount represents a normalized numeric amount and currency in a full golden snapshot.
 type FullAmount struct {
 	Number   string `json:"number"`
 	Currency string `json:"currency"`
 }
 
+// FullCost represents a normalized lot cost specification in a full golden snapshot.
 type FullCost struct {
 	Number   string  `json:"number"`
 	Currency string  `json:"currency"`
@@ -40,16 +42,19 @@ type FullCost struct {
 	Label    *string `json:"label"`
 }
 
+// FullInventory represents an account's normalized currency totals and lot strings.
 type FullInventory struct {
 	Currencies map[string]string `json:"currencies"`
 	Lots       []string          `json:"lots"`
 }
 
+// FullState represents the normalized entries and account balances of an evaluated ledger.
 type FullState struct {
 	Entries  []string                 `json:"entries"`
 	Balances map[string]FullInventory `json:"balances"`
 }
 
+// FullGolden represents a serialized full-parity golden record for a fixture.
 type FullGolden struct {
 	SchemaVersion int           `json:"schema_version"`
 	Fixture       string        `json:"fixture"`
@@ -262,6 +267,7 @@ func NormalizeFull(e ledger.Evaluation) FullState {
 	return value
 }
 
+// FullDifferences compares two FullState values and returns the names of differing sections.
 func FullDifferences(want, have FullState) []string {
 	differences := []string{}
 	if !reflect.DeepEqual(want.Entries, have.Entries) {
@@ -273,6 +279,7 @@ func FullDifferences(want, have FullState) []string {
 	return differences
 }
 
+// BuildFullSide evaluates the ledger at path under the V3 profile and returns its FullGolden representation.
 func BuildFullSide(path string) (FullGolden, error) {
 	result := snapshot.BuildWithOptions(path, snapshot.BuildOptions{Evaluation: ledger.EvalOptions{SemanticsProfile: ledger.V3}})
 	return FullSideFromBuild(path, result), result.Err

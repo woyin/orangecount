@@ -132,6 +132,7 @@ func (d Decimal) Cmp(other Decimal) int { return d.Rat().Cmp(other.Rat()) }
 // Equal reports exact equality.
 func (d Decimal) Equal(other Decimal) bool { return d.Cmp(other) == 0 }
 
+// String formats the decimal without rounding, using a terminating decimal representation or exact fraction.
 func (d Decimal) String() string {
 	r := d.Rat()
 	if r.Sign() == 0 {

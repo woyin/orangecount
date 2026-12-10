@@ -51,6 +51,7 @@ type Error struct {
 	Value   string
 }
 
+// Error returns the human-readable parse error message.
 func (e Error) Error() string { return e.Message }
 
 func failure(code Code, format, value, message string) error {

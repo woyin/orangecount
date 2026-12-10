@@ -8,6 +8,7 @@ import (
 	"orangecount/internal/source"
 )
 
+// ReductionEvent records an inventory reduction or lot merge along with cost basis, proceeds, and realized gain.
 type ReductionEvent struct {
 	ID               string            `json:"id"`
 	Date             string            `json:"date"`

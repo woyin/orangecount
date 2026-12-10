@@ -20,6 +20,7 @@ type HistoryPoint struct {
 	Valuation *AccountValuation `json:"valuation"`
 }
 
+// HistoryCashFlow records monthly income, expense, and net valuations for a statement history series.
 type HistoryCashFlow struct {
 	Month         string            `json:"month"`
 	Date          string            `json:"date"`
@@ -30,6 +31,7 @@ type HistoryCashFlow struct {
 	ExpensesValue *float64          `json:"expenses_value"`
 }
 
+// CurrencyHistorySeries holds net-worth points, monthly cash flows, and period totals for one currency.
 type CurrencyHistorySeries struct {
 	Currency             string            `json:"currency"`
 	Mode                 string            `json:"mode"`

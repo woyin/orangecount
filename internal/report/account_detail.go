@@ -109,6 +109,7 @@ func AccountDetailView(e ledger.Evaluation, account, scope, from, to, target, va
 	return detail, nil
 }
 
+// AccountHistorySeries holds the time-series history points for a single currency in an account detail view.
 type AccountHistorySeries struct {
 	Currency string         `json:"currency"`
 	Mode     string         `json:"mode"`

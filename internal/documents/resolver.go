@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// Status classifies the resolution state of a local document reference.
 type Status string
 
 const (
@@ -47,6 +48,7 @@ type Reference struct {
 	owner        *Resolver
 }
 
+// NewResolver constructs a Resolver restricted to the given canonical absolute directory roots.
 func NewResolver(roots []string) (*Resolver, error) {
 	if len(roots) == 0 {
 		return nil, ErrInvalidRoots
@@ -70,6 +72,7 @@ func NewResolver(roots []string) (*Resolver, error) {
 	return resolver, nil
 }
 
+// Resolve locates declaredPath relative to sourcePath and returns a Reference with its resolved status.
 func (r *Resolver) Resolve(sourcePath, declaredPath string) Reference {
 	reference := Reference{Status: Unreadable, source: sourcePath, declared: declaredPath, owner: r}
 	if r == nil || !filepath.IsAbs(sourcePath) || declaredPath == "" || strings.ContainsRune(declaredPath, 0) {

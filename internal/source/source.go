@@ -83,6 +83,7 @@ func NewSourceFile(id FileID, path string, data []byte) *SourceFile {
 	return &SourceFile{ID: id, Path: path, Data: b, lineStarts: starts}
 }
 
+// String returns the source file's path, or "<nil>" if the receiver is nil.
 func (f *SourceFile) String() string {
 	if f == nil {
 		return "<nil>"
@@ -361,6 +362,7 @@ func LoadGraphContext(ctx context.Context, entry string) (*Graph, error) {
 // LoadOptions bounds filesystem work independently of accounting execution.
 type LoadOptions struct{ IncludeWorkLimit int }
 
+// LoadGraphWithOptions loads the entry file and its transitive includes subject to cancellation and LoadOptions.
 func LoadGraphWithOptions(ctx context.Context, entry string, options LoadOptions) (*Graph, error) {
 	if options.IncludeWorkLimit <= 0 {
 		options.IncludeWorkLimit = 1000000

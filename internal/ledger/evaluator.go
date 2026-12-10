@@ -1883,6 +1883,7 @@ func (e *Evaluation) Account(name string) (AccountState, bool) {
 	return state, true
 }
 
+// String returns a concise summary of the evaluation's account count, price count, and validity.
 func (e *Evaluation) String() string {
 	if e == nil {
 		return "<nil evaluation>"

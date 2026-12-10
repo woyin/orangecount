@@ -20,11 +20,13 @@ type QuoteUse struct {
 	Source  source.Span      `json:"source"`
 }
 
+// MissingValuation identifies a commodity that could not be valued and the reason why.
 type MissingValuation struct {
 	Commodity string `json:"commodity"`
 	Reason    string `json:"reason"`
 }
 
+// ValuationStatus summarizes the valuation mode, completeness, missing commodities, and quotes used.
 type ValuationStatus struct {
 	Mode             string             `json:"mode"`
 	TargetCurrency   string             `json:"target_currency"`

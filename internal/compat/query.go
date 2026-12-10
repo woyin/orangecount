@@ -64,6 +64,7 @@ type QueryParity struct {
 	Failures []QueryFailure `json:"failures"`
 }
 
+// QueryFailure identifies a query parity case that failed and its mismatch category.
 type QueryFailure struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`

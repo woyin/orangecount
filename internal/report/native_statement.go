@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+// StatementProjection holds the projected account tree, valuation status, availability, and chart for a financial statement.
 type StatementProjection struct {
 	ValuationStatus ValuationStatus
 	Nodes           []AccountTreeNode

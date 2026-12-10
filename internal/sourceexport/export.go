@@ -26,6 +26,7 @@ import (
 	"orangecount/internal/source"
 )
 
+// Options configures snapshot build settings and direction for source export.
 type Options struct {
 	Build   snapshot.BuildOptions
 	Reverse bool

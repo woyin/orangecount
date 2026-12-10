@@ -14,6 +14,7 @@ const (
 	V3     SemanticsProfile = "v3"
 )
 
+// ParseSemanticsProfile parses a semantics profile name, defaulting an empty string to Legacy.
 func ParseSemanticsProfile(value string) (SemanticsProfile, error) {
 	switch SemanticsProfile(value) {
 	case "", Legacy:
@@ -33,6 +34,7 @@ func (p SemanticsProfile) EvaluationRevision() string {
 	return "legacy-1"
 }
 
+// Normalized validates and canonicalizes the evaluation options, applying default profile and tolerance settings.
 func (o EvalOptions) Normalized() (EvalOptions, error) {
 	profile, err := ParseSemanticsProfile(string(o.SemanticsProfile))
 	if err != nil {

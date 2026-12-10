@@ -8,6 +8,7 @@ import (
 	"sort"
 )
 
+// AverageCostPoint records a dated quantity, cost basis, and average cost checkpoint for a series.
 type AverageCostPoint struct {
 	Date        string            `json:"date"`
 	Quantity    PresentedDecimal  `json:"quantity"`
@@ -17,6 +18,7 @@ type AverageCostPoint struct {
 	Segment     int               `json:"segment"`
 }
 
+// AverageCostSeries holds the paginated average-cost history for a commodity and cost currency.
 type AverageCostSeries struct {
 	ID           string             `json:"id"`
 	Account      string             `json:"account"`

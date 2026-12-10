@@ -155,6 +155,7 @@ type PushMeta struct {
 	Value Value
 }
 
+// Kind implements Directive.
 func (PushMeta) Kind() DirectiveKind { return KindPushMeta }
 
 // PopMeta pops the most recent value for a key from the active metadata stack.
@@ -163,6 +164,7 @@ type PopMeta struct {
 	Key string
 }
 
+// Kind implements Directive.
 func (PopMeta) Kind() DirectiveKind { return KindPopMeta }
 
 // Open is an `open` directive starting an account, optionally constraining
@@ -381,6 +383,7 @@ type Posting struct {
 	averageRejected bool
 }
 
+// PostingSourceMetadata records the explicit source file and line metadata attached to a posting.
 type PostingSourceMetadata struct {
 	Present bool
 	File    string

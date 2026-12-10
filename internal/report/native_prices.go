@@ -15,11 +15,13 @@ import (
 
 var ErrCommodityUnknown = stdErrors.New("commodity is not in the current snapshot")
 
+// CommodityDeclaration records the date and source span of a commodity directive.
 type CommodityDeclaration struct {
 	Date   string           `json:"date"`
 	Source ProjectionSource `json:"source"`
 }
 
+// CommodityInfo summarizes a commodity's quote currencies, accounts, declarations, and price count.
 type CommodityInfo struct {
 	ID              string                 `json:"id"`
 	Currency        string                 `json:"currency"`
@@ -29,6 +31,7 @@ type CommodityInfo struct {
 	PriceCount      int                    `json:"price_count"`
 }
 
+// PriceRecord represents a single historical price quote in a prices projection.
 type PriceRecord struct {
 	ID          string           `json:"id"`
 	Base        string           `json:"base"`
@@ -41,6 +44,7 @@ type PriceRecord struct {
 	Source      ProjectionSource `json:"source"`
 }
 
+// SelectedPrice represents the effective local quote chosen at a cutoff date, including inverse metadata.
 type SelectedPrice struct {
 	Base        string           `json:"base"`
 	Quote       string           `json:"quote"`
@@ -53,6 +57,7 @@ type SelectedPrice struct {
 	Source      ProjectionSource `json:"source"`
 }
 
+// PricesProjection holds the commodity catalog, price records, selected quote, and pagination metadata.
 type PricesProjection struct {
 	Commodities     []CommodityInfo `json:"commodities"`
 	CommoditiesPage ProjectionPage  `json:"commodities_page"`
