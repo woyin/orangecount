@@ -48,13 +48,8 @@
     scenarioError = "";
     scenario = null;
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/planning-scenario`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ horizon_end: horizon, name: purchaseName, amount: purchaseAmount, date: purchaseDate, include_future_inflows: includeInflows, release_adjustable: releaseAdjustable }),
-      });
-      const payload = await response.json() as { error?: string; result?: Result };
-      if (!response.ok || !payload.result) throw new Error(payload.error || "Scenario could not be evaluated");
+      const payload = await adapter.postJson<{ result?: Result }>(`${PRIVATE_ADAPTER_BASE}/planning-scenario`, { horizon_end: horizon, name: purchaseName, amount: purchaseAmount, date: purchaseDate, include_future_inflows: includeInflows, release_adjustable: releaseAdjustable });
+      if (!payload.result) throw new Error("Scenario could not be evaluated");
       scenario = payload.result;
     } catch (e) {
       scenarioError = e instanceof Error ? e.message : "Scenario could not be evaluated";
@@ -72,18 +67,16 @@
       const profile = { id: "primary", currency: setupCurrency, timezone: setupTimezone, minimum_reserve: setupReserve, recorded_through: setupRecorded, spendable_accounts: setupFunds.split(","), short_term_debt_accounts: setupDebts.split(",") };
       const existing = state.profile.plans.find(value => value.id === resolvePlanID);
       const plan = kind === "plan" && existing && resolvePlanStatus ? { id: existing.id, revision: existing.revision + 1, status: resolvePlanStatus, name: existing.name, amount: existing.amount, date: resolvePlanStatus === "active" ? resolvePlanDate : existing.date, direction: existing.direction, commitment: existing.commitment, account: existing.account } : { id: planID, name: planName, amount: planAmount, date: planDate, direction: planDirection, commitment: planCommitment, account: planAccount };
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/planning-generate-preview`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ kind, expected_snapshot_id: state.snapshot_id, profile, plan }) });
-      const payload = await response.json() as { token?: string; content?: string; snapshot_id?: string; error?: string };
-      if (!response.ok || !payload.token || !payload.content || !payload.snapshot_id) throw new Error(payload.error || "Preview could not be created");
+      const payload = await adapter.postJson<{ token?: string; content?: string; snapshot_id?: string }>(`${PRIVATE_ADAPTER_BASE}/planning-generate-preview`, { kind, expected_snapshot_id: state.snapshot_id, profile, plan });
+      if (!payload.token || !payload.content || !payload.snapshot_id) throw new Error("Preview could not be created");
       generatedPreview = { token: payload.token, content: payload.content, snapshot_id: payload.snapshot_id }; error = "";
     } catch (e) { error = e instanceof Error ? e.message : "Preview could not be created"; }
   }
   async function commitGenerated() {
     if (!generatedPreview) return;
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/planning-commit`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ token: generatedPreview.token, expected_snapshot_id: generatedPreview.snapshot_id }) });
-      const payload = await response.json() as { published?: boolean; error?: string };
-      if (!response.ok || !payload.published) throw new Error(payload.error || "Planning change could not be saved");
+      const payload = await adapter.postJson<{ published?: boolean }>(`${PRIVATE_ADAPTER_BASE}/planning-commit`, { token: generatedPreview.token, expected_snapshot_id: generatedPreview.snapshot_id });
+      if (!payload.published) throw new Error("Planning change could not be saved");
       generatedPreview = null; await load();
     } catch (e) { error = e instanceof Error ? e.message : "Planning change could not be saved"; }
   }
@@ -94,18 +87,16 @@
     if (!review) return;
     try {
       const matches = selectedMatches.map(key => { const [plan_id, occurrence_id] = key.split("\u0000"); return { plan_id, occurrence_id }; });
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/planning-review-preview`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ expected_snapshot_id: review.snapshot_id, matches }) });
-      const payload = await response.json() as { token?: string; content?: string; snapshot_id?: string; error?: string };
-      if (!response.ok || !payload.token || !payload.content || !payload.snapshot_id) throw new Error(payload.error || "Review preview could not be created");
+      const payload = await adapter.postJson<{ token?: string; content?: string; snapshot_id?: string }>(`${PRIVATE_ADAPTER_BASE}/planning-review-preview`, { expected_snapshot_id: review.snapshot_id, matches });
+      if (!payload.token || !payload.content || !payload.snapshot_id) throw new Error("Review preview could not be created");
       reviewPreview = { token: payload.token, content: payload.content, snapshot_id: payload.snapshot_id };
     } catch (e) { reviewError = e instanceof Error ? e.message : "Review preview could not be created"; }
   }
   async function commitCompletion() {
     if (!reviewPreview) return;
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/planning-commit`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ token: reviewPreview.token, expected_snapshot_id: reviewPreview.snapshot_id }) });
-      const payload = await response.json() as { published?: boolean; error?: string };
-      if (!response.ok || !payload.published) throw new Error(payload.error || "Review could not be saved");
+      const payload = await adapter.postJson<{ published?: boolean }>(`${PRIVATE_ADAPTER_BASE}/planning-commit`, { token: reviewPreview.token, expected_snapshot_id: reviewPreview.snapshot_id });
+      if (!payload.published) throw new Error("Review could not be saved");
       reviewPreview = null; await load(); await loadReview();
     } catch (e) { reviewError = e instanceof Error ? e.message : "Review could not be saved"; }
   }

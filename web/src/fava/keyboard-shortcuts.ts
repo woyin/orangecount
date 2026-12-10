@@ -130,8 +130,8 @@ type KeyCombo =
   | "?"
   | Letter
   | `${"Control" | "Meta"}+${"d" | "s" | "Enter"}`
-  // d,s,t - journal filters; f - filters; g - reports
-  | `${"d" | "f" | "g" | "s" | "t"} ${Letter}`;
+  // a - add/quick entry; d,s,t - journal filters; f - filters; g - reports
+  | `${"a" | "d" | "f" | "g" | "s" | "t"} ${Letter}`;
 /** A handler function or an element to click. */
 type KeyboardShortcutAction = ((event: KeyboardEvent) => void) | HTMLElement;
 const keyboardShortcuts = new Map<string, KeyboardShortcutAction>();
@@ -258,11 +258,12 @@ export function keyboardShortcut(
 
 /**
  * Register the keys to show/hide the tooltips and register the global keydown handler.
+ * Returns a cleanup function that removes the global listener and unbinds "?".
  */
-export function initGlobalKeyboardShortcuts(): void {
+export function initGlobalKeyboardShortcuts(): () => void {
   document.addEventListener("keydown", keydown);
 
-  bindKey("?", () => {
+  const unbindHelp = bindKey("?", () => {
     const hide = showTooltips();
     const once = () => {
       hide();
@@ -274,4 +275,9 @@ export function initGlobalKeyboardShortcuts(): void {
     document.addEventListener("keydown", once);
     document.addEventListener("scroll", once);
   });
+
+  return () => {
+    unbindHelp();
+    document.removeEventListener("keydown", keydown);
+  };
 }

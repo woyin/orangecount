@@ -25,12 +25,11 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
 
 <script lang="ts">
   import { onMount } from "svelte";
-  import { PRIVATE_ADAPTER_BASE } from "../adapter-client";
+  import { PRIVATE_ADAPTER_BASE, postJson } from "../adapter-client";
   import { notify } from "../notifications";
   import AutocompleteInput from "../components/AutocompleteInput.svelte";
   import QuickEntryPanel from "./QuickEntryPanel.svelte";
-  import { translations, type Locale } from "../../translations";
-  // Locale is already imported above.
+  import { translate, type Locale } from "../../translations";
 
   export let locale = "en";
   export let onSaved: () => void = () => {};
@@ -63,10 +62,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   let error = "";
   let dateInput: HTMLInputElement | undefined;
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function storedContinue(): boolean {
     try {
@@ -176,15 +172,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     saving = true;
     error = "";
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/add-entries`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entries: [buildEntry()] }),
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || `Adding the entry failed (${response.status})`);
-      }
+      await postJson<unknown>(`${PRIVATE_ADAPTER_BASE}/add-entries`, { entries: [buildEntry()] });
       notify(t("entryAdded"));
       resetForm();
       onSaved();
@@ -250,7 +238,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
           </div>
           <div class="field grow">
             <span>{t("payee")}</span>
-            <AutocompleteInput bind:value={payee} suggestions={payees} onEnter={() => {}} />
+            <AutocompleteInput bind:value={payee} placeholder="" suggestions={payees} onEnter={() => {}} />
           </div>
           <div class="field grow">
             <span>{t("narration")}</span>

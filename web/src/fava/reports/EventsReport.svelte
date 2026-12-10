@@ -1,16 +1,13 @@
 <script lang="ts">
   import ScatterPlot from "../charts/ScatterPlot.svelte";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import EventTable from "./EventTable.svelte";
   import type { TableReport } from "./types";
 
   export let report: TableReport;
   export let locale = "en";
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   // Fava groups the events page by event type with one sortable table per
   // group; the adapter delivers a flat table.

@@ -1,11 +1,11 @@
 <!-- OrangeCount original component. Quick-entry profile manager. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { PRIVATE_ADAPTER_BASE } from "../adapter-client";
+  import { PRIVATE_ADAPTER_BASE, postJson } from "../adapter-client";
   import { notify_err } from "../notifications";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
 
-  export let locale: Locale = "en";
+  export let locale = "en";
   export let onSaved: () => void = () => {};
 
   interface ProfileRule {
@@ -38,10 +38,7 @@
   let newDate = new Date().toISOString().slice(0, 10);
   let saving = false;
 
-  function t(key: string): string {
-    const catalog = translations[locale === "zh-CN" ? "zh-CN" : "en"];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   async function load() {
     loading = true;
@@ -61,23 +58,15 @@
     if (saving || !newName.trim()) return;
     saving = true;
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/quick-profile-save`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: newDate,
-          type: newType,
-          name: newName,
-          account: newAccount,
-          source: newSource,
-          destination: newDest,
-          currency: newCurrency,
-        }),
+      await postJson<unknown>(`${PRIVATE_ADAPTER_BASE}/quick-profile-save`, {
+        date: newDate,
+        type: newType,
+        name: newName,
+        account: newAccount,
+        source: newSource,
+        destination: newDest,
+        currency: newCurrency,
       });
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error || `Save failed (${response.status})`);
-      }
       newName = "";
       newAccount = "";
       newSource = "";

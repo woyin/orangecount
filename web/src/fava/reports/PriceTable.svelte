@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import { formatAmount, type DecimalWire } from "./types";
   import { DateColumn, NumberColumn, Sorter, type SortColumn } from "../sort/index";
   import SortHeader from "../sort/SortHeader.svelte";
@@ -13,10 +13,7 @@
   export let locale = "en";
   export let renderCommas = false;
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function priceValue(row: PriceRow): number {
     const display = row.amount?.display ?? "";

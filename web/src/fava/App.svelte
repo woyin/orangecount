@@ -39,7 +39,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   import { notify, notify_err } from "./notifications";
   import { parseRoute, updateQuery } from "./router.mjs";
   import { createShellStore, initialShellState } from "./state.mjs";
-  import { translations, type Locale } from "../translations";
+  import { translate } from "../translations";
 
   const initialRoute = parseRoute(window.location.href);
   const shell = createShellStore({
@@ -91,7 +91,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     shell.dispatch({ type: "query", query: { conversion: value } });
   }
 
- function setInterval(value: string) {
+ function setChartInterval(value: string) {
    const href = updateQuery(window.location.href, { interval: value });
    const target = new URL(href, window.location.href);
    window.history.replaceState({}, "", target.href);
@@ -120,7 +120,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   }
 
   onMount(() => {
-    initGlobalKeyboardShortcuts();
+    const cleanupShortcuts = initGlobalKeyboardShortcuts();
     const onPopState = () => {
       const next = parseRoute(window.location.href);
       shell.dispatch({ type: "route", route: next.route, query: next.query, helpPage: next.helpPage });
@@ -128,20 +128,25 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     };
     window.addEventListener("popstate", onPopState);
     void bootstrap();
+    let pollInFlight = false;
     const poll = window.setInterval(async () => {
+      if (pollInFlight) return;
+      pollInFlight = true;
       try {
         if (await adapter.changed()) {
           // The reload happens either way; the toast exists so the refresh is
           // perceptible, and clicking it forces one more pass.
-          const catalog = translations[($shell.locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-          notify(catalog.fileChangeDetected ?? "File change detected. Click to reload.", "warning", () => { void bootstrap(); });
+          notify(translate($shell.locale, "fileChangeDetected"), "warning", () => { void bootstrap(); });
           await bootstrap();
         }
       } catch {
         // A transient poll failure must not replace the last usable report.
+      } finally {
+        pollInFlight = false;
       }
     }, 5000);
     return () => {
+      cleanupShortcuts();
       window.removeEventListener("popstate", onPopState);
       window.clearInterval(poll);
     };
@@ -177,7 +182,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   conversion={current.query.conversion || "at_cost"}
   interval={current.query.interval || "month"}
   onConversion={setConversion}
-  onInterval={setInterval}
+  onInterval={setChartInterval}
   onQuery={setQuery}
 />
 <Sidebar route={current.route} open={current.sidebarOpen} errors={current.errors} locale={current.locale} accounts={current.accounts} userQueries={current.userQueries} onMenu={() => shell.dispatch({ type: "menu" })} onNavigate={navigate} />
@@ -201,7 +206,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
           conversion={current.query.conversion || "at_cost"}
           interval={current.query.interval || "month"}
           onConversion={setConversion}
-          onInterval={setInterval}
+          onInterval={setChartInterval}
         />
       {/key}
     </ErrorBoundary>

@@ -24,7 +24,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   SOFTWARE. -->
 
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import { escape_for_regex } from "../lib/regex";
   import { keyboardShortcut } from "../keyboard-shortcuts";
   import AutocompleteInput from "./AutocompleteInput.svelte";
@@ -52,9 +52,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   export let onConversion: (value: string) => void;
   export let onInterval: (value: string) => void;
 
-  function t(key: string): string {
-    return translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale][key] || translations.en[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   $: filterSuggestions = [
     ...tags.map((tag) => `#${tag}`),

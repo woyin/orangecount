@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import { routeHref } from "../router.mjs";
   import GenericReport from "./GenericReport.svelte";
   import type { TableReport } from "./types";
@@ -9,10 +9,7 @@
   export let locale = "en";
   export let renderCommas = false;
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   // The tab set mirrors Fava's holdings headerline (one h3 per aggregation,
   // active tab plain, the rest links). OrangeCount keeps its two additional

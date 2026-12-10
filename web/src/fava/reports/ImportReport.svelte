@@ -37,7 +37,28 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   let snapshotID = "";
   let previewID = "";
   let valid = false;
-  let diagnostics: any[] = [];
+  interface ImportDiagnostic {
+    code: string;
+    path: string;
+    line: number;
+    message: string;
+  }
+
+  interface ImportPreviewResponse {
+    preview_id?: string;
+    valid?: boolean;
+    diagnostics?: ImportDiagnostic[];
+    rows?: {
+      rows?: Record<string, unknown>[];
+    };
+  }
+
+  interface ImportCommitResponse {
+    snapshot_id?: string;
+    backup?: string;
+  }
+
+  let diagnostics: ImportDiagnostic[] = [];
   let rows: Record<string, unknown>[] = [];
   let status = "";
   let fileInput: HTMLInputElement;
@@ -71,18 +92,11 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     fileInput.value = "";
   }
 
-  async function request(path: string, body: unknown) {
-    const response = await fetch(`/api/v1/import/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const value = await response.json() as any;
-    if (!response.ok) throw new Error(value.error || `Import request failed (${response.status})`);
-    return value;
-  }
-
   async function preview() {
     status = "Previewing…";
     previewID = "";
     try {
-      const value = await request("preview", { path: importPath, content, adapter: adapterID, mapping: {} });
+      const value = await adapter.postJson<ImportPreviewResponse>("/api/v1/import/preview", { path: importPath, content, adapter: adapterID, mapping: {} });
       previewID = value.preview_id ?? "";
       valid = Boolean(value.valid);
       diagnostics = value.diagnostics ?? [];
@@ -97,9 +111,9 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     if (!previewID) return;
     status = "Committing…";
     try {
-      const value = await request("commit", { preview_id: previewID, target, expected_snapshot_id: snapshotID });
+      const value = await adapter.postJson<ImportCommitResponse>("/api/v1/import/commit", { preview_id: previewID, target, expected_snapshot_id: snapshotID });
       snapshotID = value.snapshot_id ?? snapshotID;
-      status = `Committed; backup: ${value.backup}`;
+      status = `Committed; backup: ${value.backup ?? ""}`;
       previewID = "";
     } catch (value) {
       status = value instanceof Error ? value.message : "Commit failed.";

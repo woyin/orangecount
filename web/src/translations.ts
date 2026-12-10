@@ -21,7 +21,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     sourceHint: "Browse files in the resolved include graph.",
     documentsHint: "Document attachments are served only from configured roots.",
     from: "From", to: "To", apply: "Apply", reset: "Reset", approximate: "approximate", exact: "Exact value",
-    period: "Period", valuation: "Valuation", allPeriods: "All periods", monthly: "Monthly", quarterly: "Quarterly", yearly: "Yearly",
+    period: "Period", valuation: "Valuation", allPeriods: "All periods",
     atCost: "At cost", marketValue: "Market value", exportCSV: "Export CSV", chart: "Chart", tree: "Account tree",
     flag: "Flag", tag: "Tag", link: "Link", payee: "Payee", narration: "Narration", expand: "Expand details",
     save: "Save", saved: "Saved queries", queryName: "Query name", download: "Download", previewDiagnostics: "Preview diagnostics; commit will revalidate", previousPage: "Previous page", nextPage: "Next page", pageOf: "of",
@@ -42,7 +42,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     moveDocument: "Move or rename document", move: "Move",
     previewNotImplemented: "Preview for file `%(filename)s` with file type `%(extension)s` is not implemented",
     price: "Price", noPrices: "No prices.",
-    file: "File", line: "Line", error: "Error", noErrors: "No errors.",
+    line: "Line", error: "Error", noErrors: "No errors.",
     fixFirst: "Fix first", recheckAfter: "Recheck after source fixes", repairOrderHint: "Fix source and syntax problems first, then run validation again before reviewing accounting diagnostics.",
     learnHowToFix: "Learn how to fix", hideGuidance: "Hide guidance", loadingGuide: "Loading repair guidance…", noGuidance: "Repair guidance is unavailable for this code.",
     whatHappened: "What happened", whyBlocks: "Why it blocks", whereToInspect: "Where to inspect", safeChecks: "Safe checks and changes", genericExample: "Generic example", before: "Before", after: "After", nextStep: "Next step", helpTopic: "Open full help topic", showLocalContext: "Show local context", contextUnavailable: "Local context is unavailable.",
@@ -86,7 +86,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     sourceHint: "浏览已解析 include 图中的文件。",
     documentsHint: "文档附件仅从已配置的根目录提供。",
     from: "起始日期", to: "结束日期", apply: "应用", reset: "重置", approximate: "近似值", exact: "精确值",
-    period: "期间", valuation: "估值", allPeriods: "全部期间", monthly: "按月", quarterly: "按季度", yearly: "按年",
+    period: "期间", valuation: "估值", allPeriods: "全部期间",
     atCost: "按成本", marketValue: "按市值", exportCSV: "导出 CSV", chart: "图表", tree: "账户树",
     flag: "标记", tag: "标签", link: "链接", payee: "收款方", narration: "摘要", expand: "展开详情",
     save: "保存", saved: "已保存查询", queryName: "查询名称", download: "下载", previewDiagnostics: "预览存在诊断；提交时会重新验证", previousPage: "上一页", nextPage: "下一页", pageOf: "/",
@@ -107,7 +107,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     moveDocument: "移动或重命名文档", move: "移动",
     previewNotImplemented: "暂不支持预览文件 `%(filename)s`（类型 `%(extension)s`）",
     price: "价格", noPrices: "没有价格。",
-    file: "文件", line: "行", error: "错误", noErrors: "没有错误。",
+    line: "行", error: "错误", noErrors: "没有错误。",
     fixFirst: "先处理", recheckAfter: "修复源文件后重新检查", repairOrderHint: "请先处理源文件和语法问题，再重新验证，然后检查会计语义诊断。",
     learnHowToFix: "查看修复指导", hideGuidance: "隐藏指导", loadingGuide: "正在加载修复指导…", noGuidance: "此错误码暂无修复指导。",
     whatHappened: "发生了什么", whyBlocks: "为什么阻塞", whereToInspect: "去哪里检查", safeChecks: "安全检查与修改", genericExample: "通用示例", before: "修改前", after: "修改后", nextStep: "下一步", helpTopic: "打开完整帮助主题", showLocalContext: "显示本地上下文", contextUnavailable: "本地上下文不可用。",
@@ -141,3 +141,8 @@ export const translations: Record<Locale, Record<string, string>> = {
     planning: "规划", planningSetup: "需要完成规划设置", safeToSpend: "安全可支配金额", lowPoint: "资金最低点", fundingShortfall: "资金缺口", planningStale: "已记账截至日期不是今天；这是过期估算。", purchaseScenario: "试算一笔大额支出", purchaseName: "拟购项目", includeInflows: "计入未来流入", releaseAdjustable: "释放可调整流出", evaluate: "开始试算", scenarioLowPoint: "试算最低点", scenarioEphemeral: "本次试算不会写入账本。", committed: "已承诺", adjustable: "可调整", inflows: "未来流入", cycleReview: "周期复盘", inspectReview: "查看复盘证据", reviewConfirmation: "建议只提供证据，不会自动完成计划。", matchSuggestions: "计划与实际匹配建议", recurringCandidates: "周期性候选", occurrences: "笔发生记录", reviewStale: "已完成的复盘已过期，需要重新确认。", reviewComplete: "本次复盘已完成。", previewReview: "预览复盘完成记录", commitReview: "保存已审阅的完成记录", minimumReserve: "最低保留金", spendableAccounts: "可支配账户（逗号分隔）", debtAccounts: "短期债务账户（逗号分隔）", recordedThrough: "记账截至日期", addPlan: "新增计划现金流", planID: "计划 ID", direction: "方向", outflow: "流出", inflow: "流入", commitment: "承诺类型", reviewedWrite: "审阅变更", resolvePlan: "处置活动计划", resolution: "处置方式", fulfilled: "已履行", cancelled: "已取消", reschedule: "改期", useCandidate: "作为计划草稿使用",
   },
 };
+
+export function translate(locale: string, key: string): string {
+  const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
+  return catalog[key] || translations.en[key] || key;
+}

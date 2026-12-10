@@ -3,9 +3,9 @@
    two-posting transactions through the reviewed write path. -->
 
 <script lang="ts">
-  import { PRIVATE_ADAPTER_BASE } from "../adapter-client";
-  import { notify, notify_err } from "../notifications";
-  import { translations, type Locale } from "../../translations";
+  import { PRIVATE_ADAPTER_BASE, postJson } from "../adapter-client";
+  import { notify } from "../notifications";
+  import { translate, type Locale } from "../../translations";
 
   export let locale: Locale = "en";
   export let onSaved: () => void = () => {};
@@ -35,10 +35,7 @@
   let textArea: HTMLTextAreaElement | undefined;
   let canUndo = false;
 
-  function t(key: string): string {
-    const catalog = translations[locale === "zh-CN" ? "zh-CN" : "en"];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   async function doPreview() {
     if (saving || !text.trim()) return;
@@ -46,16 +43,7 @@
     error = "";
     preview = null;
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/quick-preview`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, date, flag }),
-      });
-      const payload = (await response.json()) as QuickPreviewResponse | { error?: string };
-      if (!response.ok) {
-        throw new Error((payload as { error?: string }).error || `Preview failed (${response.status})`);
-      }
-      preview = payload as QuickPreviewResponse;
+      preview = await postJson<QuickPreviewResponse>(`${PRIVATE_ADAPTER_BASE}/quick-preview`, { text, date, flag });
     } catch (err) {
       error = err instanceof Error ? err.message : "Preview failed.";
     } finally {
@@ -68,14 +56,9 @@
     saving = true;
     error = "";
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/quick-commit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: preview!.token, expected_snapshot_id: preview!.snapshot_id }),
-      });
-      const payload = (await response.json()) as { published?: boolean; error?: string };
-      if (!response.ok || !payload.published) {
-        throw new Error(payload.error || `Commit failed (${response.status})`);
+      const payload = await postJson<{ published?: boolean; error?: string }>(`${PRIVATE_ADAPTER_BASE}/quick-commit`, { token: preview.token, expected_snapshot_id: preview.snapshot_id });
+      if (!payload.published) {
+        throw new Error(payload.error || "Commit failed.");
       }
       notify(t("quickEntryPublished"));
       canUndo = true;
@@ -94,14 +77,9 @@
     saving = true;
     error = "";
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/quick-undo`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const payload = (await response.json()) as { undone?: boolean; error?: string };
-      if (!response.ok || !payload.undone) {
-        throw new Error(payload.error || `Undo failed (${response.status})`);
+      const payload = await postJson<{ undone?: boolean; error?: string }>(`${PRIVATE_ADAPTER_BASE}/quick-undo`, {});
+      if (!payload.undone) {
+        throw new Error(payload.error || "Undo failed.");
       }
       notify(t("quickEntryUndone"));
       canUndo = false;

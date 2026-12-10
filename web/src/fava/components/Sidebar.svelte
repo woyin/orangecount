@@ -24,7 +24,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   SOFTWARE. -->
 
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import { keyboardShortcut, type KeySpec } from "../keyboard-shortcuts";
   import { ROUTES, pageLabel, routeHref } from "../router.mjs";
@@ -53,7 +53,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     }
   }
 
-  const sections = [
+  const sections: [string, string[]][] = [
     ["", ["income_statement", "balance_sheet", "trial_balance", "journal", "query"]],
     ["", ["holdings", "commodities", "documents", "events", "statistics"]],
     ["", ["editor", "import", "options", "help"]],
@@ -77,8 +77,8 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     help: "g H",
   };
   const keys: Record<string, string> = { income_statement: "incomeStatement", balance_sheet: "balanceSheet", trial_balance: "trialBalance", journal: "journal", query: "query", holdings: "holdings", commodities: "commodities", documents: "documents", events: "events", statistics: "statistics", editor: "editor", import: "import", options: "options", help: "help", diagnostics: "diagnostics", account: "accounts", planning: "planning" };
-  function label(routeName: string): string { const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale]; return catalog[keys[routeName] || ""] || pageLabel(routeName); }
-  function t(key: string): string { const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale]; return catalog[key] || key; }
+  $: label = (routeName: string): string => { const key = keys[routeName]; return key ? translate(locale, key) : pageLabel(routeName); };
+  $: t = (key: string) => translate(locale, key);
 </script>
 
 {#if open}

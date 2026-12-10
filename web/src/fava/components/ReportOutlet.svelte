@@ -67,7 +67,6 @@
   // pair on top of the commodity table. The adapter keeps those as two
   // separate reports, so the commodities route loads both and hands the
   // price rows to CommoditiesReport.
-  type PriceBook = { prices: TableReport | null };
 
   async function load(key: string) {
     loading = true;

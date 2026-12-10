@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import ReportChart from "./ReportChart.svelte";
   import ModernChart from "./ModernChart.svelte";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import type { ReportChart as ReportChartData } from "../reports/types";
 
   // ChartView is the chart-rendering seam. The parity ReportChart is the
@@ -20,26 +21,37 @@
   // same list so the legend and the plot never disagree.
   export let hiddenCurrencies: string[] = [];
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
+  let search = typeof window !== "undefined" ? window.location.search : "";
+
+  onMount(() => {
+    const syncSearch = () => {
+      search = window.location.search;
+    };
+    window.addEventListener("popstate", syncSearch);
+    return () => {
+      window.removeEventListener("popstate", syncSearch);
+    };
+  });
+
+  // Re-read location.search when the rendered chart updates across pushState
+  // route/query transitions, which do not fire popstate.
+  $: if (chart && typeof window !== "undefined") {
+    search = window.location.search;
   }
 
   $: isTimeSeries = chart.kind === "bar" || chart.kind === "stacked-bar" || chart.kind === "line";
   // Opt-in modern layer, read from the URL so the choice is bookmarkable and
   // never changes ledger semantics.
-  $: modernLayer =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("chart_layer") === "modern";
+  $: modernLayer = new URLSearchParams(search).get("chart_layer") === "modern";
   // Report metadata is semantic and English internally. Localize only the
   // presentation copy that this OC-specific chart adds at the rendering seam.
   $: displayedChart = chart.measure === "average-cost"
-    ? { ...chart, title: t("averageCostEvolution"), unit: t("costPerUnit") }
+    ? { ...chart, title: translate(locale, "averageCostEvolution"), unit: translate(locale, "costPerUnit") }
     : chart;
 </script>
 
 {#if isTimeSeries && modernLayer}
-  <ModernChart chart={displayedChart} {locale} />
+  <ModernChart chart={displayedChart} {locale} {hiddenCurrencies} />
 {:else}
   <ReportChart chart={displayedChart} {locale} {hiddenCurrencies} />
 {/if}

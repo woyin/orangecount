@@ -41,6 +41,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   let result: TableReport | null = null;
   let loading = false;
   let error = "";
+  let runSeq = 0;
   let showCharts = true;
   let editorHost: HTMLDivElement;
   let editor: EditorView | null = null;
@@ -56,14 +57,18 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   }
 
   async function run() {
+    const seq = ++runSeq;
     loading = true;
     error = "";
     try {
-      result = parseTableReport(await adapter.load("query", { query_string: queryText }));
+      const next = parseTableReport(await adapter.load("query", { query_string: queryText }));
+      if (seq !== runSeq) return;
+      result = next;
     } catch (value) {
+      if (seq !== runSeq) return;
       error = value instanceof Error ? value.message : "The query could not be evaluated.";
     } finally {
-      loading = false;
+      if (seq === runSeq) loading = false;
     }
   }
 

@@ -1,14 +1,11 @@
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import type { TableReport } from "./types";
 
   export let report: TableReport;
   export let locale = "en";
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   interface ErrorRow {
     code: string;

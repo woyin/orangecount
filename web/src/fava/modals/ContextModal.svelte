@@ -27,7 +27,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   import { onMount } from "svelte";
   import type { AdapterClient } from "../adapter-client";
   import { formatAmount, type DecimalWire } from "../reports/types";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
 
   export let adapter: AdapterClient;
   export let locale = "en";
@@ -59,10 +59,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   let context: EntryContextPayload | null = null;
   let error = "";
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function sync() {
     const hash = window.location.hash;
@@ -92,6 +89,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (!shown) return;
     if (event.key === "Escape") {
       close();
     }

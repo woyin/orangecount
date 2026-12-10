@@ -24,9 +24,9 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   SOFTWARE. -->
 
 <script lang="ts">
-  import { PRIVATE_ADAPTER_BASE } from "../adapter-client";
+  import { PRIVATE_ADAPTER_BASE, postFormData } from "../adapter-client";
   import { notify } from "../notifications";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
 
   export let locale = "en";
   export let documentRoots: string[] = [];
@@ -45,10 +45,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   }
   $: shown = files != null;
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function today(): string {
     const now = new Date();
@@ -131,11 +128,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
       if (folder) body.set("folder", folder);
       body.set("file", file, name);
       try {
-        const response = await fetch(`${PRIVATE_ADAPTER_BASE}/document`, { method: "POST", body });
-        const payload = (await response.json()) as { error?: string; data?: { message?: string } };
-        if (!response.ok) {
-          throw new Error(payload.error || `Uploading ${name} failed (${response.status})`);
-        }
+        const payload = await postFormData<{ data?: { message?: string } }>(`${PRIVATE_ADAPTER_BASE}/document`, body);
         notify(payload.data?.message || `Uploaded ${name}.`);
       } catch (value) {
         failures.push(value instanceof Error ? value.message : `Uploading ${name} failed.`);

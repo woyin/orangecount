@@ -2,10 +2,10 @@
  import { scaleBand, scaleLinear, scaleOrdinal } from "d3-scale";
  import { interpolateHcl } from "d3-interpolate";
  import { max, min } from "d3-array";
-  import { stack, stackOffsetDiverging, area, line, curveMonotoneX } from "d3-shape";
+  import { stack, stackOffsetDiverging, line, curveMonotoneX } from "d3-shape";
   import { format } from "d3-format";
   import { onMount, onDestroy } from "svelte";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import { formatAmount, type ReportChart } from "../reports/types";
 
   // Modern chart layer (Approved Fava deviation, owner presentation preference).
@@ -16,9 +16,9 @@
 
   export let chart: ReportChart;
   export let locale = "en";
+  export let hiddenCurrencies: string[] = [];
 
-  $: catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-  function label(key: string): string { return catalog[key] ?? translations.en[key] ?? key; }
+  $: label = (key: string) => translate(locale, key);
 
   function numberValue(value: { display: string } | undefined): number {
     if (!value) return 0;
@@ -35,7 +35,6 @@
   // Bar/line mode is shared with the parity layer via the same localStorage
   // keys, so a choice made in one skin carries across skins and pages.
   let barMode: "stacked" | "single" = "stacked";
-  const lineMode = "line";
   try {
     const storedBar = localStorage.getItem("bar-chart-mode");
     if (storedBar === "stacked" || storedBar === "single") barMode = storedBar;
@@ -49,7 +48,8 @@
   function toggleSeries(seriesLabel: string) {
     hidden = hidden.includes(seriesLabel) ? hidden.filter((v) => v !== seriesLabel) : [...hidden, seriesLabel];
   }
-  $: visibleSeries = chart.series.filter((series) => !hidden.includes(series.label));
+  $: isHidden = (seriesLabel: string) => hidden.includes(seriesLabel) || hiddenCurrencies.includes(seriesLabel);
+  $: visibleSeries = chart.series.filter((series) => !isHidden(series.label));
 
   // HCL ordinal palette anchored on the same blue/green the parity layer falls
   // back to. Interpolating in HCL keeps lightness roughly constant so series
@@ -102,7 +102,7 @@
     return row;
   });
   $: stackedLayers = showStacked
-    ? stack<string, Record<string, number>>()
+    ? stack<Record<string, number>, string>()
         .keys(visibleSeries.map((s) => s.label))
         .value((d, key) => d[key] ?? 0)
         .offset(stackOffsetDiverging)(stackData)
@@ -173,15 +173,9 @@
     return line<(typeof series.points)[number]>()
       .x((point) => (xBand(point.date) ?? 0) + xBand.bandwidth() / 2)
       .y((p) => y(numberValue(p.value)))
-      .curve(curveMonotoneX)(series.points as any);
+      .curve(curveMonotoneX)(series.points) ?? "";
   }
-  function areaPath(series: typeof visibleSeries[number]): string {
-    return area<(typeof series.points)[number]>()
-      .x((point) => (xBand(point.date) ?? 0) + xBand.bandwidth() / 2)
-      .y0(Math.min(innerHeight, y(0)))
-      .y1((p) => y(numberValue(p.value)))
-      .curve(curveMonotoneX)(series.points as any);
-  }
+
 </script>
 
 <section class="modern-chart-card" aria-label={chart.title}>
@@ -245,9 +239,6 @@
           {:else}
             {#each visibleSeries as series (series.label)}
               <g class:dimmed={highlighted !== null && highlighted !== series.label} on:mouseenter={() => (highlighted = series.label)} on:mouseleave={() => (highlighted = null)}>
-                {#if lineMode === "area"}
-                  <path class="area-fill" d={areaPath(series)} fill={colorFor(series.label)} />
-                {/if}
                 <path class="series-line" d={linePath(series)} stroke={colorFor(series.label)} />
               </g>
             {/each}
@@ -277,7 +268,7 @@
 
   <p class="chart-meta">{chart.interval} · {chart.valuation}{chart.currency ? ` · ${chart.currency}` : ""}</p>
   {#each chart.series as series (series.label)}
-    <button type="button" class="legend" class:inactive={hidden.includes(series.label)} aria-pressed={!hidden.includes(series.label)} on:click={() => toggleSeries(series.label)}>
+    <button type="button" class="legend" class:inactive={isHidden(series.label)} aria-pressed={!isHidden(series.label)} on:click={() => toggleSeries(series.label)}>
       <i style={`background:${colorFor(series.label)}`}></i><span>{series.label}</span>
     </button>
   {/each}
@@ -293,7 +284,6 @@
  .grid-line { stroke: var(--border); stroke-width: 1px; opacity: 0.15; }
   .zero-baseline { stroke: var(--chart-axis, var(--text-color-lightest)); stroke-width: 1px; opacity: 0.4; }
   .series-line { fill: none; stroke-width: 2; }
-  .area-fill { opacity: 0.22; }
   .dimmed { opacity: 0.25; transition: opacity 120ms; }
   .crosshair { stroke: var(--text-color-lighter); stroke-width: 1px; stroke-dasharray: 3 3; opacity: 0.6; pointer-events: none; }
   .hover-dot { stroke: var(--background-darker); stroke-width: 1.5; pointer-events: none; }

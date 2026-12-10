@@ -1,6 +1,6 @@
 <script lang="ts">
   import LineChart from "../charts/LineChart.svelte";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import PriceTable from "./PriceTable.svelte";
   import { formatAmount, type DecimalWire, type TableReport } from "./types";
 
@@ -11,10 +11,7 @@
   export let locale = "en";
   export let renderCommas = false;
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   interface PriceRow {
     date: string;
@@ -117,16 +114,18 @@
   <table class="commodities-table" data-commodities-table>
     <thead>
       <tr>
-        {#each report.columns as column (column.name)}
-          <th scope="col" class:num={column.type !== "string"}>{t(column.name)}</th>
+        {#each report.columns as column (column)}
+          <th scope="col" class:num={report.rows.some((row) => typeof row[column] === "number" || (typeof row[column] === "object" && row[column] !== null && "display" in row[column]))}>{t(column)}</th>
         {/each}
       </tr>
     </thead>
     <tbody>
       {#each report.rows as row, index (row.currency ?? index)}
         <tr>
-          {#each report.columns as column (column.name)}
-            <td class:num={column.type !== "string"}>{formatAmount(row[column.name] as DecimalWire | undefined, renderCommas)}</td>
+          {#each report.columns as column (column)}
+            {@const cell = row[column]}
+            {@const isDecimal = typeof cell === "object" && cell !== null && "display" in cell}
+            <td class:num={typeof cell === "number" || isDecimal}>{isDecimal ? formatAmount(cell as DecimalWire, renderCommas) : cell == null ? "" : String(cell)}</td>
           {/each}
         </tr>
       {/each}

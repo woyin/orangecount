@@ -30,7 +30,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   with CodeMirror; the transplanted shell shows a <pre> until H1 lands.
 -->
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
 
   export let filename: string;
   export let locale = "en";
@@ -38,10 +38,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   const plainTextExtensions = ["csv", "json", "qfx", "txt", "xml"];
   const imageExtensions = ["gif", "jpg", "jpeg", "png", "svg", "webp", "bmp", "ico"];
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function segment(text: string): string {
     return text.split("/").map(encodeURIComponent).join("/");
@@ -52,18 +49,26 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
 
   let text: string | null = null;
   let textError: string | null = null;
+  let loadSeq = 0;
   $: if (plainTextExtensions.includes(extension)) {
     text = null;
     textError = null;
     void loadText(url);
+  } else {
+    loadSeq += 1;
   }
 
   async function loadText(target: string) {
+    const seq = ++loadSeq;
     try {
       const response = await fetch(target);
+      if (seq !== loadSeq) return;
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      text = await response.text();
+      const body = await response.text();
+      if (seq !== loadSeq) return;
+      text = body;
     } catch (value) {
+      if (seq !== loadSeq) return;
       textError = value instanceof Error ? value.message : String(value);
     }
   }

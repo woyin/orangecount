@@ -58,7 +58,6 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   // "area", default "line") shown for every line chart. OC keeps the same
   // keys, defaults, and gating so the toggle reads with Fava semantics.
   let barMode: "stacked" | "single" = "stacked";
-  const lineMode = "line";
   try {
     const storedBar = localStorage.getItem("bar-chart-mode");
     if (storedBar === "stacked" || storedBar === "single") barMode = storedBar;
@@ -177,14 +176,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     return rects;
   })();
  
-  // Area chart fill: the line path closed down to the zero baseline (clamped
-  // to the plot bottom), the way Fava's LineChart builds its area shape.
-  const baselineY = 52;
-  function areaPath(points: { value: { display: string } }[]): string {
-    if (!points.length) return "";
-    const line = points.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(2)},${y(numberValue(point.value)).toFixed(2)}`).join(" ");
-    return `${line} L${x(points.length - 1).toFixed(2)},${Math.min(baselineY, y(0)).toFixed(2)} L${x(0).toFixed(2)},${Math.min(baselineY, y(0)).toFixed(2)} Z`;
-  }
+
 
   // "Nice" value ticks: step rounds to 1/2/5 times a power of ten, like the
   // d3 axis the upstream charts use.
@@ -511,9 +503,6 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
       {/each}
      <line x1={X0} y1={y(0)} x2={X1} y2={y(0)} class="chart-axis" />
      {#each visibleSeries as series (series.label)}
-       {#if lineMode === "area"}
-         <path class="area-fill" d={areaPath(series.points)} style={`fill:${colorFor(series.label)}`} />
-       {/if}
        <path d={linePath(series.points)} style={`stroke:${colorFor(series.label)}`} />
      {/each}
      {#each xTickIndices as index (index)}
@@ -618,6 +607,5 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
    .mode-switch label.button + label.button { margin-left: 0.125rem; }
    .mode-switch label.button.muted { color: var(--text-color-lightest); }
    .mode-switch input { display: none; }
-   .area-fill { opacity: 0.25; }
  table { min-width: 32rem; }
 </style>

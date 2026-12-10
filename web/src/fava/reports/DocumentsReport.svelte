@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import type { AdapterClient } from "../adapter-client";
   import { notify } from "../notifications";
   import DocumentAccounts from "./DocumentAccounts.svelte";
@@ -14,10 +14,7 @@
   export let query: Record<string, string> = {};
   export let accounts: string[] = [];
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   interface DocumentRow {
     date: string;

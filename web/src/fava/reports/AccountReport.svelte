@@ -25,7 +25,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
 
 <script lang="ts">
   import type { AdapterClient } from "../adapter-client";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
  import ChartView from "../charts/ChartView.svelte";
   import GenericReport from "./GenericReport.svelte";
   import JournalReport from "./JournalReport.svelte";
@@ -37,10 +37,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   export let renderCommas = false;
  export let accountDetails: Record<string, { balance_string: string; close_date?: string; uptodate_status?: string; last_entry?: string }> = {};
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   $: account = query.account || "";
   // Fava switches the account page between the balance tree, per-interval
@@ -173,7 +170,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     <!-- The chart above already comes from balance.chart; passing it again makes
          GenericReport render a second identical chart, which is what doubled the
          account page height against the Fava baseline. -->
-    <GenericReport report={{ ...balance, chart: null }} title="Balance" {locale} {renderCommas} />
+    <GenericReport report={{ ...balance, chart: undefined }} title="Balance" {locale} {renderCommas} />
   {/if}
   {#if journal}<JournalReport report={journal} {renderCommas} accountFilter={account} />{/if}
 {/if}

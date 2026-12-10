@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import { Sorter, StringColumn, type SortColumn } from "../sort/index";
   import SortHeader from "../sort/SortHeader.svelte";
   import type { AdapterClient, DiagnosticContext, RepairGuide } from "../adapter-client";
@@ -13,10 +13,7 @@
   export let onLocale: (value: string) => void = () => {};
   export let onTheme: (value: string) => void = () => {};
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   let loading = true;
   let error = "";
@@ -67,11 +64,12 @@
   // The adapter's fava_options carries the ledger-declared subset; locale and
   // theme are shell-managed here (decision D2), so merge them in and sort by
   // key like upstream's default Sorter state.
-  $: favaRows = (() => {
+  $: favaRows = ((): [string, string][] => {
     const extras = objectEntries(data?.fava_options)
       .filter(([key]) => key !== "locale" && key !== "theme")
       .map(([key, value]) => [key, String(value)] as [string, string]);
-    return [...extras, ["locale", locale], ["theme", theme]].sort(([a], [b]) => a.localeCompare(b));
+    const rows: [string, string][] = [...extras, ["locale", locale], ["theme", theme]];
+    return rows.sort(([a], [b]) => a.localeCompare(b));
   })();
 
   $: beancountRows = objectEntries(data?.options)

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
   import { DateColumn, Sorter, StringColumn, type SortColumn } from "../sort/index";
   import SortHeader from "../sort/SortHeader.svelte";
 
@@ -14,10 +14,7 @@
   export let selected: DocumentRow | null = null;
   export let onSelect: (doc: DocumentRow) => void = () => {};
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   // Fava strips a leading date from document basenames
   // ("2025-01-01-invoice.pdf" -> "invoice.pdf").

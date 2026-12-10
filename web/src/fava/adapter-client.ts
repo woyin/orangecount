@@ -70,6 +70,8 @@ export interface AdapterClient {
   bootstrap(): Promise<BootstrapPayload>;
   changed(): Promise<boolean>;
   load(route: string, query?: Record<string, string>): Promise<unknown>;
+  postJson<T>(url: string, body: unknown): Promise<T>;
+  postFormData<T>(url: string, body: FormData): Promise<T>;
   guide(code: string, locale?: string): Promise<RepairGuide>;
   diagnosticContext(path: string, line: number): Promise<DiagnosticContext>;
 }
@@ -98,6 +100,79 @@ interface BootstrapWire {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function formatHttpStatus(response: Response): string {
+  if (!response.status) return "invalid response";
+  return response.statusText ? `${response.status} ${response.statusText}` : String(response.status);
+}
+
+function extractErrorMessage(payload: unknown): string | undefined {
+  if (isRecord(payload) && typeof payload.error === "string" && payload.error.trim() !== "") {
+    return payload.error;
+  }
+  return undefined;
+}
+
+async function readJsonPayload(response: Response, fallbackContext: string): Promise<unknown> {
+  if (typeof response.text === "function") {
+    const raw = await response.text();
+    if (raw.trim() === "") {
+      if (!response.ok) {
+        throw new Error(`${fallbackContext} (${formatHttpStatus(response)})`);
+      }
+      return {};
+    }
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      throw new Error(`${fallbackContext} (${formatHttpStatus(response)}): expected JSON response`);
+    }
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`${fallbackContext} (${formatHttpStatus(response)}): expected JSON response`);
+  }
+}
+
+export async function postJson<T>(
+  url: string,
+  body: unknown,
+  fetcher: typeof fetch = fetch,
+): Promise<T> {
+  const response = await fetcher(url, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = await readJsonPayload(response, "Request failed");
+  if (!response.ok) {
+    throw new Error(extractErrorMessage(payload) || `Request failed (${formatHttpStatus(response)})`);
+  }
+  return payload as T;
+}
+
+export async function postFormData<T>(
+  url: string,
+  body: FormData,
+  fetcher: typeof fetch = fetch,
+): Promise<T> {
+  const response = await fetcher(url, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+    },
+    body,
+  });
+  const payload = await readJsonPayload(response, "Request failed");
+  if (!response.ok) {
+    throw new Error(extractErrorMessage(payload) || `Request failed (${formatHttpStatus(response)})`);
+  }
+  return payload as T;
 }
 
 function isDiagnosticContextLine(value: unknown): value is DiagnosticContextLine {
@@ -207,8 +282,8 @@ export function createAdapterClient(
     const response = await fetcher(`${base}/${resource}${params.size ? `?${params}` : ""}`, {
       headers: { Accept: "application/json" },
     });
-    const payload = await response.json() as AdapterEnvelope<T> & { error?: string };
-    if (!response.ok) throw new Error(payload.error || `Adapter request failed (${response.status})`);
+    const payload = await readJsonPayload(response, "Adapter request failed") as AdapterEnvelope<T> & { error?: string };
+    if (!response.ok) throw new Error(extractErrorMessage(payload) || `Adapter request failed (${formatHttpStatus(response)})`);
     if (payload.mtime) lastMtime = payload.mtime;
     return payload.data;
   }
@@ -216,8 +291,8 @@ export function createAdapterClient(
   async function getContext(path: string, line: number): Promise<DiagnosticContext> {
     const params = new URLSearchParams({ path, line: String(line) });
     const response = await fetcher(`/api/v1/diagnostics/context?${params}`, { headers: { Accept: "application/json" } });
-    const payload = await response.json() as DiagnosticContext & { error?: string };
-    if (!response.ok) throw new Error(payload.error || `Diagnostic context request failed (${response.status})`);
+    const payload = await readJsonPayload(response, "Diagnostic context request failed") as DiagnosticContext & { error?: string };
+    if (!response.ok) throw new Error(extractErrorMessage(payload) || `Diagnostic context request failed (${formatHttpStatus(response)})`);
     return parseDiagnosticContext(payload);
   }
 
@@ -227,6 +302,8 @@ export function createAdapterClient(
       return bootstrapPayload(wire, lastMtime);
     },
     changed: async () => get<boolean>("changed", lastMtime ? { mtime: lastMtime } : {}),
+    postJson: <T>(url: string, body: unknown) => postJson<T>(url, body, fetcher),
+    postFormData: <T>(url: string, body: FormData) => postFormData<T>(url, body, fetcher),
     guide: async (code, locale = "en") => parseRepairGuide(await get<unknown>("help", { topic: `diagnostics/${code}`, locale })),
     diagnosticContext: getContext,
     load: (route, query = {}) => {

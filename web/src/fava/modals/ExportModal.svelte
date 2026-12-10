@@ -25,16 +25,13 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
 
 <script lang="ts">
   import { onMount } from "svelte";
-  import { translations, type Locale } from "../../translations";
+  import { translate } from "../../translations";
 
   export let locale: string;
 
   let shown = false;
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function sync() {
     shown = window.location.hash === "#export";
@@ -50,6 +47,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (!shown) return;
     if (event.key === "Escape") {
       close();
     }

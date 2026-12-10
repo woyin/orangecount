@@ -24,8 +24,8 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   SOFTWARE. -->
 
 <script lang="ts">
-  import { PRIVATE_ADAPTER_BASE } from "../adapter-client";
-  import { translations, type Locale } from "../../translations";
+  import { PRIVATE_ADAPTER_BASE, postJson } from "../adapter-client";
+  import { translate } from "../../translations";
 
   interface MoveDetails {
     account: string;
@@ -51,10 +51,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     saving = false;
   }
 
-  function t(key: string): string {
-    const catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
-    return catalog[key] || key;
-  }
+  $: t = (key: string) => translate(locale, key);
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === "Escape" && moving && !saving) onClose();
@@ -66,13 +63,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     saving = true;
     error = "";
     try {
-      const response = await fetch(`${PRIVATE_ADAPTER_BASE}/move-document`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filename: moving.filename, account, new_name: newName }),
-      });
-      const payload = (await response.json()) as { error?: string; data?: { message?: string } };
-      if (!response.ok) throw new Error(payload.error || `Moving the document failed (${response.status})`);
+      const payload = await postJson<{ data?: { message?: string } }>(`${PRIVATE_ADAPTER_BASE}/move-document`, { filename: moving.filename, account, new_name: newName });
       onMoved(payload.data?.message || "Moved.");
       onClose();
     } catch (value) {

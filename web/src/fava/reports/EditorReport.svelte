@@ -36,13 +36,33 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   export let adapter: AdapterClient;
   export let query: Record<string, string> = {};
 
+  interface EditorDiagnostic {
+    code: string;
+    path: string;
+    line: number;
+    message: string;
+  }
+
+  interface EditorValidateResponse {
+    valid?: boolean;
+    diagnostics?: EditorDiagnostic[];
+  }
+
+  interface EditorSaveResponse {
+    published?: boolean;
+    snapshot_id?: string;
+    backup?: string;
+    diagnostics?: EditorDiagnostic[];
+  }
+
   let paths: string[] = [];
   let selected = "";
   let content = "";
   let snapshotID = "";
   let status = "";
-  let diagnostics: any[] = [];
+  let diagnostics: EditorDiagnostic[] = [];
   let loading = true;
+  let loadSeq = 0;
   let editorHost: HTMLDivElement;
   let editor: EditorView | null = null;
 
@@ -71,32 +91,28 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
 
   async function loadFile() {
     if (!selected) return;
+    const seq = ++loadSeq;
     loading = true;
     try {
       const value = await adapter.load("editor", { path: selected }) as { path: string; content: string; snapshot_id: string };
+      if (seq !== loadSeq) return;
       content = value.content;
       snapshotID = value.snapshot_id;
       diagnostics = [];
       status = "";
       showInEditor(value.content);
     } catch (value) {
+      if (seq !== loadSeq) return;
       status = value instanceof Error ? value.message : "Unable to load source file.";
     } finally {
-      loading = false;
+      if (seq === loadSeq) loading = false;
     }
-  }
-
-  async function send(path: string, body: unknown) {
-    const response = await fetch(`/api/v1/editor/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const value = await response.json() as any;
-    if (!response.ok) throw new Error(value.error || `Editor request failed (${response.status})`);
-    return value;
   }
 
   async function validate() {
     status = "Validating…";
     try {
-      const value = await send("validate", { path: selected, content, expected_snapshot_id: snapshotID });
+      const value = await adapter.postJson<EditorValidateResponse>("/api/v1/editor/validate", { path: selected, content, expected_snapshot_id: snapshotID });
       diagnostics = value.diagnostics ?? [];
       status = value.valid ? "Valid" : "Diagnostics found";
     } catch (value) {
@@ -107,11 +123,11 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
   async function save() {
     status = "Saving…";
     try {
-      const value = await send("save", { path: selected, content, expected_snapshot_id: snapshotID });
+      const value = await adapter.postJson<EditorSaveResponse>("/api/v1/editor/save", { path: selected, content, expected_snapshot_id: snapshotID });
       diagnostics = value.diagnostics ?? [];
       if (value.published) {
-        snapshotID = value.snapshot_id;
-        status = `Saved; backup: ${value.backup}`;
+        snapshotID = value.snapshot_id ?? snapshotID;
+        status = `Saved; backup: ${value.backup ?? ""}`;
         notify("File saved.");
       } else {
         status = "Save rejected; the previous snapshot remains active.";
