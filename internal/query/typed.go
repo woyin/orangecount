@@ -27,6 +27,7 @@ type TypedError struct {
 	Range   *ByteRange `json:"range,omitempty"`
 }
 
+// Error returns the human-readable query error message.
 func (e TypedError) Error() string { return e.Message }
 
 func typedFailure(code, format string, args ...any) error {
@@ -163,6 +164,7 @@ type derivedColumnExpr struct {
 	name string
 }
 
+// String returns the derived column name.
 func (e derivedColumnExpr) String() string                     { return e.name }
 func (e derivedColumnExpr) aggregate() bool                    { return false }
 func (e derivedColumnExpr) eval(row Row, _ []Row) (any, error) { return row[e.id], nil }
@@ -506,6 +508,7 @@ type typedExpr struct {
 	text     func(Row, []Row) (any, error)
 }
 
+// String returns the compiled expression's display name.
 func (e typedExpr) String() string                        { return e.name }
 func (e typedExpr) aggregate() bool                       { return e.grouped }
 func (e typedExpr) eval(row Row, rows []Row) (any, error) { return e.value(row, rows) }
@@ -549,640 +552,851 @@ func (compiler typedCompiler) compile(expr Expr) (typedExpr, error) {
 	return compiled, nil
 }
 
+var postingsColumnSchemas = map[string]sourceColumn{
+	"id":             {kind: "string"},
+	"account":        {kind: "string"},
+	"currency":       {kind: "string"},
+	"narration":      {kind: "string"},
+	"flag":           {kind: "string"},
+	"type":           {kind: "string"},
+	"description":    {kind: "string"},
+	"date":           {kind: "date"},
+	"year":           {kind: "integer"},
+	"month":          {kind: "integer"},
+	"day":            {kind: "integer"},
+	"position":       {kind: "position"},
+	"payee":          {kind: "string", nullable: true},
+	"posting_flag":   {kind: "string", nullable: true},
+	"location":       {kind: "string", nullable: true},
+	"filename":       {kind: "string", nullable: true},
+	"lineno":         {kind: "integer", nullable: true},
+	"tags":           {kind: "set<string>"},
+	"links":          {kind: "set<string>"},
+	"accounts":       {kind: "set<string>"},
+	"other_accounts": {kind: "set<string>"},
+	"meta":           {kind: "dictionary", nullable: true},
+	"entry":          {kind: "transaction"},
+	"cost_number":    {kind: "decimal", nullable: true},
+	"cost_currency":  {kind: "string", nullable: true},
+	"cost_label":     {kind: "string", nullable: true},
+	"cost_date":      {kind: "date", nullable: true},
+}
+
+var supportedTypedFunctions = map[string]bool{
+	"abs": true, "length": true, "count": true, "sum": true,
+	"first": true, "last": true, "min": true, "max": true,
+	"year": true, "month": true, "day": true,
+	"meta": true, "entry_meta": true, "any_meta": true,
+	"units": true, "cost": true, "number": true, "currency": true,
+	"str": true, "decimal": true, "date": true, "bool": true, "int": true,
+}
+
 func (compiler typedCompiler) compileNode(expr Expr) (typedExpr, error) {
 	result := typedExpr{name: expr.String(), value: expr.eval}
 	switch node := expr.(type) {
 	case intervalExpr:
-		// interval() is a calendar period value, so it has no scalar type.
-		if _, err := compiler.compile(node.text); err != nil {
-			return typedExpr{}, err
-		}
-		result.kind, result.nullable = "interval", false
-		result.value = node.eval
+		return compiler.compileInterval(node, result)
 	case derivedColumnExpr:
-		index, exists := compiler.derived.byID[node.id]
-		if !exists {
-			return typedExpr{}, typedFailure("unknown-column", "unknown derived column %q", node.name)
-		}
-		result.kind, result.nullable = compiler.derived.kinds[index], compiler.derived.nullable[index]
-		return result, nil
+		return compiler.compileDerivedColumn(node, result)
 	case fieldExpr:
-		if compiler.derived != nil {
-			index, exists := compiler.derived.byName[strings.ToLower(node.name)]
-			if !exists {
-				return typedExpr{}, typedFailure("unknown-column", "unknown column %q in derived table", node.name)
-			}
-			id := compiler.derived.ids[index]
-			result.kind, result.nullable = compiler.derived.kinds[index], compiler.derived.nullable[index]
-			result.value = func(row Row, _ []Row) (any, error) { return row[id], nil }
-			return result, nil
-		}
-		if compiler.table != "postings" {
-			column, exists := standardTableSchemas[compiler.table][strings.ToLower(node.name)]
-			if !exists {
-				return typedExpr{}, typedFailure("unknown-column", "unknown typed column %q on %s", node.name, compiler.table)
-			}
-			result.kind, result.nullable = column.kind, column.nullable
-			return result, nil
-		}
-		switch strings.ToLower(node.name) {
-		case "id", "account":
-			result.kind = "string"
-		case "currency", "narration", "flag", "type", "description":
-			result.kind = "string"
-		case "date":
-			result.kind = "date"
-		case "year", "month", "day":
-			result.kind = "integer"
-		case "number":
-			result.kind = "decimal"
-			result.text = func(row Row, _ []Row) (any, error) {
-				number, ok := row["_number_source"].(ledger.Number)
-				if !ok {
-					return nil, nil
-				}
-				return metadataDecimalValue(number).Text, nil
-			}
-		case "balance":
-			result.kind = "inventory"
-			result.value = func(row Row, _ []Row) (any, error) {
-				if observation, ok := row["_balance_observation"].(*balanceObservation); ok {
-					return observation.read(), nil
-				}
-				return inventoryValue{}, nil
-			}
-		case "position":
-			result.kind = "position"
-		case "weight", "price":
-			result.kind = "amount"
-			result.nullable = node.name == "price"
-		case "payee", "posting_flag", "location", "filename":
-			result.kind, result.nullable = "string", true
-		case "lineno":
-			result.kind, result.nullable = "integer", true
-		case "tags", "links", "accounts", "other_accounts":
-			result.kind = "set<string>"
-		case "meta":
-			result.kind, result.nullable = "dictionary", true
-		case "entry":
-			result.kind = "transaction"
-		case "cost_number":
-			result.kind, result.nullable = "decimal", true
-		case "cost_currency", "cost_label":
-			result.kind, result.nullable = "string", true
-		case "cost_date":
-			result.kind, result.nullable = "date", true
-		default:
-			return typedExpr{}, typedFailure("unknown-column", "unknown typed column %q", node.name)
-		}
+		return compiler.compileField(node, result)
 	case literalExpr:
-		switch node.value.(type) {
-		case nil:
-			result.kind, result.nullable = "null", true
-		case bool:
-			result.kind = "bool"
-		case string:
-			result.kind = "string"
-		case ledger.Decimal:
-			result.kind = "integer"
-			if strings.ContainsAny(node.display, ".eE") {
-				result.kind = "decimal"
-			}
-			result.text = func(Row, []Row) (any, error) {
-				return metadataDecimalValue(ledger.Number{Raw: node.display, Rat: node.value.(ledger.Decimal).Rat()}).Text, nil
-			}
-		case ledger.Date:
-			result.kind = "date"
-			result.value = func(Row, []Row) (any, error) { return node.value.(ledger.Date).Raw, nil }
-		default:
-			return typedExpr{}, typedFailure("unsupported-capability", "unsupported typed literal %q", node.display)
-		}
+		return compiler.compileLiteral(node, result)
 	case parenExpr:
-		inner, err := compiler.compile(node.inner)
-		if err != nil {
-			return typedExpr{}, err
-		}
-		result.kind, result.nullable, result.grouped, result.value = inner.kind, inner.nullable, inner.grouped, inner.value
-		result.text = inner.text
+		return compiler.compileParen(node, result)
 	case unaryExpr:
-		inner, err := compiler.compile(node.inner)
-		if err != nil {
-			return typedExpr{}, err
-		}
-		result.grouped = inner.grouped
-		if node.operator == "not" || node.operator == "is null" || node.operator == "is not null" {
-			result.kind = "bool"
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := inner.eval(row, rows)
-				if err != nil {
-					return nil, err
-				}
-				if node.operator == "is null" {
-					return value == nil, nil
-				}
-				if node.operator == "is not null" {
-					return value != nil, nil
-				}
-				truth, err := typedTruth(value)
-				return !truth, err
-			}
-		} else {
-			if !numericKind(inner.kind) {
-				return typedExpr{}, typedFailure("type-mismatch", "unary minus requires a numeric operand")
-			}
-			result.kind, result.nullable = inner.kind, inner.nullable
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := inner.eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				return value.(ledger.Decimal).Neg(), nil
-			}
-			if inner.text != nil {
-				result.text = func(row Row, rows []Row) (any, error) {
-					value, err := result.value(row, rows)
-					if err != nil || value == nil {
-						return nil, err
-					}
-					text, err := inner.text(row, rows)
-					if err != nil || text == nil {
-						return nil, err
-					}
-					return finiteDecimalText(value.(ledger.Decimal), text.(string), false), nil
-				}
-			}
-		}
-		if result.kind == "decimal" {
-			result = withDecimalCalculation(result, func(row Row, rows []Row) (any, error) {
-				return contextualUnary(inner, true, row, rows)
-			})
-		}
+		return compiler.compileUnary(node, result)
 	case binaryExpr:
-		left, err := compiler.compile(node.left)
-		if err != nil {
-			return typedExpr{}, err
-		}
-		right, err := compiler.compile(node.right)
-		if err != nil {
-			return typedExpr{}, err
-		}
-		if node.operator != "and" && node.operator != "or" {
-			left, err = bindMetadataOperand(left, right.kind)
-			if err != nil {
-				return typedExpr{}, err
-			}
-			right, err = bindMetadataOperand(right, left.kind)
-			if err != nil {
-				return typedExpr{}, err
-			}
-		}
-		result.kind = "bool"
-		result.nullable = left.nullable || right.nullable
-		result.grouped = left.grouped || right.grouped
-		switch node.operator {
-		case "+", "-", "*", "/", "%":
-			switch {
-			case node.operator == "+" && left.kind == "string" && right.kind == "string":
-				result.kind = "string"
-			case node.operator == "+" && left.kind == "interval" && right.kind == "interval",
-				node.operator == "-" && left.kind == "interval" && right.kind == "interval":
-				result.kind = "interval"
-			case node.operator == "+" && left.kind == "date" && right.kind == "interval",
-				node.operator == "+" && left.kind == "interval" && right.kind == "date",
-				node.operator == "-" && left.kind == "date" && right.kind == "interval":
-				result.kind = "date"
-			case node.operator == "+" && left.kind == "date" && right.kind == "integer",
-				node.operator == "+" && left.kind == "integer" && right.kind == "date",
-				node.operator == "-" && left.kind == "date" && right.kind == "integer":
-				result.kind = "date"
-			case node.operator == "-" && left.kind == "date" && right.kind == "date":
-				result.kind = "integer"
-			case numericKind(left.kind) && numericKind(right.kind):
-				result.kind = "integer"
-				if left.kind == "decimal" || right.kind == "decimal" {
-					result.kind = "decimal"
-				}
-				if left.kind == "interval" && right.kind == "interval" {
-					result.kind = "interval"
-				}
-				if node.operator == "/" {
-					// BeanQuery divides integers exactly and returns Decimal.
-					result.kind = "decimal"
-				}
-				if node.operator == "/" || node.operator == "%" {
-					result.nullable = true
-				}
-			default:
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s on %s and %s", node.operator, left.kind, right.kind)
-			}
-		case "and", "or":
-			// These operators accept truth values of any supported source type.
-		case "~", "!~", "?~":
-			if left.kind != "string" || right.kind != "string" {
-				return typedExpr{}, typedFailure("type-mismatch", "regular expression requires string types")
-			}
-		case "in", "not in":
-			if right.kind != "set<string>" && right.kind != "dictionary" && right.kind != "list" {
-				return typedExpr{}, typedFailure("type-mismatch", "membership requires a set, dictionary, or list operand")
-			}
-		default:
-			if left.kind == "bool" || right.kind == "bool" || left.kind == "null" || right.kind == "null" {
-				return typedExpr{}, typedFailure("type-mismatch", "no comparison signature for %s and %s", left.kind, right.kind)
-			}
-			if left.kind == "object" && right.kind == "object" {
-				return typedExpr{}, typedFailure("type-mismatch", "comparison requires a statically typed operand")
-			}
-			if compoundKind(left.kind) || compoundKind(right.kind) {
-				return typedExpr{}, typedFailure("type-mismatch", "no comparison signature for %s and %s", left.kind, right.kind)
-			}
-			if left.kind != right.kind && !(numericKind(left.kind) && numericKind(right.kind)) {
-				return typedExpr{}, typedFailure("type-mismatch", "incompatible comparison types %s and %s", left.kind, right.kind)
-			}
-		}
-		result.value = func(row Row, rows []Row) (any, error) {
-			lv, err := left.eval(row, rows)
-			if err != nil {
-				return nil, err
-			}
-			if node.operator == "and" {
-				if lv == nil {
-					return nil, nil
-				}
-				truth, err := typedTruth(lv)
-				if err != nil {
-					return nil, err
-				}
-				if !truth {
-					return false, nil
-				}
-			} else if node.operator == "or" {
-				truth, err := typedTruth(lv)
-				if err != nil {
-					return nil, err
-				}
-				if truth {
-					return true, nil
-				}
-			}
-			rv, err := right.eval(row, rows)
-			if err != nil {
-				return nil, err
-			}
-			if node.operator == "and" {
-				if rv == nil {
-					return nil, nil
-				}
-				return typedTruth(rv)
-			}
-			if node.operator == "or" {
-				truth, err := typedTruth(rv)
-				if err != nil {
-					return nil, err
-				}
-				if truth {
-					return true, nil
-				}
-				if lv == nil || rv == nil {
-					return nil, nil
-				}
-				return false, nil
-			}
-			if lv == nil || rv == nil {
-				return nil, nil
-			}
-			if node.operator == "/" && rv.(ledger.Decimal).IsZero() {
-				return nil, nil
-			}
-			if (left.kind == "string" || left.kind == "date") && orderingComparison(node.operator) {
-				comparison := strings.Compare(lv.(string), rv.(string))
-				switch node.operator {
-				case "=":
-					return comparison == 0, nil
-				case "!=", "<>":
-					return comparison != 0, nil
-				case "<":
-					return comparison < 0, nil
-				case "<=":
-					return comparison <= 0, nil
-				case ">":
-					return comparison > 0, nil
-				case ">=":
-					return comparison >= 0, nil
-				}
-			}
-			switch node.operator {
-			case "~":
-				return boundedRegex(row, rows, lv, rv)
-			case "!~":
-				value, err := boundedRegex(row, rows, lv, rv)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				return !value.(bool), nil
-			case "?~":
-				return boundedRegex(row, rows, rv, lv)
-			case "in", "not in":
-				value, err := typedMembership(lv, rv)
-				if err != nil {
-					return nil, err
-				}
-				if node.operator == "not in" {
-					value = !value
-				}
-				return value, nil
-			}
-			return node.evalComparison(lv, rv)
-		}
-		if result.kind == "decimal" {
-			exact := result.value
-			calculate := func(row Row, rows []Row) (any, error) {
-				value, err := exact(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				return decimalArithmeticResult(node.operator, left, right, value.(ledger.Decimal), row, rows)
-			}
-			result = withDecimalCalculation(result, calculate)
-		}
+		return compiler.compileBinary(node, result)
 	case functionExpr:
-		if compiled, handled, err := compiler.compileScalar(node); handled {
-			return compiled, err
-		}
-		switch node.name {
-		case "abs", "length", "count", "sum", "first", "last", "min", "max", "year", "month", "day", "meta", "entry_meta", "any_meta", "units", "cost", "number", "currency", "str", "decimal", "date", "bool", "int":
-		default:
-			return typedExpr{}, typedFailure("unknown-function", "unsupported typed function %q", node.name)
-		}
-		if node.name == "count" && len(node.args) == 1 {
-			if _, ok := node.args[0].(starExpr); ok {
-				result.kind, result.grouped = "integer", true
-				result.value = func(_ Row, rows []Row) (any, error) { return node.evalCount(rows) }
-				return result, nil
-			}
-		}
-		if len(node.args) != 1 {
-			if node.name == "date" && len(node.args) == 3 {
-				return compiler.compileDateConstructor(node)
-			}
-			return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s with %d arguments", node.name, len(node.args))
-		}
-		arg, err := compiler.compile(node.args[0])
-		if err != nil {
-			return typedExpr{}, err
-		}
-		result.nullable, result.grouped = arg.nullable, arg.grouped
-		switch node.name {
-		case "year", "month", "day":
-			return compileDatePart(node, arg)
-		case "int":
-			if !numericKind(arg.kind) && arg.kind != "bool" && arg.kind != "string" && arg.kind != "object" && arg.kind != "null" {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for int(%s)", arg.kind)
-			}
-			result.kind, result.nullable = "integer", true
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := arg.eval(row, rows)
-				if err != nil {
-					return nil, err
-				}
-				if text, ok := value.(string); ok {
-					if err := rowBudget(row, rows).decimalText(text); err != nil {
-						return nil, err
-					}
-				}
-				return castInteger(value)
-			}
-		case "bool":
-			result.kind = "bool"
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := arg.eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				return typedTruth(value)
-			}
-		case "date":
-			if arg.kind != "date" && arg.kind != "string" && arg.kind != "object" && arg.kind != "null" {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for date(%s)", arg.kind)
-			}
-			operand := arg
-			operand.kind = "object"
-			cast, err := bindMetadataOperand(operand, "date")
-			if err != nil {
-				return typedExpr{}, err
-			}
-			cast.name = node.String()
-			return cast, nil
-		case "decimal":
-			if !numericKind(arg.kind) && arg.kind != "bool" && arg.kind != "string" && arg.kind != "object" && arg.kind != "null" {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for decimal(%s)", arg.kind)
-			}
-			operand := arg
-			operand.kind = "object"
-			cast, err := bindMetadataOperand(operand, "decimal")
-			if err != nil {
-				return typedExpr{}, err
-			}
-			cast.name = node.String()
-
-			return cast, nil
-		case "str":
-			if arg.text != nil {
-				result.kind, result.value = "string", arg.text
-				return result, nil
-			}
-			if arg.kind == "integer" {
-				result.kind = "string"
-				result.value = func(row Row, rows []Row) (any, error) {
-					value, err := arg.eval(row, rows)
-					if err != nil || value == nil {
-						return nil, err
-					}
-					return value.(ledger.Decimal).String(), nil
-				}
-				return result, nil
-			}
-			operand := arg
-			operand.kind = "object"
-			cast, err := bindMetadataOperand(operand, "string")
-			if err != nil {
-				return typedExpr{}, err
-			}
-			cast.name = node.String()
-			return cast, nil
-		case "number", "currency":
-			if arg.kind != "amount" {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s(%s)", node.name, arg.kind)
-			}
-			result.kind = "decimal"
-			if node.name == "currency" {
-				result.kind = "string"
-			}
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := arg.eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				amount := value.(amountValue)
-				if node.name == "number" {
-					return amount.Number, nil
-				}
-				return amount.Currency, nil
-			}
-			if node.name == "number" {
-				result.text = func(row Row, rows []Row) (any, error) {
-					value, err := arg.eval(row, rows)
-					if err != nil || value == nil {
-						return nil, err
-					}
-					amount := value.(amountValue)
-					if amount.Text != "" {
-						return amount.Text, nil
-					}
-					return amount.Number.String(), nil
-				}
-			}
-		case "units", "cost":
-			if arg.kind != "position" && arg.kind != "inventory" {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s(%s)", node.name, arg.kind)
-			}
-			result.kind = "amount"
-			if arg.kind == "inventory" {
-				result.kind = "inventory"
-			}
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := arg.eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				if arg.kind == "inventory" {
-					reduced := inventoryAccumulator{}
-					for _, position := range value.(inventoryValue) {
-						amount := position.Units
-						if node.name == "cost" {
-							amount = positionCost(position)
-						}
-						reduced.add(positionValue{Units: amount})
-					}
-					return reduced.value(), nil
-				}
-				position := value.(positionValue)
-				if node.name == "cost" {
-					return positionCost(position), nil
-				}
-				return position.Units, nil
-			}
-		case "meta", "entry_meta", "any_meta":
-			if arg.kind != "string" {
-				return typedExpr{}, typedFailure("type-mismatch", "metadata key requires string")
-			}
-			result.kind, result.nullable = "object", true
-			result.value = func(row Row, rows []Row) (any, error) {
-				key, err := arg.eval(row, rows)
-				if err != nil || key == nil {
-					return nil, err
-				}
-				if node.name != "entry_meta" {
-					value, found, err := lookupMetadata(row["_posting_meta"], key.(string))
-					if err != nil || found || node.name == "meta" {
-						return value, err
-					}
-				}
-				value, _, err := lookupMetadata(row["_entry_meta"], key.(string))
-				return value, err
-			}
-		case "first", "last", "min", "max":
-			if arg.grouped {
-				return typedExpr{}, typedFailure("type-mismatch", "nested aggregate is not supported")
-			}
-			result.kind, result.grouped, result.nullable = arg.kind, true, true
-			result.value = func(_ Row, rows []Row) (any, error) {
-				selected, err := selectAggregateValue(node.name, arg, rows)
-				return selected.value, err
-			}
-			if arg.kind == "decimal" {
-				result.text = func(_ Row, rows []Row) (any, error) {
-					selected, err := selectAggregateValue(node.name, arg, rows)
-					if err != nil || selected.value == nil {
-						return nil, err
-					}
-					return decimalOperandText(arg, selected.row, []Row{selected.row})
-				}
-			}
-		case "sum":
-			if (arg.kind == "position" || arg.kind == "amount" || arg.kind == "inventory") && !arg.grouped {
-				result.kind, result.grouped, result.nullable = "inventory", true, false
-				result.value = func(_ Row, rows []Row) (any, error) { return sumCompoundValues(arg, rows) }
-				return result, nil
-			}
-			if !numericKind(arg.kind) || arg.grouped {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for sum(%s)", arg.kind)
-			}
-			result.kind, result.grouped, result.nullable = arg.kind, true, false
-			bound := functionExpr{name: "sum", args: []Expr{arg}}
-			result.value = bound.evalAggregate
-			if arg.kind == "decimal" {
-				result = withDecimalCalculation(result, func(_ Row, rows []Row) (any, error) {
-					return contextualSum(arg, rows)
-				})
-			}
-		case "count":
-			if arg.grouped {
-				return typedExpr{}, typedFailure("type-mismatch", "nested aggregate is not supported")
-			}
-			result.kind, result.grouped, result.nullable = "integer", true, false
-			bound := functionExpr{name: "count", args: []Expr{arg}}
-			result.value = func(_ Row, rows []Row) (any, error) { return bound.evalCount(rows) }
-		case "abs":
-			switch arg.kind {
-			case "decimal":
-				result.kind = arg.kind
-				result = withDecimalCalculation(result, func(row Row, rows []Row) (any, error) {
-					return contextualUnary(arg, false, row, rows)
-				})
-			case "position", "inventory":
-				result.kind = arg.kind
-				result.value = func(row Row, rows []Row) (any, error) {
-					value, err := arg.eval(row, rows)
-					if err != nil || value == nil {
-						return nil, err
-					}
-					absolute := func(amount amountValue) amountValue {
-						if amount.Number.Sign() >= 0 {
-							return amount
-						}
-						return amountValue{Number: amount.Number.Neg(), Currency: amount.Currency, Text: ""}
-					}
-					if position, ok := value.(positionValue); ok {
-						position.Units = absolute(position.Units)
-						return position, nil
-					}
-					reduced := inventoryAccumulator{}
-					for _, position := range value.(inventoryValue) {
-						position.Units = absolute(position.Units)
-						reduced.add(position)
-					}
-					return reduced.value(), nil
-				}
-			default:
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for abs(%s)", arg.kind)
-			}
-		case "length":
-			if arg.kind != "string" {
-				return typedExpr{}, typedFailure("type-mismatch", "no typed signature for length(%s)", arg.kind)
-			}
-			result.kind = "integer"
-			result.value = func(row Row, rows []Row) (any, error) {
-				v, err := arg.eval(row, rows)
-				if err != nil || v == nil {
-					return nil, err
-				}
-				return ledger.NewDecimal(new(big.Rat).SetInt64(int64(utf8.RuneCountInString(v.(string))))), nil
-			}
-		default:
-			return typedExpr{}, typedFailure("unknown-function", "unsupported typed function %q", node.name)
-		}
+		return compiler.compileFunction(node, result)
 	default:
 		return typedExpr{}, typedFailure("unsupported-capability", "unsupported typed expression %q", expr.String())
+	}
+}
+
+func (compiler typedCompiler) compileInterval(node intervalExpr, result typedExpr) (typedExpr, error) {
+	// interval() is a calendar period value, so it has no scalar type.
+	if _, err := compiler.compile(node.text); err != nil {
+		return typedExpr{}, err
+	}
+	result.kind, result.nullable = "interval", false
+	result.value = node.eval
+	return result, nil
+}
+
+func (compiler typedCompiler) compileDerivedColumn(node derivedColumnExpr, result typedExpr) (typedExpr, error) {
+	index, exists := compiler.derived.byID[node.id]
+	if !exists {
+		return typedExpr{}, typedFailure("unknown-column", "unknown derived column %q", node.name)
+	}
+	result.kind, result.nullable = compiler.derived.kinds[index], compiler.derived.nullable[index]
+	return result, nil
+}
+
+func (compiler typedCompiler) compileField(node fieldExpr, result typedExpr) (typedExpr, error) {
+	lower := strings.ToLower(node.name)
+	if compiler.derived != nil {
+		index, exists := compiler.derived.byName[lower]
+		if !exists {
+			return typedExpr{}, typedFailure("unknown-column", "unknown column %q in derived table", node.name)
+		}
+		id := compiler.derived.ids[index]
+		result.kind, result.nullable = compiler.derived.kinds[index], compiler.derived.nullable[index]
+		result.value = func(row Row, _ []Row) (any, error) { return row[id], nil }
+		return result, nil
+	}
+	if compiler.table != "postings" {
+		column, exists := standardTableSchemas[compiler.table][lower]
+		if !exists {
+			return typedExpr{}, typedFailure("unknown-column", "unknown typed column %q on %s", node.name, compiler.table)
+		}
+		result.kind, result.nullable = column.kind, column.nullable
+		return result, nil
+	}
+	return compilePostingsField(node.name, lower, result)
+}
+
+func compilePostingsField(rawName, lower string, result typedExpr) (typedExpr, error) {
+	if column, exists := postingsColumnSchemas[lower]; exists {
+		result.kind, result.nullable = column.kind, column.nullable
+		return result, nil
+	}
+	switch lower {
+	case "number":
+		result.kind = "decimal"
+		result.text = func(row Row, _ []Row) (any, error) {
+			number, ok := row["_number_source"].(ledger.Number)
+			if !ok {
+				return nil, nil
+			}
+			return metadataDecimalValue(number).Text, nil
+		}
+	case "balance":
+		result.kind = "inventory"
+		result.value = func(row Row, _ []Row) (any, error) {
+			if observation, ok := row["_balance_observation"].(*balanceObservation); ok {
+				return observation.read(), nil
+			}
+			return inventoryValue{}, nil
+		}
+	case "weight", "price":
+		result.kind = "amount"
+		result.nullable = rawName == "price"
+	default:
+		return typedExpr{}, typedFailure("unknown-column", "unknown typed column %q", rawName)
+	}
+	return result, nil
+}
+
+func (compiler typedCompiler) compileLiteral(node literalExpr, result typedExpr) (typedExpr, error) {
+	switch node.value.(type) {
+	case nil:
+		result.kind, result.nullable = "null", true
+	case bool:
+		result.kind = "bool"
+	case string:
+		result.kind = "string"
+	case ledger.Decimal:
+		result.kind = "integer"
+		if strings.ContainsAny(node.display, ".eE") {
+			result.kind = "decimal"
+		}
+		result.text = func(Row, []Row) (any, error) {
+			return metadataDecimalValue(ledger.Number{Raw: node.display, Rat: node.value.(ledger.Decimal).Rat()}).Text, nil
+		}
+	case ledger.Date:
+		result.kind = "date"
+		result.value = func(Row, []Row) (any, error) { return node.value.(ledger.Date).Raw, nil }
+	default:
+		return typedExpr{}, typedFailure("unsupported-capability", "unsupported typed literal %q", node.display)
+	}
+	return result, nil
+}
+
+func (compiler typedCompiler) compileParen(node parenExpr, result typedExpr) (typedExpr, error) {
+	inner, err := compiler.compile(node.inner)
+	if err != nil {
+		return typedExpr{}, err
+	}
+	result.kind, result.nullable, result.grouped, result.value = inner.kind, inner.nullable, inner.grouped, inner.value
+	result.text = inner.text
+	return result, nil
+}
+
+func (compiler typedCompiler) compileUnary(node unaryExpr, result typedExpr) (typedExpr, error) {
+	inner, err := compiler.compile(node.inner)
+	if err != nil {
+		return typedExpr{}, err
+	}
+	result.grouped = inner.grouped
+	if node.operator == "not" || node.operator == "is null" || node.operator == "is not null" {
+		result.kind = "bool"
+		result.value = func(row Row, rows []Row) (any, error) {
+			return evalUnaryPredicate(node.operator, inner, row, rows)
+		}
+		return result, nil
+	}
+	return compileUnaryMinus(inner, result)
+}
+
+func evalUnaryPredicate(operator string, inner typedExpr, row Row, rows []Row) (any, error) {
+	value, err := inner.eval(row, rows)
+	if err != nil {
+		return nil, err
+	}
+	if operator == "is null" {
+		return value == nil, nil
+	}
+	if operator == "is not null" {
+		return value != nil, nil
+	}
+	truth, err := typedTruth(value)
+	return !truth, err
+}
+
+func compileUnaryMinus(inner, result typedExpr) (typedExpr, error) {
+	if !numericKind(inner.kind) {
+		return typedExpr{}, typedFailure("type-mismatch", "unary minus requires a numeric operand")
+	}
+	result.kind, result.nullable = inner.kind, inner.nullable
+	result.value = func(row Row, rows []Row) (any, error) {
+		value, err := inner.eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return value.(ledger.Decimal).Neg(), nil
+	}
+	if inner.text != nil {
+		result.text = func(row Row, rows []Row) (any, error) {
+			value, err := result.value(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			text, err := inner.text(row, rows)
+			if err != nil || text == nil {
+				return nil, err
+			}
+			return finiteDecimalText(value.(ledger.Decimal), text.(string), false), nil
+		}
+	}
+	if result.kind == "decimal" {
+		result = withDecimalCalculation(result, func(row Row, rows []Row) (any, error) {
+			return contextualUnary(inner, true, row, rows)
+		})
+	}
+	return result, nil
+}
+
+func (compiler typedCompiler) compileBinary(node binaryExpr, result typedExpr) (typedExpr, error) {
+	left, err := compiler.compile(node.left)
+	if err != nil {
+		return typedExpr{}, err
+	}
+	right, err := compiler.compile(node.right)
+	if err != nil {
+		return typedExpr{}, err
+	}
+	if node.operator != "and" && node.operator != "or" {
+		left, err = bindMetadataOperand(left, right.kind)
+		if err != nil {
+			return typedExpr{}, err
+		}
+		right, err = bindMetadataOperand(right, left.kind)
+		if err != nil {
+			return typedExpr{}, err
+		}
+	}
+	kind, nullable, err := inferBinaryType(node.operator, left, right)
+	if err != nil {
+		return typedExpr{}, err
+	}
+	result.kind = kind
+	result.nullable = nullable
+	result.grouped = left.grouped || right.grouped
+	result.value = func(row Row, rows []Row) (any, error) {
+		return evalBinaryValue(node, left, right, row, rows)
+	}
+	if result.kind == "decimal" {
+		exact := result.value
+		calculate := func(row Row, rows []Row) (any, error) {
+			value, err := exact(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			return decimalArithmeticResult(node.operator, left, right, value.(ledger.Decimal), row, rows)
+		}
+		result = withDecimalCalculation(result, calculate)
+	}
+	return result, nil
+}
+
+func inferBinaryType(operator string, left, right typedExpr) (string, bool, error) {
+	nullable := left.nullable || right.nullable
+	switch operator {
+	case "+", "-", "*", "/", "%":
+		return inferArithmeticType(operator, left.kind, right.kind, nullable)
+	case "and", "or":
+		// These operators accept truth values of any supported source type.
+		return "bool", nullable, nil
+	case "~", "!~", "?~":
+		if left.kind != "string" || right.kind != "string" {
+			return "", false, typedFailure("type-mismatch", "regular expression requires string types")
+		}
+		return "bool", nullable, nil
+	case "in", "not in":
+		if right.kind != "set<string>" && right.kind != "dictionary" && right.kind != "list" {
+			return "", false, typedFailure("type-mismatch", "membership requires a set, dictionary, or list operand")
+		}
+		return "bool", nullable, nil
+	default:
+		if err := checkComparisonTypes(left.kind, right.kind); err != nil {
+			return "", false, err
+		}
+		return "bool", nullable, nil
+	}
+}
+
+func inferArithmeticType(operator, leftKind, rightKind string, nullable bool) (string, bool, error) {
+	if operator == "+" && leftKind == "string" && rightKind == "string" {
+		return "string", nullable, nil
+	}
+	if kind, ok := inferDateIntervalArithmetic(operator, leftKind, rightKind); ok {
+		return kind, nullable, nil
+	}
+	if !numericKind(leftKind) || !numericKind(rightKind) {
+		return "", false, typedFailure("type-mismatch", "no typed signature for %s on %s and %s", operator, leftKind, rightKind)
+	}
+	kind := "integer"
+	if leftKind == "decimal" || rightKind == "decimal" {
+		kind = "decimal"
+	}
+	if operator == "/" {
+		// BeanQuery divides integers exactly and returns Decimal.
+		kind = "decimal"
+	}
+	if operator == "/" || operator == "%" {
+		nullable = true
+	}
+	return kind, nullable, nil
+}
+
+func inferDateIntervalArithmetic(operator, leftKind, rightKind string) (string, bool) {
+	if (operator == "+" || operator == "-") && leftKind == "interval" && rightKind == "interval" {
+		return "interval", true
+	}
+	if operator == "-" && leftKind == "date" && rightKind == "date" {
+		return "integer", true
+	}
+	isDateOffset := func(a, b string) bool {
+		return a == "date" && (b == "interval" || b == "integer")
+	}
+	if operator == "+" && (isDateOffset(leftKind, rightKind) || isDateOffset(rightKind, leftKind)) {
+		return "date", true
+	}
+	if operator == "-" && isDateOffset(leftKind, rightKind) {
+		return "date", true
+	}
+	return "", false
+}
+
+func checkComparisonTypes(leftKind, rightKind string) error {
+	if leftKind == "bool" || rightKind == "bool" || leftKind == "null" || rightKind == "null" {
+		return typedFailure("type-mismatch", "no comparison signature for %s and %s", leftKind, rightKind)
+	}
+	if leftKind == "object" && rightKind == "object" {
+		return typedFailure("type-mismatch", "comparison requires a statically typed operand")
+	}
+	if compoundKind(leftKind) || compoundKind(rightKind) {
+		return typedFailure("type-mismatch", "no comparison signature for %s and %s", leftKind, rightKind)
+	}
+	if leftKind != rightKind && !(numericKind(leftKind) && numericKind(rightKind)) {
+		return typedFailure("type-mismatch", "incompatible comparison types %s and %s", leftKind, rightKind)
+	}
+	return nil
+}
+
+func evalBinaryValue(node binaryExpr, left, right typedExpr, row Row, rows []Row) (any, error) {
+	if node.operator == "and" || node.operator == "or" {
+		return evalLogicalBinary(node.operator, left, right, row, rows)
+	}
+	lv, err := left.eval(row, rows)
+	if err != nil {
+		return nil, err
+	}
+	rv, err := right.eval(row, rows)
+	if err != nil || lv == nil || rv == nil {
+		return nil, err
+	}
+	if node.operator == "/" && rv.(ledger.Decimal).IsZero() {
+		return nil, nil
+	}
+	if (left.kind == "string" || left.kind == "date") && orderingComparison(node.operator) {
+		return evalOrderedStringCompare(node.operator, lv.(string), rv.(string)), nil
+	}
+	if matched, handled, err := evalMatchOrMembership(node.operator, row, rows, lv, rv); handled {
+		return matched, err
+	}
+	return node.evalComparison(lv, rv)
+}
+
+func evalLogicalBinary(operator string, left, right typedExpr, row Row, rows []Row) (any, error) {
+	lv, err := left.eval(row, rows)
+	if err != nil {
+		return nil, err
+	}
+	if operator == "and" {
+		if lv == nil {
+			return nil, nil
+		}
+		truth, err := typedTruth(lv)
+		if err != nil || !truth {
+			return false, err
+		}
+		rv, err := right.eval(row, rows)
+		if err != nil || rv == nil {
+			return nil, err
+		}
+		return typedTruth(rv)
+	}
+	truth, err := typedTruth(lv)
+	if err != nil || truth {
+		return true, err
+	}
+	rv, err := right.eval(row, rows)
+	if err != nil {
+		return nil, err
+	}
+	truth, err = typedTruth(rv)
+	if err != nil || truth {
+		return true, err
+	}
+	if lv == nil || rv == nil {
+		return nil, nil
+	}
+	return false, nil
+}
+
+func evalOrderedStringCompare(operator, left, right string) bool {
+	comparison := strings.Compare(left, right)
+	switch operator {
+	case "=":
+		return comparison == 0
+	case "!=", "<>":
+		return comparison != 0
+	case "<":
+		return comparison < 0
+	case "<=":
+		return comparison <= 0
+	case ">":
+		return comparison > 0
+	default:
+		return comparison >= 0
+	}
+}
+
+func evalMatchOrMembership(operator string, row Row, rows []Row, lv, rv any) (any, bool, error) {
+	switch operator {
+	case "~":
+		val, err := boundedRegex(row, rows, lv, rv)
+		return val, true, err
+	case "!~":
+		value, err := boundedRegex(row, rows, lv, rv)
+		if err != nil || value == nil {
+			return nil, true, err
+		}
+		return !value.(bool), true, nil
+	case "?~":
+		val, err := boundedRegex(row, rows, rv, lv)
+		return val, true, err
+	case "in", "not in":
+		value, err := typedMembership(lv, rv)
+		if err != nil {
+			return nil, true, err
+		}
+		if operator == "not in" {
+			value = !value
+		}
+		return value, true, nil
+	default:
+		return nil, false, nil
+	}
+}
+
+func (compiler typedCompiler) compileFunction(node functionExpr, result typedExpr) (typedExpr, error) {
+	if compiled, handled, err := compiler.compileScalar(node); handled {
+		return compiled, err
+	}
+	if !supportedTypedFunctions[node.name] {
+		return typedExpr{}, typedFailure("unknown-function", "unsupported typed function %q", node.name)
+	}
+	if node.name == "count" && len(node.args) == 1 {
+		if _, ok := node.args[0].(starExpr); ok {
+			result.kind, result.grouped = "integer", true
+			result.value = func(_ Row, rows []Row) (any, error) { return node.evalCount(rows) }
+			return result, nil
+		}
+	}
+	if len(node.args) != 1 {
+		if node.name == "date" && len(node.args) == 3 {
+			return compiler.compileDateConstructor(node)
+		}
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s with %d arguments", node.name, len(node.args))
+	}
+	arg, err := compiler.compile(node.args[0])
+	if err != nil {
+		return typedExpr{}, err
+	}
+	result.nullable, result.grouped = arg.nullable, arg.grouped
+	return compileUnaryFunction(node, arg, result)
+}
+
+func compileUnaryFunction(node functionExpr, arg, result typedExpr) (typedExpr, error) {
+	if compiled, ok, err := compileCastFunction(node, arg, result); ok {
+		return compiled, err
+	}
+	if compiled, ok, err := compileAggregateFunction(node, arg, result); ok {
+		return compiled, err
+	}
+	switch node.name {
+	case "year", "month", "day":
+		return compileDatePart(node, arg)
+	case "number", "currency":
+		return compileAmountComponent(node.name, arg, result)
+	case "units", "cost":
+		return compilePositionComponent(node.name, arg, result)
+	case "meta", "entry_meta", "any_meta":
+		return compileMetaLookup(node.name, arg, result)
+	case "abs":
+		return compileAbs(arg, result)
+	case "length":
+		return compileLength(arg, result)
+	default:
+		return typedExpr{}, typedFailure("unknown-function", "unsupported typed function %q", node.name)
+	}
+}
+
+func compileCastFunction(node functionExpr, arg, result typedExpr) (typedExpr, bool, error) {
+	switch node.name {
+	case "int":
+		res, err := compileIntCast(arg, result)
+		return res, true, err
+	case "bool":
+		res, err := compileBoolCast(arg, result)
+		return res, true, err
+	case "date":
+		res, err := compileDateCast(node, arg)
+		return res, true, err
+	case "decimal":
+		res, err := compileDecimalCast(node, arg)
+		return res, true, err
+	case "str":
+		res, err := compileStrCast(node, arg, result)
+		return res, true, err
+	default:
+		return typedExpr{}, false, nil
+	}
+}
+
+func compileAggregateFunction(node functionExpr, arg, result typedExpr) (typedExpr, bool, error) {
+	switch node.name {
+	case "first", "last", "min", "max":
+		res, err := compileSelectAggregate(node.name, arg, result)
+		return res, true, err
+	case "sum":
+		res, err := compileSumAggregate(arg, result)
+		return res, true, err
+	case "count":
+		res, err := compileCountAggregate(arg, result)
+		return res, true, err
+	default:
+		return typedExpr{}, false, nil
+	}
+}
+
+func compileIntCast(arg, result typedExpr) (typedExpr, error) {
+	if !numericKind(arg.kind) && arg.kind != "bool" && arg.kind != "string" && arg.kind != "object" && arg.kind != "null" {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for int(%s)", arg.kind)
+	}
+	result.kind, result.nullable = "integer", true
+	result.value = func(row Row, rows []Row) (any, error) {
+		value, err := arg.eval(row, rows)
+		if err != nil {
+			return nil, err
+		}
+		if text, ok := value.(string); ok {
+			if err := rowBudget(row, rows).decimalText(text); err != nil {
+				return nil, err
+			}
+		}
+		return castInteger(value)
+	}
+	return result, nil
+}
+
+func compileBoolCast(arg, result typedExpr) (typedExpr, error) {
+	result.kind = "bool"
+	result.value = func(row Row, rows []Row) (any, error) {
+		value, err := arg.eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return typedTruth(value)
+	}
+	return result, nil
+}
+
+func compileDateCast(node functionExpr, arg typedExpr) (typedExpr, error) {
+	if arg.kind != "date" && arg.kind != "string" && arg.kind != "object" && arg.kind != "null" {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for date(%s)", arg.kind)
+	}
+	operand := arg
+	operand.kind = "object"
+	cast, err := bindMetadataOperand(operand, "date")
+	if err != nil {
+		return typedExpr{}, err
+	}
+	cast.name = node.String()
+	return cast, nil
+}
+
+func compileDecimalCast(node functionExpr, arg typedExpr) (typedExpr, error) {
+	if !numericKind(arg.kind) && arg.kind != "bool" && arg.kind != "string" && arg.kind != "object" && arg.kind != "null" {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for decimal(%s)", arg.kind)
+	}
+	operand := arg
+	operand.kind = "object"
+	cast, err := bindMetadataOperand(operand, "decimal")
+	if err != nil {
+		return typedExpr{}, err
+	}
+	cast.name = node.String()
+	return cast, nil
+}
+
+func compileStrCast(node functionExpr, arg, result typedExpr) (typedExpr, error) {
+	if arg.text != nil {
+		result.kind, result.value = "string", arg.text
+		return result, nil
+	}
+	if arg.kind == "integer" {
+		result.kind = "string"
+		result.value = func(row Row, rows []Row) (any, error) {
+			value, err := arg.eval(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			return value.(ledger.Decimal).String(), nil
+		}
+		return result, nil
+	}
+	operand := arg
+	operand.kind = "object"
+	cast, err := bindMetadataOperand(operand, "string")
+	if err != nil {
+		return typedExpr{}, err
+	}
+	cast.name = node.String()
+	return cast, nil
+}
+
+func compileAmountComponent(name string, arg, result typedExpr) (typedExpr, error) {
+	if arg.kind != "amount" {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s(%s)", name, arg.kind)
+	}
+	result.kind = "decimal"
+	if name == "currency" {
+		result.kind = "string"
+	}
+	result.value = func(row Row, rows []Row) (any, error) {
+		value, err := arg.eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		amount := value.(amountValue)
+		if name == "number" {
+			return amount.Number, nil
+		}
+		return amount.Currency, nil
+	}
+	if name == "number" {
+		result.text = func(row Row, rows []Row) (any, error) {
+			value, err := arg.eval(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			amount := value.(amountValue)
+			if amount.Text != "" {
+				return amount.Text, nil
+			}
+			return amount.Number.String(), nil
+		}
+	}
+	return result, nil
+}
+
+func compilePositionComponent(name string, arg, result typedExpr) (typedExpr, error) {
+	if arg.kind != "position" && arg.kind != "inventory" {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for %s(%s)", name, arg.kind)
+	}
+	result.kind = "amount"
+	if arg.kind == "inventory" {
+		result.kind = "inventory"
+	}
+	result.value = func(row Row, rows []Row) (any, error) {
+		value, err := arg.eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		if arg.kind == "inventory" {
+			return reduceInventoryComponent(value.(inventoryValue), name == "cost"), nil
+		}
+		position := value.(positionValue)
+		if name == "cost" {
+			return positionCost(position), nil
+		}
+		return position.Units, nil
+	}
+	return result, nil
+}
+
+func reduceInventoryComponent(inv inventoryValue, useCost bool) inventoryValue {
+	reduced := inventoryAccumulator{}
+	for _, position := range inv {
+		amount := position.Units
+		if useCost {
+			amount = positionCost(position)
+		}
+		reduced.add(positionValue{Units: amount})
+	}
+	return reduced.value()
+}
+
+func compileMetaLookup(name string, arg, result typedExpr) (typedExpr, error) {
+	if arg.kind != "string" {
+		return typedExpr{}, typedFailure("type-mismatch", "metadata key requires string")
+	}
+	result.kind, result.nullable = "object", true
+	result.value = func(row Row, rows []Row) (any, error) {
+		key, err := arg.eval(row, rows)
+		if err != nil || key == nil {
+			return nil, err
+		}
+		if name != "entry_meta" {
+			value, found, err := lookupMetadata(row["_posting_meta"], key.(string))
+			if err != nil || found || name == "meta" {
+				return value, err
+			}
+		}
+		value, _, err := lookupMetadata(row["_entry_meta"], key.(string))
+		return value, err
+	}
+	return result, nil
+}
+
+func compileSelectAggregate(name string, arg, result typedExpr) (typedExpr, error) {
+	if arg.grouped {
+		return typedExpr{}, typedFailure("type-mismatch", "nested aggregate is not supported")
+	}
+	result.kind, result.grouped, result.nullable = arg.kind, true, true
+	result.value = func(_ Row, rows []Row) (any, error) {
+		selected, err := selectAggregateValue(name, arg, rows)
+		return selected.value, err
+	}
+	if arg.kind == "decimal" {
+		result.text = func(_ Row, rows []Row) (any, error) {
+			selected, err := selectAggregateValue(name, arg, rows)
+			if err != nil || selected.value == nil {
+				return nil, err
+			}
+			return decimalOperandText(arg, selected.row, []Row{selected.row})
+		}
+	}
+	return result, nil
+}
+
+func compileSumAggregate(arg, result typedExpr) (typedExpr, error) {
+	if (arg.kind == "position" || arg.kind == "amount" || arg.kind == "inventory") && !arg.grouped {
+		result.kind, result.grouped, result.nullable = "inventory", true, false
+		result.value = func(_ Row, rows []Row) (any, error) { return sumCompoundValues(arg, rows) }
+		return result, nil
+	}
+	if !numericKind(arg.kind) || arg.grouped {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for sum(%s)", arg.kind)
+	}
+	result.kind, result.grouped, result.nullable = arg.kind, true, false
+	bound := functionExpr{name: "sum", args: []Expr{arg}}
+	result.value = bound.evalAggregate
+	if arg.kind == "decimal" {
+		result = withDecimalCalculation(result, func(_ Row, rows []Row) (any, error) {
+			return contextualSum(arg, rows)
+		})
+	}
+	return result, nil
+}
+
+func compileCountAggregate(arg, result typedExpr) (typedExpr, error) {
+	if arg.grouped {
+		return typedExpr{}, typedFailure("type-mismatch", "nested aggregate is not supported")
+	}
+	result.kind, result.grouped, result.nullable = "integer", true, false
+	bound := functionExpr{name: "count", args: []Expr{arg}}
+	result.value = func(_ Row, rows []Row) (any, error) { return bound.evalCount(rows) }
+	return result, nil
+}
+
+func compileAbs(arg, result typedExpr) (typedExpr, error) {
+	switch arg.kind {
+	case "decimal":
+		result.kind = arg.kind
+		return withDecimalCalculation(result, func(row Row, rows []Row) (any, error) {
+			return contextualUnary(arg, false, row, rows)
+		}), nil
+	case "position", "inventory":
+		result.kind = arg.kind
+		result.value = func(row Row, rows []Row) (any, error) {
+			value, err := arg.eval(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			return absoluteCompoundValue(value), nil
+		}
+		return result, nil
+	default:
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for abs(%s)", arg.kind)
+	}
+}
+
+func absoluteCompoundValue(value any) any {
+	absolute := func(amount amountValue) amountValue {
+		if amount.Number.Sign() >= 0 {
+			return amount
+		}
+		return amountValue{Number: amount.Number.Neg(), Currency: amount.Currency, Text: ""}
+	}
+	if position, ok := value.(positionValue); ok {
+		position.Units = absolute(position.Units)
+		return position
+	}
+	reduced := inventoryAccumulator{}
+	for _, position := range value.(inventoryValue) {
+		position.Units = absolute(position.Units)
+		reduced.add(position)
+	}
+	return reduced.value()
+}
+
+func compileLength(arg, result typedExpr) (typedExpr, error) {
+	if arg.kind != "string" {
+		return typedExpr{}, typedFailure("type-mismatch", "no typed signature for length(%s)", arg.kind)
+	}
+	result.kind = "integer"
+	result.value = func(row Row, rows []Row) (any, error) {
+		v, err := arg.eval(row, rows)
+		if err != nil || v == nil {
+			return nil, err
+		}
+		return ledger.NewDecimal(new(big.Rat).SetInt64(int64(utf8.RuneCountInString(v.(string))))), nil
 	}
 	return result, nil
 }

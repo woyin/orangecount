@@ -6,7 +6,6 @@ package query
 import (
 	"fmt"
 	"math/big"
-	"sort"
 	"strings"
 	"time"
 
@@ -18,36 +17,79 @@ func bigRatInt(value int) *big.Rat { return big.NewRat(int64(value), 1) }
 // todayDate returns the wall-clock date the way today() documents it.
 func todayDate() string { return time.Now().UTC().Format(isoDateLayout) }
 
-// scalarFunctions lists the BeanQuery scalar functions this compiler binds.
-// Aggregate and cast functions keep their dedicated branches.
-var scalarFunctionNames = map[string]bool{
-	"account_sortkey": true, "close_date": true,
-	"commodity": true, "commodity_meta": true, "convert": true,
-	"currency_meta": true, "date_add": true, "date_bin": true,
-	"date_diff": true, "date_part": true, "date_trunc": true, "empty": true,
-	"filter_currency": true, "findfirst": true, "getitem": true,
-	"getprice": true, "grep": true, "grepn": true, "has_account": true,
-	"interval": true, "joinstr": true, "leaf": true, "length": true,
-	"lower": true, "maxwidth": true, "neg": true, "only": true,
-	"open_date": true, "open_meta": true, "parent": true, "parse_date": true,
-	"possign": true, "quarter": true, "repr": true, "root": true,
-	"round": true, "safediv": true, "splitcomp": true, "subst": true,
-	"substr": true, "today": true, "upper": true, "value": true,
-	"weekday": true, "yearmonth": true,
+// scalarBinder compiles one BeanQuery scalar function call into a typedExpr.
+type scalarBinder func(call *scalarCall) (typedExpr, error)
+
+// scalarBinders maps BeanQuery scalar function names to their typed binders.
+// Aggregate and cast functions keep their dedicated branches in typed.go.
+var scalarBinders = map[string]scalarBinder{
+	// Date and time functions.
+	"today":      bindToday,
+	"yearmonth":  bindYearMonth,
+	"quarter":    bindDateString(quarterOf),
+	"weekday":    bindDateString(weekdayOf),
+	"date_add":   bindDateAdd,
+	"date_diff":  bindDateDiff,
+	"date_part":  bindDatePart,
+	"date_trunc": bindDateTrunc,
+	"date_bin":   bindDateBin,
+	"parse_date": bindParseDate,
+
+	// String and regex functions.
+	"upper":     bindCaseTransform(strings.ToUpper),
+	"lower":     bindCaseTransform(strings.ToLower),
+	"substr":    bindSubstr,
+	"splitcomp": bindSplitComp,
+	"maxwidth":  bindMaxWidth,
+	"grep":      bindGrep,
+	"grepn":     bindGrepN,
+	"subst":     bindSubst,
+	"repr":      bindRepr,
+
+	// Account functions.
+	"root":            bindRoot,
+	"parent":          bindAccountTransform(accountParent),
+	"leaf":            bindAccountTransform(accountLeaf),
+	"account_sortkey": bindAccountSortKey,
+	"has_account":     bindHasAccount,
+
+	// Collection and metadata functions.
+	"length":         bindLength,
+	"joinstr":        bindJoinStr,
+	"findfirst":      bindFindFirst,
+	"empty":          bindEmpty,
+	"getitem":        bindGetItem,
+	"open_date":      bindAccountLifecycleDate(false),
+	"close_date":     bindAccountLifecycleDate(true),
+	"open_meta":      bindOpenMeta,
+	"commodity_meta": bindCommodityMeta,
+	"currency_meta":  bindCommodityMeta,
+
+	// Numeric and math functions.
+	"round":   bindRound,
+	"safediv": bindSafeDiv,
+	"neg":     bindNeg,
+	"possign": bindPosSign,
+
+	// Position, inventory, amount, and price functions.
+	"getprice":        bindGetPrice,
+	"convert":         bindConvert,
+	"value":           bindMarketValue,
+	"only":            bindOnly,
+	"filter_currency": bindFilterCurrency,
+	"commodity":       bindCommodity,
 }
 
 func (compiler typedCompiler) compileScalar(node functionExpr) (typedExpr, bool, error) {
-	if !scalarFunctionNames[node.name] {
+	binder, ok := scalarBinders[node.name]
+	if !ok {
 		return typedExpr{}, false, nil
 	}
-	compiled, err := compiler.compileScalarCall(node)
+	compiled, err := compiler.compileScalarCall(node, binder)
 	return compiled, true, err
 }
 
-func (compiler typedCompiler) compileScalarCall(node functionExpr) (typedExpr, error) {
-	fail := func(format string, args ...any) (typedExpr, error) {
-		return typedExpr{}, typedFailure("type-mismatch", format, args...)
-	}
+func (compiler typedCompiler) compileScalarCall(node functionExpr, binder scalarBinder) (typedExpr, error) {
 	args := make([]typedExpr, 0, len(node.args))
 	for _, expr := range node.args {
 		arg, err := compiler.compile(expr)
@@ -56,1021 +98,1111 @@ func (compiler typedCompiler) compileScalarCall(node functionExpr) (typedExpr, e
 		}
 		args = append(args, arg)
 	}
-	name := node.name
-	expect := func(kinds ...string) error {
-		if len(args) != len(kinds) {
-			return fmt.Errorf("no typed signature for %s with %d arguments", name, len(args))
+	call := &scalarCall{
+		compiler: compiler,
+		name:     node.name,
+		exprText: node.String(),
+		args:     args,
+	}
+	return binder(call)
+}
+
+// scalarCall carries the compiled arguments and shared helpers for a single
+// scalar function binding.
+type scalarCall struct {
+	compiler typedCompiler
+	name     string
+	exprText string
+	args     []typedExpr
+}
+
+func (sc *scalarCall) fail(format string, args ...any) (typedExpr, error) {
+	return typedExpr{}, typedFailure("type-mismatch", format, args...)
+}
+
+func (sc *scalarCall) expect(kinds ...string) error {
+	if len(sc.args) != len(kinds) {
+		return fmt.Errorf("no typed signature for %s with %d arguments", sc.name, len(sc.args))
+	}
+	for i, kind := range kinds {
+		if kind != "" && sc.args[i].kind != kind {
+			return fmt.Errorf("no typed signature for %s(%s)", sc.name, sc.args[i].kind)
 		}
-		for i, kind := range kinds {
-			if kind != "" && args[i].kind != kind {
-				return fmt.Errorf("no typed signature for %s(%s)", name, args[i].kind)
+	}
+	return nil
+}
+
+func (sc *scalarCall) result(kind string, value func(Row, []Row) (any, error)) typedExpr {
+	return typedExpr{
+		name:     sc.exprText,
+		kind:     kind,
+		nullable: true,
+		value:    value,
+	}
+}
+
+func (sc *scalarCall) stringArg(row Row, rows []Row, index int) (string, error) {
+	value, err := sc.args[index].eval(row, rows)
+	if err != nil || value == nil {
+		return "", err
+	}
+	text, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("argument %d must be a string", index+1)
+	}
+	return text, nil
+}
+
+func (sc *scalarCall) intArg(row Row, rows []Row, index int) (int, error) {
+	value, err := sc.args[index].eval(row, rows)
+	if err != nil || value == nil {
+		return 0, err
+	}
+	number, ok := decimalValue(value)
+	if !ok || !number.Rat().IsInt() {
+		return 0, fmt.Errorf("argument %d must be an integer", index+1)
+	}
+	return int(number.Rat().Num().Int64()), nil
+}
+
+func (sc *scalarCall) dateArg(row Row, rows []Row, index int) (*ledger.Date, error) {
+	value, err := sc.args[index].eval(row, rows)
+	if err != nil || value == nil {
+		return nil, err
+	}
+	text, ok := value.(string)
+	if !ok {
+		return nil, fmt.Errorf("argument %d must be a date", index+1)
+	}
+	parsed, err := time.Parse(isoDateLayout, text)
+	if err != nil {
+		return nil, fmt.Errorf("argument %d must be a date", index+1)
+	}
+	return &ledger.Date{
+		Raw:   parsed.Format(isoDateLayout),
+		Year:  parsed.Year(),
+		Month: int(parsed.Month()),
+		Day:   parsed.Day(),
+	}, nil
+}
+
+// --- Date and time binders ---
+
+func bindToday(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect(); err != nil {
+		return sc.fail("%v", err)
+	}
+	result := sc.result("date", func(Row, []Row) (any, error) { return todayDate(), nil })
+	result.nullable = false
+	return result, nil
+}
+
+func bindYearMonth(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("date"); err != nil {
+		return sc.fail("%v", err)
+	}
+	result := sc.result("date", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil || text == "" {
+			return nil, err
+		}
+		return yearMonth(text)
+	})
+	result.nullable = sc.args[0].nullable
+	return result, nil
+}
+
+func bindDateString(fn func(string) (string, error)) scalarBinder {
+	return func(sc *scalarCall) (typedExpr, error) {
+		if err := sc.expect("date"); err != nil {
+			return sc.fail("%v", err)
+		}
+		result := sc.result("string", func(row Row, rows []Row) (any, error) {
+			text, err := sc.stringArg(row, rows, 0)
+			if err != nil || text == "" {
+				return nil, err
 			}
-		}
-		return nil
+			return fn(text)
+		})
+		result.nullable = sc.args[0].nullable
+		return result, nil
 	}
-	first := func(row Row, rows []Row) (any, error) {
-		if len(args) == 0 {
-			return nil, nil
-		}
-		return args[0].eval(row, rows)
+}
+
+func bindDateAdd(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("date", "integer"); err != nil {
+		return sc.fail("%v", err)
 	}
-	stringArg := func(row Row, rows []Row, index int) (string, error) {
-		value, err := args[index].eval(row, rows)
-		if err != nil || value == nil {
-			return "", err
+	return sc.result("date", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil || text == "" {
+			return nil, err
 		}
-		text, ok := value.(string)
-		if !ok {
-			return "", fmt.Errorf("argument %d must be a string", index+1)
+		days, err := sc.intArg(row, rows, 1)
+		if err != nil {
+			return nil, err
 		}
-		return text, nil
+		return dateAdd(text, days)
+	}), nil
+}
+
+func bindDateDiff(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("date", "date"); err != nil {
+		return sc.fail("%v", err)
 	}
-	intArg := func(row Row, rows []Row, index int) (int, error) {
-		value, err := args[index].eval(row, rows)
-		if err != nil || value == nil {
-			return 0, err
+	return sc.result("integer", func(row Row, rows []Row) (any, error) {
+		left, err := sc.stringArg(row, rows, 0)
+		if err != nil || left == "" {
+			return nil, err
 		}
-		number, ok := decimalValue(value)
-		if !ok || !number.Rat().IsInt() {
-			return 0, fmt.Errorf("argument %d must be an integer", index+1)
+		right, err := sc.stringArg(row, rows, 1)
+		if err != nil || right == "" {
+			return nil, err
 		}
-		return int(number.Rat().Num().Int64()), nil
+		return dateDifference(left, right)
+	}), nil
+}
+
+func bindDatePart(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "date"); err != nil {
+		return sc.fail("%v", err)
 	}
-	dateArg := func(row Row, rows []Row, index int) (*ledger.Date, error) {
-		value, err := args[index].eval(row, rows)
+	return sc.result("integer", func(row Row, rows []Row) (any, error) {
+		part, err := sc.stringArg(row, rows, 0)
+		if err != nil || part == "" {
+			return nil, err
+		}
+		text, err := sc.stringArg(row, rows, 1)
+		if err != nil || text == "" {
+			return nil, err
+		}
+		return datePart(part, text)
+	}), nil
+}
+
+func bindDateTrunc(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "date"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("date", func(row Row, rows []Row) (any, error) {
+		part, err := sc.stringArg(row, rows, 0)
+		if err != nil || part == "" {
+			return nil, err
+		}
+		text, err := sc.stringArg(row, rows, 1)
+		if err != nil || text == "" {
+			return nil, err
+		}
+		return dateTrunc(part, text)
+	}), nil
+}
+
+func bindDateBin(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("interval", "date", "date"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("date", func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
 		if err != nil || value == nil {
 			return nil, err
 		}
-		text, ok := value.(string)
-		if !ok {
-			return nil, fmt.Errorf("argument %d must be a date", index+1)
+		text, err := sc.stringArg(row, rows, 1)
+		if err != nil || text == "" {
+			return nil, err
 		}
-		parsed, err := time.Parse(isoDateLayout, text)
-		if err != nil {
-			return nil, fmt.Errorf("argument %d must be a date", index+1)
+		origin, err := sc.stringArg(row, rows, 2)
+		if err != nil || origin == "" {
+			return nil, err
 		}
-		return &ledger.Date{Raw: parsed.Format(isoDateLayout), Year: parsed.Year(), Month: int(parsed.Month()), Day: parsed.Day()}, nil
-	}
+		return dateBin(value.(Interval), text, origin)
+	}), nil
+}
 
-	result := typedExpr{name: node.String(), nullable: true, value: first}
-	switch name {
-	case "today":
-		if err := expect(); err != nil {
-			return fail("%v", err)
+func bindParseDate(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 1 || len(sc.args) > 2 || sc.args[0].kind != "string" {
+		return sc.fail("no typed signature for parse_date")
+	}
+	return sc.result("date", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil || text == "" {
+			return nil, err
 		}
-		result.nullable = false
-		result.kind = "date"
-		result.value = func(Row, []Row) (any, error) { return todayDate(), nil }
-		return result, nil
-	case "upper", "lower":
-		if err := expect("string"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind, result.nullable = "string", args[0].nullable
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				if text == "" {
-					if raw, rawErr := args[0].eval(row, rows); rawErr != nil || raw == nil {
-						return nil, rawErr
-					}
-					return "", nil
-				}
+		layout := isoDateLayout
+		if len(sc.args) == 2 {
+			prompt, err := sc.stringArg(row, rows, 1)
+			if err != nil || prompt == "" {
 				return nil, err
 			}
-			if name == "upper" {
-				return strings.ToUpper(text), nil
-			}
-			return strings.ToLower(text), nil
+			layout = strftimeLayout(prompt)
 		}
-		return result, nil
-	case "yearmonth":
-		if err := expect("date"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind, result.nullable = "date", args[0].nullable
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			return yearMonth(text)
-		}
-		return result, nil
-	case "quarter", "weekday":
-		if err := expect("date"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind, result.nullable = "string", args[0].nullable
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			if name == "quarter" {
-				return quarterOf(text)
-			}
-			return weekdayOf(text)
-		}
-		return result, nil
-	case "date_add":
-		if err := expect("date", "integer"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "date"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			days, err := intArg(row, rows, 1)
-			if err != nil || args[1].nullable && days == 0 {
-				if err != nil {
-					return nil, err
-				}
-			}
-			return dateAdd(text, days)
-		}
-		return result, nil
-	case "date_diff":
-		if err := expect("date", "date"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "integer"
-		result.value = func(row Row, rows []Row) (any, error) {
-			left, err := stringArg(row, rows, 0)
-			if err != nil || left == "" {
-				return nil, err
-			}
-			right, err := stringArg(row, rows, 1)
-			if err != nil || right == "" {
-				return nil, err
-			}
-			return dateDifference(left, right)
-		}
-		return result, nil
-	case "date_part":
-		if err := expect("string", "date"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "integer"
-		result.value = func(row Row, rows []Row) (any, error) {
-			part, err := stringArg(row, rows, 0)
-			if err != nil || part == "" {
-				return nil, err
-			}
-			text, err := stringArg(row, rows, 1)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			return datePart(part, text)
-		}
-		return result, nil
-	case "date_trunc":
-		if err := expect("string", "date"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "date"
-		result.value = func(row Row, rows []Row) (any, error) {
-			part, err := stringArg(row, rows, 0)
-			if err != nil || part == "" {
-				return nil, err
-			}
-			text, err := stringArg(row, rows, 1)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			return dateTrunc(part, text)
-		}
-		return result, nil
-	case "date_bin":
-		if err := expect("interval", "date", "date"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "date"
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			interval := value.(Interval)
-			text, err := stringArg(row, rows, 1)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			origin, err := stringArg(row, rows, 2)
-			if err != nil || origin == "" {
-				return nil, err
-			}
-			return dateBin(interval, text, origin)
-		}
-		return result, nil
-	case "root":
-		if len(args) < 1 || len(args) > 2 || args[0].kind != "string" {
-			return fail("root requires an account column")
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil {
-				return nil, err
-			}
-			depth := 1
-			if len(args) == 2 {
-				value, err := intArg(row, rows, 1)
-				if err != nil {
-					return nil, err
-				}
-				depth = value
-			}
-			return accountRoot(text, depth), nil
-		}
-		return result, nil
-	case "parent", "leaf":
-		if err := expect("string"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil {
-				return nil, err
-			}
-			if name == "parent" {
-				return accountParent(text), nil
-			}
-			return accountLeaf(text), nil
-		}
-		return result, nil
-	case "account_sortkey":
-		if err := expect("string"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil {
-				return nil, err
-			}
-			return accountSortKey(compiler.context.evaluation.AccountTypes(), text), nil
-		}
-		return result, nil
-	case "length":
-		if len(args) != 1 {
-			return fail("length requires one argument")
-		}
-		result.kind, result.nullable = "integer", args[0].nullable
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			switch typed := value.(type) {
-			case string:
-				return ledger.NewDecimal(bigRatInt(len([]rune(typed)))), nil
-			case stringSet:
-				return ledger.NewDecimal(bigRatInt(len(typed))), nil
-			case []string:
-				return ledger.NewDecimal(bigRatInt(len(typed))), nil
-			case listValue:
-				return ledger.NewDecimal(bigRatInt(len(typed))), nil
-			default:
-				return nil, fmt.Errorf("no typed signature for length(%T)", value)
-			}
-		}
-		if args[0].kind == "string" || args[0].kind == "set<string>" || args[0].kind == "list" {
-			return result, nil
-		}
-		return fail("no typed signature for length(%s)", args[0].kind)
-	case "substr":
-		if err := expect("string", "integer", "integer"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			start, err := intArg(row, rows, 1)
-			if err != nil {
-				return nil, err
-			}
-			end, err := intArg(row, rows, 2)
-			if err != nil {
-				return nil, err
-			}
-			return substring(text, start, end), nil
-		}
-		return result, nil
-	case "splitcomp":
-		if err := expect("string", "string", "integer"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			delimiter, err := stringArg(row, rows, 1)
-			if err != nil {
-				return nil, err
-			}
-			index, err := intArg(row, rows, 2)
-			if err != nil {
-				return nil, err
-			}
-			return splitComponent(text, delimiter, index)
-		}
-		return result, nil
-	case "maxwidth":
-		if err := expect("string", "integer"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			width, err := intArg(row, rows, 1)
-			if err != nil {
-				return nil, err
-			}
-			return shorten(text, width)
-		}
-		return result, nil
-	case "grep", "grepn":
-		want := 2
-		if name == "grepn" {
-			want = 3
-		}
-		if len(args) != want || args[0].kind != "string" || args[1].kind != "string" {
-			return fail("no typed signature for %s", name)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			pattern, err := stringArg(row, rows, 0)
-			if err != nil || pattern == "" {
-				return nil, err
-			}
-			text, err := stringArg(row, rows, 1)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			compiled, err := boundedPattern(pattern)
-			if err != nil {
-				return nil, err
-			}
-			match := compiled.FindStringSubmatch(text)
-			if match == nil {
-				return nil, nil
-			}
-			if name == "grep" {
-				return match[0], nil
-			}
-			group, err := intArg(row, rows, 2)
-			if err != nil {
-				return nil, err
-			}
-			if group < 0 || group >= len(match) {
-				return nil, fmt.Errorf("no such group")
-			}
-			return match[group], nil
-		}
-		return result, nil
-	case "subst":
-		if err := expect("string", "string", "string"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			pattern, err := stringArg(row, rows, 0)
-			if err != nil || pattern == "" {
-				return nil, err
-			}
-			replacement, err := stringArg(row, rows, 1)
-			if err != nil {
-				return nil, err
-			}
-			text, err := stringArg(row, rows, 2)
-			if err != nil {
-				return nil, err
-			}
-			compiled, err := boundedPattern(pattern)
-			if err != nil {
-				return nil, err
-			}
-			// Python's re.sub expands backreferences; Go uses the same $name
-			// syntax, so rewriting \1 to $1 keeps the documented behaviour.
-			return compiled.ReplaceAllString(text, pythonBackrefs(replacement)), nil
-		}
-		return result, nil
-	case "repr":
-		if len(args) != 1 {
-			return fail("repr requires one argument")
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			if number, ok := value.(ledger.Decimal); ok {
-				// repr() of a Decimal keeps the source quantum and sign.
-				text := number.String()
-				if args[0].text != nil {
-					if prompt, promptErr := args[0].text(row, rows); promptErr == nil && prompt != nil {
-						text = prompt.(string)
-					}
-				}
-				return "Decimal('" + text + "')", nil
-			}
-			return fmt.Sprint(value), nil
-		}
-		return result, nil
-	case "joinstr":
-		if len(args) != 1 || args[0].kind != "set<string>" {
-			return fail("joinstr requires a set column")
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			return joinStrings(setValues(value)), nil
-		}
-		return result, nil
-	case "findfirst":
-		if len(args) != 2 || args[0].kind != "string" || args[1].kind != "set<string>" {
-			return fail("findfirst requires a pattern and a set column")
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			pattern, err := stringArg(row, rows, 0)
-			if err != nil || pattern == "" {
-				return nil, err
-			}
-			value, err := args[1].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			return findFirst(pattern, setValues(value))
-		}
-		return result, nil
-	case "round":
-		if len(args) < 1 || len(args) > 2 || !numericKind(args[0].kind) {
-			return fail("no typed signature for round")
-		}
-		result.kind = args[0].kind
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			number, ok := decimalValue(value)
-			if !ok {
-				return nil, fmt.Errorf("round requires a number")
-			}
-			digits := 0
-			if len(args) == 2 {
-				digits, err = intArg(row, rows, 1)
-				if err != nil {
-					return nil, err
-				}
-			}
-			return roundDecimal(number, digits), nil
-		}
-		result.text = func(row Row, rows []Row) (any, error) {
-			value, err := result.value(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			return value.(ledger.Decimal).String(), nil
-		}
-		return result, nil
-	case "safediv":
-		if len(args) != 2 || args[0].kind != "decimal" || !numericKind(args[1].kind) {
-			return fail("no typed signature for safediv")
-		}
-		result.kind = "decimal"
-		result.value = func(row Row, rows []Row) (any, error) {
-			left, err := args[0].eval(row, rows)
-			if err != nil || left == nil {
-				return nil, err
-			}
-			right, err := args[1].eval(row, rows)
-			if err != nil || right == nil {
-				return nil, err
-			}
-			leftNumber, leftOK := decimalValue(left)
-			rightNumber, rightOK := decimalValue(right)
-			if !leftOK || !rightOK {
-				return nil, fmt.Errorf("safediv requires numbers")
-			}
-			if rightNumber.IsZero() {
-				return ledger.Zero(), nil
-			}
-			return leftNumber.Quo(rightNumber), nil
-		}
-		return result, nil
-	case "empty":
-		if len(args) != 1 || (args[0].kind != "inventory" && args[0].kind != "set<string>" && args[0].kind != "list") {
-			return fail("empty requires an inventory or collection")
-		}
-		result.kind = "bool"
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			switch typed := value.(type) {
-			case inventoryValue:
-				return len(typed) == 0, nil
-			case stringSet:
-				return len(typed) == 0, nil
-			case listValue:
-				return len(typed) == 0, nil
-			}
-			return false, nil
-		}
-		return result, nil
-	case "getitem":
-		if len(args) < 2 || len(args) > 3 || args[0].kind != "dictionary" || args[1].kind != "string" {
-			return fail("no typed signature for getitem")
-		}
-		result.kind = "object"
-		result.value = func(row Row, rows []Row) (any, error) {
-			container, err := args[0].eval(row, rows)
-			if err != nil || container == nil {
-				return nil, err
-			}
-			key, err := stringArg(row, rows, 1)
-			if err != nil {
-				return nil, err
-			}
-			values, ok := container.(dictionaryValue)
-			if !ok {
-				return nil, fmt.Errorf("getitem requires a dictionary")
-			}
-			if value, exists := values[key]; exists {
-				return value, nil
-			}
-			if len(args) == 3 {
-				return args[2].eval(row, rows)
-			}
+		parsed, err := time.Parse(layout, text)
+		if err != nil {
 			return nil, nil
 		}
-		return result, nil
-	case "open_date", "close_date":
-		if err := expect("string"); err != nil {
-			return fail("%v", err)
+		return parsed.Format(isoDateLayout), nil
+	}), nil
+}
+
+// --- String and regex binders ---
+
+func bindCaseTransform(transform func(string) string) scalarBinder {
+	return func(sc *scalarCall) (typedExpr, error) {
+		if err := sc.expect("string"); err != nil {
+			return sc.fail("%v", err)
 		}
-		result.kind, result.nullable = "date", true
-		result.value = func(row Row, rows []Row) (any, error) {
-			account, err := stringArg(row, rows, 0)
-			if err != nil || account == "" {
-				return nil, err
-			}
-			state, ok := compiler.context.accountState(account)
-			if !ok {
-				return nil, nil
-			}
-			if name == "open_date" {
-				if state.Opened.Raw == "" {
-					return nil, nil
-				}
-				return state.Opened.Raw, nil
-			}
-			if state.Closed == nil {
-				return nil, nil
-			}
-			return state.Closed.Raw, nil
-		}
-		return result, nil
-	case "open_meta":
-		if len(args) < 1 || len(args) > 2 || args[0].kind != "string" {
-			return fail("no typed signature for open_meta")
-		}
-		result.kind = "object"
-		if len(args) == 1 {
-			result.kind = "dictionary"
-		}
-		result.value = func(row Row, rows []Row) (any, error) {
-			account, err := stringArg(row, rows, 0)
-			if err != nil || account == "" {
-				return nil, err
-			}
-			entry, ok := compiler.context.openDirective(account)
-			if !ok {
-				return nil, nil
-			}
-			scope := directiveMetadata(entry.Directive, entry)
-			if len(args) == 1 {
-				return metadataDictionary(scope)
-			}
-			key, err := stringArg(row, rows, 1)
+		result := sc.result("string", func(row Row, rows []Row) (any, error) {
+			text, err := sc.stringArg(row, rows, 0)
 			if err != nil {
 				return nil, err
 			}
-			value, _, err := lookupMetadata(scope, key)
-			return value, err
-		}
-		return result, nil
-	case "commodity_meta", "currency_meta":
-		if len(args) < 1 || len(args) > 2 || args[0].kind != "string" {
-			return fail("no typed signature for %s", name)
-		}
-		result.kind = "object"
-		if len(args) == 1 {
-			result.kind = "dictionary"
-		}
-		result.value = func(row Row, rows []Row) (any, error) {
-			currency, err := stringArg(row, rows, 0)
-			if err != nil || currency == "" {
-				return nil, err
-			}
-			entry, ok := compiler.context.commodityDirective(currency)
-			if !ok {
-				return nil, nil
-			}
-			scope := directiveMetadata(entry.Directive, entry)
-			if len(args) == 1 {
-				return metadataDictionary(scope)
-			}
-			key, err := stringArg(row, rows, 1)
-			if err != nil {
-				return nil, err
-			}
-			value, _, err := lookupMetadata(scope, key)
-			return value, err
-		}
-		return result, nil
-	case "getprice":
-		if len(args) < 2 || len(args) > 3 || args[0].kind != "string" || args[1].kind != "string" {
-			return fail("no typed signature for getprice")
-		}
-		result.kind = "decimal"
-		result.value = func(row Row, rows []Row) (any, error) {
-			base, err := stringArg(row, rows, 0)
-			if err != nil || base == "" {
-				return nil, err
-			}
-			quote, err := stringArg(row, rows, 1)
-			if err != nil || quote == "" {
-				return nil, err
-			}
-			var date *ledger.Date
-			if len(args) == 3 {
-				date, err = dateArg(row, rows, 2)
-				if err != nil {
-					return nil, err
+			if text == "" {
+				if raw, rawErr := sc.args[0].eval(row, rows); rawErr != nil || raw == nil {
+					return nil, rawErr
 				}
+				return "", nil
 			}
-			value, ok := compiler.context.price(strings.ToUpper(base), strings.ToUpper(quote), date)
-			if !ok {
-				return nil, nil
-			}
-			return value, nil
-		}
-		return result, nil
-	case "parse_date":
-		if len(args) < 1 || len(args) > 2 || args[0].kind != "string" {
-			return fail("no typed signature for parse_date")
-		}
-		result.kind = "date"
-		result.value = func(row Row, rows []Row) (any, error) {
-			text, err := stringArg(row, rows, 0)
-			if err != nil || text == "" {
-				return nil, err
-			}
-			layout := isoDateLayout
-			if len(args) == 2 {
-				prompt, err := stringArg(row, rows, 1)
-				if err != nil || prompt == "" {
-					return nil, err
-				}
-				layout = strftimeLayout(prompt)
-			}
-			parsed, err := time.Parse(layout, text)
-			if err != nil {
-				return nil, nil
-			}
-			return parsed.Format(isoDateLayout), nil
-		}
-		return result, nil
-	case "has_account":
-		if len(args) != 1 || args[0].kind != "string" {
-			return fail("has_account requires a pattern")
-		}
-		result.kind, result.nullable = "bool", false
-		result.value = func(row Row, rows []Row) (any, error) {
-			pattern, err := stringArg(row, rows, 0)
-			if err != nil || pattern == "" {
-				return nil, err
-			}
-			compiled, err := boundedPattern(pattern)
-			if err != nil {
-				return nil, err
-			}
-			transaction, ok := row["_transaction"].(ledger.Transaction)
-			if !ok {
-				return false, nil
-			}
-			for _, posting := range transaction.Postings {
-				if compiled.MatchString(posting.Account) {
-					return true, nil
-				}
-			}
-			return false, nil
-		}
-		return result, nil
-	case "convert":
-		if len(args) < 2 || len(args) > 3 {
-			return fail("no typed signature for convert")
-		}
-		result.kind = "amount"
-		if args[0].kind == "inventory" {
-			result.kind = "inventory"
-		}
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			target, err := stringArg(row, rows, 1)
-			if err != nil || target == "" {
-				return nil, err
-			}
-			var date *ledger.Date
-			if len(args) == 3 {
-				date, err = dateArg(row, rows, 2)
-				if err != nil {
-					return nil, err
-				}
-			}
-			convertOne := func(amount amountValue) (amountValue, error) {
-				if strings.EqualFold(amount.Currency, target) {
-					return amount, nil
-				}
-				rate, ok := compiler.context.price(amount.Currency, target, date)
-				if !ok {
-					return amountValue{}, fmt.Errorf("no price for %s in %s", amount.Currency, target)
-				}
-				return amountValue{Number: amount.Number.Mul(rate), Currency: target, Text: ""}, nil
-			}
-			switch typed := value.(type) {
-			case amountValue:
-				return convertOne(typed)
-			case positionValue:
-				converted, err := convertOne(positionCost(typed))
-				return converted, err
-			case inventoryValue:
-				converted := inventoryAccumulator{}
-				for _, position := range typed {
-					amount, err := convertOne(positionCost(position))
-					if err != nil {
-						return nil, err
-					}
-					converted.add(positionValue{Units: amount})
-				}
-				return converted.value(), nil
-			}
-			return nil, fmt.Errorf("convert requires an amount, position, or inventory")
-		}
-		return result, nil
-	case "value":
-		if len(args) < 1 || len(args) > 2 {
-			return fail("no typed signature for value")
-		}
-		result.kind = "amount"
-		if args[0].kind == "inventory" {
-			result.kind = "inventory"
-		}
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			var date *ledger.Date
-			if len(args) == 2 {
-				date, err = dateArg(row, rows, 1)
-				if err != nil {
-					return nil, err
-				}
-			}
-			market := func(position positionValue) (amountValue, error) {
-				units := position.Units
-				if rate, ok := compiler.context.price(units.Currency, "USD", date); ok {
-					return amountValue{Number: units.Number.Mul(rate), Currency: "USD", Text: ""}, nil
-				}
-				return units, nil
-			}
-			switch typed := value.(type) {
-			case positionValue:
-				return market(typed)
-			case inventoryValue:
-				result := inventoryAccumulator{}
-				for _, position := range typed {
-					amount, err := market(position)
-					if err != nil {
-						return nil, err
-					}
-					result.add(positionValue{Units: amount})
-				}
-				return result.value(), nil
-			}
-			return nil, fmt.Errorf("value requires a position or inventory")
-		}
-		return result, nil
-	case "only":
-		if err := expect("string", "inventory"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "amount"
-		result.value = func(row Row, rows []Row) (any, error) {
-			currency, err := stringArg(row, rows, 0)
-			if err != nil || currency == "" {
-				return nil, err
-			}
-			value, err := args[1].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			for _, position := range value.(inventoryValue) {
-				if strings.EqualFold(position.Units.Currency, currency) {
-					return position.Units, nil
-				}
-			}
-			return nil, fmt.Errorf("inventory has no position in %s", currency)
-		}
-		return result, nil
-	case "filter_currency":
-		if len(args) != 2 || args[1].kind != "string" {
-			return fail("no typed signature for filter_currency")
-		}
-		if args[0].kind != "inventory" && args[0].kind != "position" {
-			return fail("no typed signature for filter_currency(%s)", args[0].kind)
-		}
-		result.kind = args[0].kind
-		result.value = func(row Row, rows []Row) (any, error) {
-			currency, err := stringArg(row, rows, 1)
-			if err != nil || currency == "" {
-				return nil, err
-			}
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			if position, ok := value.(positionValue); ok {
-				if strings.EqualFold(position.Units.Currency, currency) {
-					return position, nil
-				}
-				return positionValue{}, nil
-			}
-			filtered := inventoryAccumulator{}
-			for _, position := range value.(inventoryValue) {
-				if strings.EqualFold(position.Units.Currency, currency) {
-					filtered.add(position)
-				}
-			}
-			return filtered.value(), nil
-		}
-		return result, nil
-	case "neg":
-		if len(args) != 1 {
-			return fail("neg requires one argument")
-		}
-		switch args[0].kind {
-		case "decimal", "integer":
-			result.kind = args[0].kind
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := args[0].eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				number := value.(ledger.Decimal)
-				number = number.Neg()
-				return number, nil
-			}
-			if args[0].kind == "decimal" {
-				result.text = func(row Row, rows []Row) (any, error) {
-					value, err := result.value(row, rows)
-					if err != nil || value == nil {
-						return nil, err
-					}
-					return value.(ledger.Decimal).String(), nil
-				}
-			}
-		case "amount", "position", "inventory":
-			result.kind = args[0].kind
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := args[0].eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				flip := func(amount amountValue) amountValue {
-					amount.Number = amount.Number.Neg()
-					amount.Text = ""
-					return amount
-				}
-				switch typed := value.(type) {
-				case amountValue:
-					return flip(typed), nil
-				case positionValue:
-					typed.Units = flip(typed.Units)
-					return typed, nil
-				case inventoryValue:
-					result := inventoryAccumulator{}
-					for _, position := range typed {
-						position.Units = flip(position.Units)
-						result.add(position)
-					}
-					return result.value(), nil
-				}
-				return nil, fmt.Errorf("%s requires a numeric value", name)
-			}
-		default:
-			return fail("no typed signature for %s(%s)", name, args[0].kind)
-		}
-		return result, nil
-	case "possign":
-		if len(args) != 2 || args[1].kind != "string" {
-			return fail("possign requires a value and an account name")
-		}
-		sign := func(row Row, rows []Row) (ledger.Decimal, error) {
-			account, err := stringArg(row, rows, 1)
-			if err != nil || account == "" {
-				return ledger.Zero(), err
-			}
-			return ledger.NewDecimal(bigRatInt(accountSign(compiler.context.evaluation.AccountTypes(), account))), nil
-		}
-		switch args[0].kind {
-		case "decimal", "integer":
-			result.kind = args[0].kind
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := args[0].eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				factor, err := sign(row, rows)
-				if err != nil {
-					return nil, err
-				}
-				return value.(ledger.Decimal).Mul(factor), nil
-			}
-		case "amount", "position", "inventory":
-			result.kind = args[0].kind
-			result.value = func(row Row, rows []Row) (any, error) {
-				value, err := args[0].eval(row, rows)
-				if err != nil || value == nil {
-					return nil, err
-				}
-				factor, err := sign(row, rows)
-				if err != nil {
-					return nil, err
-				}
-				scale := func(amount amountValue) amountValue {
-					return amountValue{Number: amount.Number.Mul(factor), Currency: amount.Currency, Text: ""}
-				}
-				switch typed := value.(type) {
-				case amountValue:
-					return scale(typed), nil
-				case positionValue:
-					typed.Units = scale(typed.Units)
-					return typed, nil
-				case inventoryValue:
-					result := inventoryAccumulator{}
-					for _, position := range typed {
-						position.Units = scale(position.Units)
-						result.add(position)
-					}
-					return result.value(), nil
-				}
-				return nil, fmt.Errorf("possign requires a value")
-			}
-		default:
-			return fail("no typed signature for possign(%s)", args[0].kind)
-		}
-		return result, nil
-	case "commodity":
-		if err := expect("amount"); err != nil {
-			return fail("%v", err)
-		}
-		result.kind = "string"
-		result.value = func(row Row, rows []Row) (any, error) {
-			value, err := args[0].eval(row, rows)
-			if err != nil || value == nil {
-				return nil, err
-			}
-			return value.(amountValue).Currency, nil
-		}
+			return transform(text), nil
+		})
+		result.nullable = sc.args[0].nullable
 		return result, nil
 	}
-	return typedExpr{}, typedFailure("unknown-function", "unsupported typed function %q", name)
 }
+
+func bindSubstr(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "integer", "integer"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil || text == "" {
+			return nil, err
+		}
+		start, err := sc.intArg(row, rows, 1)
+		if err != nil {
+			return nil, err
+		}
+		end, err := sc.intArg(row, rows, 2)
+		if err != nil {
+			return nil, err
+		}
+		return substring(text, start, end), nil
+	}), nil
+}
+
+func bindSplitComp(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "string", "integer"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil || text == "" {
+			return nil, err
+		}
+		delimiter, err := sc.stringArg(row, rows, 1)
+		if err != nil {
+			return nil, err
+		}
+		index, err := sc.intArg(row, rows, 2)
+		if err != nil {
+			return nil, err
+		}
+		return splitComponent(text, delimiter, index)
+	}), nil
+}
+
+func bindMaxWidth(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "integer"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil || text == "" {
+			return nil, err
+		}
+		width, err := sc.intArg(row, rows, 1)
+		if err != nil {
+			return nil, err
+		}
+		return shorten(text, width)
+	}), nil
+}
+
+func evalGrepMatch(sc *scalarCall, row Row, rows []Row) ([]string, error) {
+	pattern, err := sc.stringArg(row, rows, 0)
+	if err != nil || pattern == "" {
+		return nil, err
+	}
+	text, err := sc.stringArg(row, rows, 1)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	compiled, err := boundedPattern(pattern)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.FindStringSubmatch(text), nil
+}
+
+func bindGrep(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 2 || sc.args[0].kind != "string" || sc.args[1].kind != "string" {
+		return sc.fail("no typed signature for %s", sc.name)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		match, err := evalGrepMatch(sc, row, rows)
+		if err != nil || match == nil {
+			return nil, err
+		}
+		return match[0], nil
+	}), nil
+}
+
+func bindGrepN(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 3 || sc.args[0].kind != "string" || sc.args[1].kind != "string" {
+		return sc.fail("no typed signature for %s", sc.name)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		match, err := evalGrepMatch(sc, row, rows)
+		if err != nil || match == nil {
+			return nil, err
+		}
+		group, err := sc.intArg(row, rows, 2)
+		if err != nil {
+			return nil, err
+		}
+		if group < 0 || group >= len(match) {
+			return nil, fmt.Errorf("no such group")
+		}
+		return match[group], nil
+	}), nil
+}
+
+func bindSubst(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "string", "string"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		pattern, err := sc.stringArg(row, rows, 0)
+		if err != nil || pattern == "" {
+			return nil, err
+		}
+		replacement, err := sc.stringArg(row, rows, 1)
+		if err != nil {
+			return nil, err
+		}
+		text, err := sc.stringArg(row, rows, 2)
+		if err != nil {
+			return nil, err
+		}
+		compiled, err := boundedPattern(pattern)
+		if err != nil {
+			return nil, err
+		}
+		// Python's re.sub expands backreferences; Go uses the same $name
+		// syntax, so rewriting \1 to $1 keeps the documented behaviour.
+		return compiled.ReplaceAllString(text, pythonBackrefs(replacement)), nil
+	}), nil
+}
+
+func bindRepr(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 1 {
+		return sc.fail("repr requires one argument")
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		number, ok := value.(ledger.Decimal)
+		if !ok {
+			return fmt.Sprint(value), nil
+		}
+		// repr() of a Decimal keeps the source quantum and sign.
+		text := number.String()
+		if sc.args[0].text != nil {
+			if prompt, promptErr := sc.args[0].text(row, rows); promptErr == nil && prompt != nil {
+				text = prompt.(string)
+			}
+		}
+		return "Decimal('" + text + "')", nil
+	}), nil
+}
+
+// --- Account binders ---
+
+func bindRoot(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 1 || len(sc.args) > 2 || sc.args[0].kind != "string" {
+		return sc.fail("root requires an account column")
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil {
+			return nil, err
+		}
+		depth := 1
+		if len(sc.args) == 2 {
+			depth, err = sc.intArg(row, rows, 1)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return accountRoot(text, depth), nil
+	}), nil
+}
+
+func bindAccountTransform(fn func(string) string) scalarBinder {
+	return func(sc *scalarCall) (typedExpr, error) {
+		if err := sc.expect("string"); err != nil {
+			return sc.fail("%v", err)
+		}
+		return sc.result("string", func(row Row, rows []Row) (any, error) {
+			text, err := sc.stringArg(row, rows, 0)
+			if err != nil {
+				return nil, err
+			}
+			return fn(text), nil
+		}), nil
+	}
+}
+
+func bindAccountSortKey(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		text, err := sc.stringArg(row, rows, 0)
+		if err != nil {
+			return nil, err
+		}
+		return accountSortKey(sc.compiler.context.evaluation.AccountTypes(), text), nil
+	}), nil
+}
+
+func bindHasAccount(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 1 || sc.args[0].kind != "string" {
+		return sc.fail("has_account requires a pattern")
+	}
+	result := sc.result("bool", func(row Row, rows []Row) (any, error) {
+		pattern, err := sc.stringArg(row, rows, 0)
+		if err != nil || pattern == "" {
+			return nil, err
+		}
+		compiled, err := boundedPattern(pattern)
+		if err != nil {
+			return nil, err
+		}
+		transaction, ok := row["_transaction"].(ledger.Transaction)
+		if !ok {
+			return false, nil
+		}
+		for _, posting := range transaction.Postings {
+			if compiled.MatchString(posting.Account) {
+				return true, nil
+			}
+		}
+		return false, nil
+	})
+	result.nullable = false
+	return result, nil
+}
+
+// --- Collection and metadata binders ---
+
+func valueLength(value any) (ledger.Decimal, error) {
+	switch typed := value.(type) {
+	case string:
+		return ledger.NewDecimal(bigRatInt(len([]rune(typed)))), nil
+	case stringSet:
+		return ledger.NewDecimal(bigRatInt(len(typed))), nil
+	case []string:
+		return ledger.NewDecimal(bigRatInt(len(typed))), nil
+	case listValue:
+		return ledger.NewDecimal(bigRatInt(len(typed))), nil
+	default:
+		return ledger.Decimal{}, fmt.Errorf("no typed signature for length(%T)", value)
+	}
+}
+
+func bindLength(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 1 {
+		return sc.fail("length requires one argument")
+	}
+	kind := sc.args[0].kind
+	if kind != "string" && kind != "set<string>" && kind != "list" {
+		return sc.fail("no typed signature for length(%s)", kind)
+	}
+	result := sc.result("integer", func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return valueLength(value)
+	})
+	result.nullable = sc.args[0].nullable
+	return result, nil
+}
+
+func bindJoinStr(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 1 || sc.args[0].kind != "set<string>" {
+		return sc.fail("joinstr requires a set column")
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return joinStrings(setValues(value)), nil
+	}), nil
+}
+
+func bindFindFirst(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 2 || sc.args[0].kind != "string" || sc.args[1].kind != "set<string>" {
+		return sc.fail("findfirst requires a pattern and a set column")
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		pattern, err := sc.stringArg(row, rows, 0)
+		if err != nil || pattern == "" {
+			return nil, err
+		}
+		value, err := sc.args[1].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return findFirst(pattern, setValues(value))
+	}), nil
+}
+
+func isEmptyCollection(value any) bool {
+	switch typed := value.(type) {
+	case inventoryValue:
+		return len(typed) == 0
+	case stringSet:
+		return len(typed) == 0
+	case listValue:
+		return len(typed) == 0
+	default:
+		return false
+	}
+}
+
+func bindEmpty(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 1 || (sc.args[0].kind != "inventory" && sc.args[0].kind != "set<string>" && sc.args[0].kind != "list") {
+		return sc.fail("empty requires an inventory or collection")
+	}
+	return sc.result("bool", func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return isEmptyCollection(value), nil
+	}), nil
+}
+
+func bindGetItem(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 2 || len(sc.args) > 3 || sc.args[0].kind != "dictionary" || sc.args[1].kind != "string" {
+		return sc.fail("no typed signature for getitem")
+	}
+	return sc.result("object", func(row Row, rows []Row) (any, error) {
+		container, err := sc.args[0].eval(row, rows)
+		if err != nil || container == nil {
+			return nil, err
+		}
+		key, err := sc.stringArg(row, rows, 1)
+		if err != nil {
+			return nil, err
+		}
+		values, ok := container.(dictionaryValue)
+		if !ok {
+			return nil, fmt.Errorf("getitem requires a dictionary")
+		}
+		if value, exists := values[key]; exists {
+			return value, nil
+		}
+		if len(sc.args) == 3 {
+			return sc.args[2].eval(row, rows)
+		}
+		return nil, nil
+	}), nil
+}
+
+func lookupAccountLifecycleDate(ctx queryContext, account string, closed bool) any {
+	state, ok := ctx.accountState(account)
+	if !ok {
+		return nil
+	}
+	if closed {
+		if state.Closed == nil {
+			return nil
+		}
+		return state.Closed.Raw
+	}
+	if state.Opened.Raw == "" {
+		return nil
+	}
+	return state.Opened.Raw
+}
+
+func bindAccountLifecycleDate(closed bool) scalarBinder {
+	return func(sc *scalarCall) (typedExpr, error) {
+		if err := sc.expect("string"); err != nil {
+			return sc.fail("%v", err)
+		}
+		return sc.result("date", func(row Row, rows []Row) (any, error) {
+			account, err := sc.stringArg(row, rows, 0)
+			if err != nil || account == "" {
+				return nil, err
+			}
+			return lookupAccountLifecycleDate(sc.compiler.context, account, closed), nil
+		}), nil
+	}
+}
+
+func evalDirectiveMeta(sc *scalarCall, entry ledger.EntryRecord, row Row, rows []Row) (any, error) {
+	scope := directiveMetadata(entry.Directive, entry)
+	if len(sc.args) == 1 {
+		return metadataDictionary(scope)
+	}
+	key, err := sc.stringArg(row, rows, 1)
+	if err != nil {
+		return nil, err
+	}
+	value, _, err := lookupMetadata(scope, key)
+	return value, err
+}
+
+func bindOpenMeta(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 1 || len(sc.args) > 2 || sc.args[0].kind != "string" {
+		return sc.fail("no typed signature for open_meta")
+	}
+	kind := "object"
+	if len(sc.args) == 1 {
+		kind = "dictionary"
+	}
+	return sc.result(kind, func(row Row, rows []Row) (any, error) {
+		account, err := sc.stringArg(row, rows, 0)
+		if err != nil || account == "" {
+			return nil, err
+		}
+		entry, ok := sc.compiler.context.openDirective(account)
+		if !ok {
+			return nil, nil
+		}
+		return evalDirectiveMeta(sc, entry, row, rows)
+	}), nil
+}
+
+func bindCommodityMeta(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 1 || len(sc.args) > 2 || sc.args[0].kind != "string" {
+		return sc.fail("no typed signature for %s", sc.name)
+	}
+	kind := "object"
+	if len(sc.args) == 1 {
+		kind = "dictionary"
+	}
+	return sc.result(kind, func(row Row, rows []Row) (any, error) {
+		currency, err := sc.stringArg(row, rows, 0)
+		if err != nil || currency == "" {
+			return nil, err
+		}
+		entry, ok := sc.compiler.context.commodityDirective(currency)
+		if !ok {
+			return nil, nil
+		}
+		return evalDirectiveMeta(sc, entry, row, rows)
+	}), nil
+}
+
+// --- Numeric and math binders ---
+
+func decimalTextHook(eval func(Row, []Row) (any, error)) func(Row, []Row) (any, error) {
+	return func(row Row, rows []Row) (any, error) {
+		value, err := eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return value.(ledger.Decimal).String(), nil
+	}
+}
+
+func bindRound(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 1 || len(sc.args) > 2 || !numericKind(sc.args[0].kind) {
+		return sc.fail("no typed signature for round")
+	}
+	result := sc.result(sc.args[0].kind, func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		number, ok := decimalValue(value)
+		if !ok {
+			return nil, fmt.Errorf("round requires a number")
+		}
+		digits := 0
+		if len(sc.args) == 2 {
+			digits, err = sc.intArg(row, rows, 1)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return roundDecimal(number, digits), nil
+	})
+	result.text = decimalTextHook(result.value)
+	return result, nil
+}
+
+func bindSafeDiv(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 2 || sc.args[0].kind != "decimal" || !numericKind(sc.args[1].kind) {
+		return sc.fail("no typed signature for safediv")
+	}
+	return sc.result("decimal", func(row Row, rows []Row) (any, error) {
+		left, err := sc.args[0].eval(row, rows)
+		if err != nil || left == nil {
+			return nil, err
+		}
+		right, err := sc.args[1].eval(row, rows)
+		if err != nil || right == nil {
+			return nil, err
+		}
+		leftNumber, leftOK := decimalValue(left)
+		rightNumber, rightOK := decimalValue(right)
+		if !leftOK || !rightOK {
+			return nil, fmt.Errorf("safediv requires numbers")
+		}
+		if rightNumber.IsZero() {
+			return ledger.Zero(), nil
+		}
+		return leftNumber.Quo(rightNumber), nil
+	}), nil
+}
+
+func negateAmount(amount amountValue) amountValue {
+	amount.Number = amount.Number.Neg()
+	amount.Text = ""
+	return amount
+}
+
+func negateAmountLike(value any, name string) (any, error) {
+	switch typed := value.(type) {
+	case amountValue:
+		return negateAmount(typed), nil
+	case positionValue:
+		typed.Units = negateAmount(typed.Units)
+		return typed, nil
+	case inventoryValue:
+		result := inventoryAccumulator{}
+		for _, position := range typed {
+			position.Units = negateAmount(position.Units)
+			result.add(position)
+		}
+		return result.value(), nil
+	default:
+		return nil, fmt.Errorf("%s requires a numeric value", name)
+	}
+}
+
+func bindNeg(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 1 {
+		return sc.fail("neg requires one argument")
+	}
+	switch sc.args[0].kind {
+	case "decimal", "integer":
+		result := sc.result(sc.args[0].kind, func(row Row, rows []Row) (any, error) {
+			value, err := sc.args[0].eval(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			return value.(ledger.Decimal).Neg(), nil
+		})
+		if sc.args[0].kind == "decimal" {
+			result.text = decimalTextHook(result.value)
+		}
+		return result, nil
+	case "amount", "position", "inventory":
+		return sc.result(sc.args[0].kind, func(row Row, rows []Row) (any, error) {
+			value, err := sc.args[0].eval(row, rows)
+			if err != nil || value == nil {
+				return nil, err
+			}
+			return negateAmountLike(value, sc.name)
+		}), nil
+	default:
+		return sc.fail("no typed signature for %s(%s)", sc.name, sc.args[0].kind)
+	}
+}
+
+func scaleAmount(amount amountValue, factor ledger.Decimal) amountValue {
+	return amountValue{Number: amount.Number.Mul(factor), Currency: amount.Currency, Text: ""}
+}
+
+func scaleAmountLike(value any, factor ledger.Decimal) (any, error) {
+	switch typed := value.(type) {
+	case amountValue:
+		return scaleAmount(typed, factor), nil
+	case positionValue:
+		typed.Units = scaleAmount(typed.Units, factor)
+		return typed, nil
+	case inventoryValue:
+		result := inventoryAccumulator{}
+		for _, position := range typed {
+			position.Units = scaleAmount(position.Units, factor)
+			result.add(position)
+		}
+		return result.value(), nil
+	default:
+		return nil, fmt.Errorf("possign requires a value")
+	}
+}
+
+func evalPosSignFactor(sc *scalarCall, row Row, rows []Row) (ledger.Decimal, error) {
+	account, err := sc.stringArg(row, rows, 1)
+	if err != nil || account == "" {
+		return ledger.Zero(), err
+	}
+	sign := accountSign(sc.compiler.context.evaluation.AccountTypes(), account)
+	return ledger.NewDecimal(bigRatInt(sign)), nil
+}
+
+func evalPosSign(sc *scalarCall, row Row, rows []Row, scalar bool) (any, error) {
+	value, err := sc.args[0].eval(row, rows)
+	if err != nil || value == nil {
+		return nil, err
+	}
+	factor, err := evalPosSignFactor(sc, row, rows)
+	if err != nil {
+		return nil, err
+	}
+	if scalar {
+		return value.(ledger.Decimal).Mul(factor), nil
+	}
+	return scaleAmountLike(value, factor)
+}
+
+func bindPosSign(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 2 || sc.args[1].kind != "string" {
+		return sc.fail("possign requires a value and an account name")
+	}
+	switch sc.args[0].kind {
+	case "decimal", "integer":
+		return sc.result(sc.args[0].kind, func(row Row, rows []Row) (any, error) {
+			return evalPosSign(sc, row, rows, true)
+		}), nil
+	case "amount", "position", "inventory":
+		return sc.result(sc.args[0].kind, func(row Row, rows []Row) (any, error) {
+			return evalPosSign(sc, row, rows, false)
+		}), nil
+	default:
+		return sc.fail("no typed signature for possign(%s)", sc.args[0].kind)
+	}
+}
+
+// --- Position, inventory, amount, and price binders ---
+
+func bindGetPrice(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 2 || len(sc.args) > 3 || sc.args[0].kind != "string" || sc.args[1].kind != "string" {
+		return sc.fail("no typed signature for getprice")
+	}
+	return sc.result("decimal", func(row Row, rows []Row) (any, error) {
+		base, err := sc.stringArg(row, rows, 0)
+		if err != nil || base == "" {
+			return nil, err
+		}
+		quote, err := sc.stringArg(row, rows, 1)
+		if err != nil || quote == "" {
+			return nil, err
+		}
+		var date *ledger.Date
+		if len(sc.args) == 3 {
+			date, err = sc.dateArg(row, rows, 2)
+			if err != nil {
+				return nil, err
+			}
+		}
+		value, ok := sc.compiler.context.price(strings.ToUpper(base), strings.ToUpper(quote), date)
+		if !ok {
+			return nil, nil
+		}
+		return value, nil
+	}), nil
+}
+
+func convertAmount(ctx queryContext, amount amountValue, target string, date *ledger.Date) (amountValue, error) {
+	if strings.EqualFold(amount.Currency, target) {
+		return amount, nil
+	}
+	rate, ok := ctx.price(amount.Currency, target, date)
+	if !ok {
+		return amountValue{}, fmt.Errorf("no price for %s in %s", amount.Currency, target)
+	}
+	return amountValue{Number: amount.Number.Mul(rate), Currency: target, Text: ""}, nil
+}
+
+func convertValue(ctx queryContext, value any, target string, date *ledger.Date) (any, error) {
+	switch typed := value.(type) {
+	case amountValue:
+		return convertAmount(ctx, typed, target, date)
+	case positionValue:
+		return convertAmount(ctx, positionCost(typed), target, date)
+	case inventoryValue:
+		converted := inventoryAccumulator{}
+		for _, position := range typed {
+			amount, err := convertAmount(ctx, positionCost(position), target, date)
+			if err != nil {
+				return nil, err
+			}
+			converted.add(positionValue{Units: amount})
+		}
+		return converted.value(), nil
+	default:
+		return nil, fmt.Errorf("convert requires an amount, position, or inventory")
+	}
+}
+
+func bindConvert(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 2 || len(sc.args) > 3 {
+		return sc.fail("no typed signature for convert")
+	}
+	kind := "amount"
+	if sc.args[0].kind == "inventory" {
+		kind = "inventory"
+	}
+	return sc.result(kind, func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		target, err := sc.stringArg(row, rows, 1)
+		if err != nil || target == "" {
+			return nil, err
+		}
+		var date *ledger.Date
+		if len(sc.args) == 3 {
+			date, err = sc.dateArg(row, rows, 2)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return convertValue(sc.compiler.context, value, target, date)
+	}), nil
+}
+
+func marketAmount(ctx queryContext, position positionValue, date *ledger.Date) amountValue {
+	units := position.Units
+	if rate, ok := ctx.price(units.Currency, "USD", date); ok {
+		return amountValue{Number: units.Number.Mul(rate), Currency: "USD", Text: ""}
+	}
+	return units
+}
+
+func evalMarketValue(ctx queryContext, value any, date *ledger.Date) (any, error) {
+	switch typed := value.(type) {
+	case positionValue:
+		return marketAmount(ctx, typed, date), nil
+	case inventoryValue:
+		result := inventoryAccumulator{}
+		for _, position := range typed {
+			result.add(positionValue{Units: marketAmount(ctx, position, date)})
+		}
+		return result.value(), nil
+	default:
+		return nil, fmt.Errorf("value requires a position or inventory")
+	}
+}
+
+func bindMarketValue(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) < 1 || len(sc.args) > 2 {
+		return sc.fail("no typed signature for value")
+	}
+	kind := "amount"
+	if sc.args[0].kind == "inventory" {
+		kind = "inventory"
+	}
+	return sc.result(kind, func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		var date *ledger.Date
+		if len(sc.args) == 2 {
+			date, err = sc.dateArg(row, rows, 1)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return evalMarketValue(sc.compiler.context, value, date)
+	}), nil
+}
+
+func bindOnly(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("string", "inventory"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("amount", func(row Row, rows []Row) (any, error) {
+		currency, err := sc.stringArg(row, rows, 0)
+		if err != nil || currency == "" {
+			return nil, err
+		}
+		value, err := sc.args[1].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		for _, position := range value.(inventoryValue) {
+			if strings.EqualFold(position.Units.Currency, currency) {
+				return position.Units, nil
+			}
+		}
+		return nil, fmt.Errorf("inventory has no position in %s", currency)
+	}), nil
+}
+
+func filterCurrencyValue(value any, currency string) any {
+	if position, ok := value.(positionValue); ok {
+		if strings.EqualFold(position.Units.Currency, currency) {
+			return position
+		}
+		return positionValue{}
+	}
+	filtered := inventoryAccumulator{}
+	for _, position := range value.(inventoryValue) {
+		if strings.EqualFold(position.Units.Currency, currency) {
+			filtered.add(position)
+		}
+	}
+	return filtered.value()
+}
+
+func bindFilterCurrency(sc *scalarCall) (typedExpr, error) {
+	if len(sc.args) != 2 || sc.args[1].kind != "string" {
+		return sc.fail("no typed signature for filter_currency")
+	}
+	if sc.args[0].kind != "inventory" && sc.args[0].kind != "position" {
+		return sc.fail("no typed signature for filter_currency(%s)", sc.args[0].kind)
+	}
+	return sc.result(sc.args[0].kind, func(row Row, rows []Row) (any, error) {
+		currency, err := sc.stringArg(row, rows, 1)
+		if err != nil || currency == "" {
+			return nil, err
+		}
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return filterCurrencyValue(value, currency), nil
+	}), nil
+}
+
+func bindCommodity(sc *scalarCall) (typedExpr, error) {
+	if err := sc.expect("amount"); err != nil {
+		return sc.fail("%v", err)
+	}
+	return sc.result("string", func(row Row, rows []Row) (any, error) {
+		value, err := sc.args[0].eval(row, rows)
+		if err != nil || value == nil {
+			return nil, err
+		}
+		return value.(amountValue).Currency, nil
+	}), nil
+}
+
+// --- Shared value helpers ---
 
 func setValues(value any) []string {
 	switch typed := value.(type) {
@@ -1101,15 +1233,6 @@ func pythonBackrefs(replacement string) string {
 		builder.WriteByte(replacement[i])
 	}
 	return builder.String()
-}
-
-func sortedKeys(values map[string]any) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // strftimeLayout converts the small set of strftime directives parse_date

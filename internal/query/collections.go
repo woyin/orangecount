@@ -18,6 +18,8 @@ type recordValue struct {
 	kind   string
 	fields dictionaryValue
 }
+
+// PresentedDictionary represents a query dictionary cell keyed by string.
 type PresentedDictionary map[string]Cell
 
 // An ordered entry array preserves distinct Unicode spellings on Swift, whose
@@ -27,6 +29,7 @@ type DictionaryEntry struct {
 	Value Cell   `json:"value"`
 }
 
+// MarshalJSON encodes the dictionary as a key-sorted array of DictionaryEntry values.
 func (value PresentedDictionary) MarshalJSON() ([]byte, error) {
 	keys := make([]string, 0, len(value))
 	for key := range value {
@@ -39,6 +42,8 @@ func (value PresentedDictionary) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(entries)
 }
+
+// MarshalJSON encodes the set as a sorted, deduplicated JSON array of strings.
 func (value stringSet) MarshalJSON() ([]byte, error) {
 	values := append([]string{}, value...)
 	sort.Strings(values)
@@ -51,6 +56,7 @@ func (value stringSet) MarshalJSON() ([]byte, error) {
 	return json.Marshal(result)
 }
 
+// PresentedList represents an ordered query list cell of typed elements.
 type PresentedList []Cell
 
 func collectionCell(kind string, value any, depth int, budget *executionBudget) (Cell, error) {

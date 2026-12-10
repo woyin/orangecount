@@ -27,8 +27,10 @@ type metadataAmount struct {
 	Text  string
 }
 
+// MarshalJSON encodes the underlying amount value without its raw source text.
 func (v metadataAmount) MarshalJSON() ([]byte, error) { return json.Marshal(v.Value) }
 
+// MarshalJSON encodes the underlying decimal value without its raw source text.
 func (v metadataDecimal) MarshalJSON() ([]byte, error) { return json.Marshal(v.Value) }
 
 func metadataDecimalValue(number ledger.Number) metadataDecimal {

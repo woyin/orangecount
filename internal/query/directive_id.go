@@ -66,14 +66,6 @@ func sequenceOrNone(values []string) pyField {
 	return sequencePy(stringMembers(values))
 }
 
-// listOrNone keeps a nil slice distinguishable from an empty one.
-func listOrNone(values []string) []string {
-	if values == nil {
-		return nil
-	}
-	return append([]string{}, values...)
-}
-
 // directiveID returns the stable id of one directive.
 func directiveID(entry ledger.EntryRecord, root string) (string, error) {
 	fields, err := directiveFields(entry, root)

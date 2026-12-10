@@ -38,6 +38,7 @@ type ExecutionLimits struct {
 	PivotCells int
 }
 
+// Execution holds a bounded query execution result along with truncation metadata and phase step counts.
 type Execution struct {
 	Result       TypedResult       `json:"result"`
 	ReturnedRows int               `json:"returned_rows"`

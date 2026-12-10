@@ -126,6 +126,7 @@ type ParseError struct {
 	Range   *ByteRange
 }
 
+// Error returns the syntax error message.
 func (e ParseError) Error() string { return e.Message }
 
 // Parse lexes and parses BeanQuery text into a Query.
@@ -753,7 +754,7 @@ func expandStarSelect(rows []Row, selectItems []SelectItem) []SelectItem {
 // projectGroups projects each group onto the select list. ORDER BY keys
 // that are not projected columns (upstream bean-query permits ordering by
 // any source expression) ride along under their expression text and are
-// stripped by sortResultRows so they never surface as output.
+// stripped by sortResultRowsBy so they never surface as output.
 func projectGroups(selectItems []SelectItem, groups [][]Row, orderBy []OrderItem, budget *executionBudget) (Result, error) {
 	result := Result{}
 	projected := make(map[string]bool, len(selectItems))
@@ -800,12 +801,6 @@ func projectGroups(selectItems []SelectItem, groups [][]Row, orderBy []OrderItem
 		result.Rows = append(result.Rows, row)
 	}
 	return result, nil
-}
-
-// sortResultRows applies the ORDER BY list; ties keep their prior (stable)
-// order, and rows missing the sort key compare via formatValue.
-func sortResultRows(result Result, orderBy []OrderItem) {
-	_ = sortResultRowsBy(result, orderBy, legacyComparison)
 }
 
 func sortResultRowsBy(result Result, orderBy []OrderItem, compare rowComparison) error {
@@ -1777,6 +1772,7 @@ type intervalExpr struct {
 	span *ByteRange
 }
 
+// String formats the interval expression in canonical query syntax.
 func (e intervalExpr) String() string  { return "interval(" + e.text.String() + ")" }
 func (e intervalExpr) aggregate() bool { return false }
 func (e intervalExpr) eval(row Row, rows []Row) (any, error) {
@@ -2167,6 +2163,7 @@ type fieldExpr struct {
 	span *ByteRange
 }
 
+// String returns the field name.
 func (e fieldExpr) String() string  { return e.name }
 func (e fieldExpr) aggregate() bool { return false }
 func (e fieldExpr) eval(row Row, _ []Row) (any, error) {
@@ -2187,12 +2184,14 @@ type literalExpr struct {
 	display string
 }
 
+// String returns the display text of the literal expression.
 func (e literalExpr) String() string               { return e.display }
 func (e literalExpr) aggregate() bool              { return false }
 func (e literalExpr) eval(Row, []Row) (any, error) { return e.value, nil }
 
 type starExpr struct{}
 
+// String returns the wildcard token "*".
 func (starExpr) String() string                     { return "*" }
 func (starExpr) aggregate() bool                    { return false }
 func (starExpr) eval(row Row, _ []Row) (any, error) { return row, nil }
@@ -2205,10 +2204,12 @@ type unaryExpr struct {
 
 type parenExpr struct{ inner Expr }
 
+// String formats the parenthesized expression.
 func (e parenExpr) String() string                        { return "(" + e.inner.String() + ")" }
 func (e parenExpr) aggregate() bool                       { return e.inner.aggregate() }
 func (e parenExpr) eval(row Row, rows []Row) (any, error) { return e.inner.eval(row, rows) }
 
+// String formats the unary operator and its operand.
 func (e unaryExpr) String() string  { return e.operator + " " + e.inner.String() }
 func (e unaryExpr) aggregate() bool { return e.inner.aggregate() }
 func (e unaryExpr) eval(row Row, rows []Row) (any, error) {
@@ -2233,6 +2234,7 @@ type binaryExpr struct {
 	span     *ByteRange
 }
 
+// String formats the binary operator and its left and right operands.
 func (e binaryExpr) String() string {
 	return e.left.String() + " " + e.operator + " " + e.right.String()
 }
@@ -2491,6 +2493,7 @@ type functionExpr struct {
 	span *ByteRange
 }
 
+// String formats the function call and its arguments.
 func (e functionExpr) String() string {
 	args := make([]string, len(e.args))
 	for i, arg := range e.args {

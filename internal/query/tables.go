@@ -34,232 +34,361 @@ func sourceAmount(value ledger.Amount) amountValue {
 	return amountValue{Number: ledger.DecimalFromNumber(value.Number), Currency: value.Currency, Text: metadataDecimalValue(value.Number).Text}
 }
 
-func standardRows(table string, evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
-	if table == "postings" {
-		rows, err := postingRowsWithBudget(evaluation, true, budget)
-		for _, row := range rows {
-			row["type"] = "transaction"
-			tx, _ := row["_transaction"].(ledger.Transaction)
-			record, _ := row["_entry_record"].(ledger.EntryRecord)
-			// postings.id is the parent transaction identifier, mirroring
-			// upstream PostingsTable.id delegating to hash_entry(entry).
-			id, idErr := directiveID(record, sourceRoot(evaluation))
-			if idErr != nil {
-				return nil, idErr
-			}
-			row["id"] = id
-			scope, _ := row["_posting_meta"].(queryMetadata)
-			metadata, metaErr := metadataDictionary(scope)
-			if metaErr != nil {
-				return nil, metaErr
-			}
-			row["meta"] = metadata
-			row["tags"] = stringSet(tx.Tags)
-			row["links"] = stringSet(tx.Links)
-			row["accounts"] = transactionAccounts(tx)
-			others := stringSet{}
-			for index, posting := range tx.Postings {
-				if index != row["_posting_index"] {
-					others = append(others, posting.Account)
-				}
-			}
-			sort.Strings(others)
-			unique := listValue{}
-			previous := ""
-			for i, account := range others {
-				if i == 0 || account != previous {
-					unique = append(unique, account)
-				}
-				previous = account
-			}
-			row["other_accounts"] = unique
-			row["entry"], metaErr = transactionStructure(tx, record)
-			if metaErr != nil {
-				return nil, metaErr
-			}
-			position, _ := row["position"].(positionValue)
-			row["cost_label"] = ""
-			if cost := position.Cost; cost != nil {
-				row["cost_number"] = cost.Number
-				row["cost_currency"] = cost.Currency
-				row["cost_label"] = nil
-				if cost.Date != nil {
-					row["cost_date"] = *cost.Date
-				}
-				if cost.Label != nil {
-					row["cost_label"] = *cost.Label
-				}
-			}
+var standardTableBuilders = map[string]func(ledger.Evaluation, *executionBudget) ([]Row, error){
+	"postings":     postingsStandardRows,
+	"entries":      entriesRows,
+	"transactions": transactionsRows,
+	"accounts":     accountsRows,
+	"commodities":  commoditiesRows,
+	"balances":     balancesRows,
+	"notes":        notesRows,
+	"events":       eventsRows,
+	"documents":    documentsRows,
+	"prices":       pricesRows,
+}
 
-			row["description"] = transactionDescription(row["payee"], row["narration"])
-			if row["payee"] == "" && row["_payee_present"] != true {
-				row["payee"] = nil
-			}
-			if row["posting_flag"] == "" {
-				row["posting_flag"] = nil
-			}
-			if row["filename"] != nil {
-				row["location"] = row["filename"].(string) + ":" + row["lineno"].(ledger.Decimal).String() + ":"
-			}
-		}
-		return rows, err
+func standardRows(table string, evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	builder, ok := standardTableBuilders[table]
+	if !ok {
+		return make([]Row, 0), nil
 	}
-	accountsLifecycle := map[string][2]any{}
-	if table == "accounts" {
-		var err error
-		accountsLifecycle, err = accountStructures(evaluation, budget)
-		if err != nil {
-			return nil, err
+	return builder(evaluation, budget)
+}
+
+func postingsStandardRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	rows, err := postingRowsWithBudget(evaluation, true, budget)
+	for _, row := range rows {
+		if enrichErr := enrichPostingRow(row, evaluation); enrichErr != nil {
+			return nil, enrichErr
 		}
 	}
+	return rows, err
+}
+
+func enrichPostingRow(row Row, evaluation ledger.Evaluation) error {
+	row["type"] = "transaction"
+	tx, _ := row["_transaction"].(ledger.Transaction)
+	record, _ := row["_entry_record"].(ledger.EntryRecord)
+	// postings.id is the parent transaction identifier, mirroring
+	// upstream PostingsTable.id delegating to hash_entry(entry).
+	id, err := directiveID(record, sourceRoot(evaluation))
+	if err != nil {
+		return err
+	}
+	row["id"] = id
+	scope, _ := row["_posting_meta"].(queryMetadata)
+	metadata, err := metadataDictionary(scope)
+	if err != nil {
+		return err
+	}
+	row["meta"] = metadata
+	row["tags"] = stringSet(tx.Tags)
+	row["links"] = stringSet(tx.Links)
+	row["accounts"] = transactionAccounts(tx)
+	row["other_accounts"] = uniqueOtherAccounts(tx, row["_posting_index"])
+	row["entry"], err = transactionStructure(tx, record)
+	if err != nil {
+		return err
+	}
+	populatePostingCostColumns(row)
+	row["description"] = transactionDescription(row["payee"], row["narration"])
+	if row["payee"] == "" && row["_payee_present"] != true {
+		row["payee"] = nil
+	}
+	if row["posting_flag"] == "" {
+		row["posting_flag"] = nil
+	}
+	if row["filename"] != nil {
+		row["location"] = row["filename"].(string) + ":" + row["lineno"].(ledger.Decimal).String() + ":"
+	}
+	return nil
+}
+
+func uniqueOtherAccounts(tx ledger.Transaction, postingIndex any) listValue {
+	others := stringSet{}
+	for index, posting := range tx.Postings {
+		if index != postingIndex {
+			others = append(others, posting.Account)
+		}
+	}
+	sort.Strings(others)
+	unique := listValue{}
+	previous := ""
+	for i, account := range others {
+		if i == 0 || account != previous {
+			unique = append(unique, account)
+		}
+		previous = account
+	}
+	return unique
+}
+
+func populatePostingCostColumns(row Row) {
+	position, _ := row["position"].(positionValue)
+	row["cost_label"] = ""
+	cost := position.Cost
+	if cost == nil {
+		return
+	}
+	row["cost_number"] = cost.Number
+	row["cost_currency"] = cost.Currency
+	row["cost_label"] = nil
+	if cost.Date != nil {
+		row["cost_date"] = *cost.Date
+	}
+	if cost.Label != nil {
+		row["cost_label"] = *cost.Label
+	}
+}
+
+func derefDirective(directive ledger.Directive) (ledger.Directive, bool) {
+	// Parsed and generated core directives may be pointers or values.
+	v := reflect.ValueOf(directive)
+	if v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil, false
+		}
+		directive = v.Elem().Interface().(ledger.Directive)
+	}
+	return directive, true
+}
+
+func newStandardRow(entry ledger.EntryRecord, directive ledger.Directive, budget *executionBudget) (Row, error) {
+	date := entry.Date
+	row := Row{"date": date.Raw, "_query_execution": budget}
+	scope := directiveMetadata(directive, entry)
+	metadata, err := metadataDictionary(scope)
+	if err != nil {
+		return nil, err
+	}
+	row["meta"] = metadata
+	row["_posting_meta"] = scope
+	return row, nil
+}
+
+func collectStandardRows(evaluation ledger.Evaluation, budget *executionBudget, visit func(ledger.EntryRecord, ledger.Directive) (Row, bool, error)) ([]Row, error) {
 	rows := make([]Row, 0)
-	accounts := map[string]bool{}
 	for _, entry := range evaluation.Entries {
 		if err := budget.step("source"); err != nil {
 			return nil, err
 		}
-		date := entry.Date
-		if !date.Valid() {
+		if !entry.Date.Valid() {
 			continue
 		}
-		directive := entry.Directive
-		// Parsed and generated core directives may be pointers or values.
-		v := reflect.ValueOf(directive)
-		if v.Kind() == reflect.Pointer {
-			if v.IsNil() {
-				continue
-			}
-			directive = v.Elem().Interface().(ledger.Directive)
+		directive, ok := derefDirective(entry.Directive)
+		if !ok {
+			continue
 		}
-		if table != "entries" {
-			expected := map[string]ledger.DirectiveKind{"transactions": ledger.KindTxn, "commodities": ledger.KindCommodity, "balances": ledger.KindBalance, "notes": ledger.KindNote, "events": ledger.KindEvent, "documents": ledger.KindDocument, "prices": ledger.KindPrice}
-			if table == "accounts" {
-				if directive.Kind() != ledger.KindOpen && directive.Kind() != ledger.KindClose {
-					continue
-				}
-			} else if directive.Kind() != expected[table] {
-				continue
-			}
+		row, keep, err := visit(entry, directive)
+		if err != nil {
+			return nil, err
 		}
-		row := Row{"date": date.Raw, "_query_execution": budget}
-		if table == "entries" {
-			// The id column is the directive's stable identity, computed the
-			// way beancount.core.compare.hash_entry does.
-			id, idErr := directiveID(entry, sourceRoot(evaluation))
-			if idErr != nil {
-				return nil, idErr
-			}
-			row["id"] = id
-		}
-		scope := directiveMetadata(directive, entry)
-		metadata, metaErr := metadataDictionary(scope)
-		if metaErr != nil {
-			return nil, metaErr
-		}
-		row["meta"] = metadata
-		row["_posting_meta"] = scope
-
-		if table == "entries" {
-			row["type"] = string(directive.Kind())
-			row["year"] = datePartDecimal(date, "year")
-			row["month"] = datePartDecimal(date, "month")
-			row["day"] = datePartDecimal(date, "day")
-			row["filename"] = entry.File
-			row["lineno"] = ledger.NewDecimal(new(big.Rat).SetInt64(int64(entry.Span.StartLine)))
-			row["accounts"] = directiveAccounts(directive)
-			if tx, ok := directive.(ledger.Transaction); ok {
-				transactionColumns(row, tx)
-			}
-			if note, ok := directive.(ledger.Note); ok {
-				row["tags"] = stringSet(note.Tags)
-				row["links"] = stringSet(note.Links)
-			}
-			if doc, ok := directive.(ledger.Document); ok {
-				row["tags"] = stringSet(doc.Tags)
-				row["links"] = stringSet(doc.Links)
-			}
+		if keep {
 			rows = append(rows, row)
-			continue
 		}
+	}
+	return rows, nil
+}
+
+func entriesRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	root := sourceRoot(evaluation)
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		row, err := newStandardRow(entry, directive, budget)
+		if err != nil {
+			return nil, false, err
+		}
+		// The id column is the directive's stable identity, computed the
+		// way beancount.core.compare.hash_entry does.
+		id, err := directiveID(entry, root)
+		if err != nil {
+			return nil, false, err
+		}
+		date := entry.Date
+		row["id"] = id
+		row["type"] = string(directive.Kind())
+		row["year"] = datePartDecimal(date, "year")
+		row["month"] = datePartDecimal(date, "month")
+		row["day"] = datePartDecimal(date, "day")
+		row["filename"] = entry.File
+		row["lineno"] = ledger.NewDecimal(new(big.Rat).SetInt64(int64(entry.Span.StartLine)))
+		row["accounts"] = directiveAccounts(directive)
+		if tx, ok := directive.(ledger.Transaction); ok {
+			transactionColumns(row, tx)
+		}
+		if note, ok := directive.(ledger.Note); ok {
+			row["tags"] = stringSet(note.Tags)
+			row["links"] = stringSet(note.Links)
+		}
+		if doc, ok := directive.(ledger.Document); ok {
+			row["tags"] = stringSet(doc.Tags)
+			row["links"] = stringSet(doc.Links)
+		}
+		return row, true, nil
+	})
+}
+
+func transactionsRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		tx, ok := directive.(ledger.Transaction)
+		if !ok {
+			return nil, false, nil
+		}
+		row, err := newStandardRow(entry, directive, budget)
+		if err != nil {
+			return nil, false, err
+		}
+		transactionColumns(row, tx)
+		return row, true, nil
+	})
+}
+
+func accountsRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	accountsLifecycle, err := accountStructures(evaluation, budget)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		var account string
 		switch d := directive.(type) {
-		case ledger.Transaction:
-			if table != "transactions" {
-				continue
-			}
-			transactionColumns(row, d)
 		case ledger.Open:
-			if table != "accounts" || accounts[d.Account] {
-				continue
-			}
-			accounts[d.Account] = true
-			row["account"] = d.Account
-			row["open"], row["close"] = accountsLifecycle[d.Account][0], accountsLifecycle[d.Account][1]
+			account = d.Account
 		case ledger.Close:
-			if table != "accounts" || accounts[d.Account] {
-				continue
-			}
-			accounts[d.Account] = true
-			row["account"] = d.Account
-			row["open"], row["close"] = accountsLifecycle[d.Account][0], accountsLifecycle[d.Account][1]
+			account = d.Account
+		default:
+			return nil, false, nil
+		}
+		if seen[account] {
+			return nil, false, nil
+		}
+		seen[account] = true
+		row, err := newStandardRow(entry, directive, budget)
+		if err != nil {
+			return nil, false, err
+		}
+		row["account"] = account
+		row["open"], row["close"] = accountsLifecycle[account][0], accountsLifecycle[account][1]
+		return row, true, nil
+	})
+}
+
+func commoditiesRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		switch commodity := directive.(type) {
 		case ledger.Commodity:
-			if table != "commodities" {
-				continue
+			row, err := newStandardRow(entry, directive, budget)
+			if err != nil {
+				return nil, false, err
 			}
-			row["name"] = d.Currency
+			row["name"] = commodity.Currency
+			return row, true, nil
+		default:
+			return nil, false, nil
+		}
+	})
+}
+
+func balancesRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		switch bal := directive.(type) {
 		case ledger.Balance:
-			if table != "balances" {
-				continue
+			row, err := newStandardRow(entry, directive, budget)
+			if err != nil {
+				return nil, false, err
 			}
-			row["account"] = d.Account
-			row["amount"] = sourceAmount(d.Amount)
-			if d.Tolerance != nil {
-				row["tolerance"] = ledger.DecimalFromNumber(*d.Tolerance)
+			row["account"] = bal.Account
+			row["amount"] = sourceAmount(bal.Amount)
+			if bal.Tolerance != nil {
+				row["tolerance"] = ledger.DecimalFromNumber(*bal.Tolerance)
 			}
 			// BeanQuery reports the assertion difference it observed; a holding
 			// assertion keeps the column NULL.
-			if d.DiffAmount != nil {
-				row["discrepancy"] = sourceAmount(*d.DiffAmount)
+			if bal.DiffAmount != nil {
+				row["discrepancy"] = sourceAmount(*bal.DiffAmount)
 			}
+			return row, true, nil
+		default:
+			return nil, false, nil
+		}
+	})
+}
+
+func notesRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		switch note := directive.(type) {
 		case ledger.Note:
-			if table != "notes" {
-				continue
+			row, err := newStandardRow(entry, directive, budget)
+			if err != nil {
+				return nil, false, err
 			}
-			row["account"] = d.Account
-			row["comment"] = d.Comment
-			row["tags"] = stringSet(d.Tags)
-			row["links"] = stringSet(d.Links)
+			row["account"] = note.Account
+			row["comment"] = note.Comment
+			row["tags"] = stringSet(note.Tags)
+			row["links"] = stringSet(note.Links)
+			return row, true, nil
+		default:
+			return nil, false, nil
+		}
+	})
+}
+
+func eventsRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		switch event := directive.(type) {
 		case ledger.Event:
-			if table != "events" {
-				continue
+			row, err := newStandardRow(entry, directive, budget)
+			if err != nil {
+				return nil, false, err
 			}
-			row["type"] = d.Type
-			row["description"] = d.Value
+			row["type"] = event.Type
+			row["description"] = event.Value
+			return row, true, nil
+		default:
+			return nil, false, nil
+		}
+	})
+}
+
+func documentsRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		switch doc := directive.(type) {
 		case ledger.Document:
-			if table != "documents" {
-				continue
+			row, err := newStandardRow(entry, directive, budget)
+			if err != nil {
+				return nil, false, err
 			}
-			row["account"] = d.Account
-			row["tags"] = stringSet(d.Tags)
-			row["links"] = stringSet(d.Links)
-			if len(d.Filenames) > 0 {
-				name := d.Filenames[0]
+			row["account"] = doc.Account
+			row["tags"] = stringSet(doc.Tags)
+			row["links"] = stringSet(doc.Links)
+			if len(doc.Filenames) > 0 {
+				name := doc.Filenames[0]
 				if !filepath.IsAbs(name) {
 					name = filepath.Join(filepath.Dir(entry.File), name)
 				}
 				row["filename"] = filepath.Clean(name)
 			}
-		case ledger.Price:
-			if table != "prices" {
-				continue
-			}
-			row["currency"] = d.Currency
-			row["amount"] = sourceAmount(d.Amount)
+			return row, true, nil
 		default:
-			continue
+			return nil, false, nil
 		}
-		rows = append(rows, row)
-	}
-	return rows, nil
+	})
+}
+
+func pricesRows(evaluation ledger.Evaluation, budget *executionBudget) ([]Row, error) {
+	return collectStandardRows(evaluation, budget, func(entry ledger.EntryRecord, directive ledger.Directive) (Row, bool, error) {
+		switch price := directive.(type) {
+		case ledger.Price:
+			row, err := newStandardRow(entry, directive, budget)
+			if err != nil {
+				return nil, false, err
+			}
+			row["currency"] = price.Currency
+			row["amount"] = sourceAmount(price.Amount)
+			return row, true, nil
+		default:
+			return nil, false, nil
+		}
+	})
 }
 func transactionColumns(row Row, tx ledger.Transaction) {
 	row["tags"] = stringSet(tx.Tags)

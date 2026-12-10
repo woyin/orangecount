@@ -6,8 +6,6 @@
 package report
 
 import (
-	"strings"
-
 	"orangecount/internal/ledger"
 	"orangecount/internal/presentation"
 	"orangecount/internal/query"
@@ -52,11 +50,4 @@ func presentValue(value any) any {
 // non-terminating values to six fractional digits for human display.
 func FormatDecimal(value ledger.Decimal) PresentedDecimal {
 	return presentation.FormatDecimal(value)
-}
-
-func isRationalString(value string) bool {
-	// Decimal.String emits a slash only for a non-terminating rational. Keep
-	// this check local to the presentation layer so ledger arithmetic remains
-	// independent of display policy.
-	return strings.ContainsRune(value, '/')
 }

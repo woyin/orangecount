@@ -19,6 +19,7 @@ type PresentedAmount struct {
 	Currency string           `json:"currency"`
 }
 
+// PresentedCost represents the wire-formatted cost specification of a position.
 type PresentedCost struct {
 	Number   PresentedDecimal `json:"number"`
 	Currency string           `json:"currency"`
@@ -26,6 +27,7 @@ type PresentedCost struct {
 	Label    *string          `json:"label"`
 }
 
+// PresentedPosition represents the wire-formatted units and optional cost of a position.
 type PresentedPosition struct {
 	Units PresentedAmount `json:"units"`
 	Cost  *PresentedCost  `json:"cost"`

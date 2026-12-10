@@ -44,9 +44,6 @@ func pyAmount(value ledger.Amount) string {
 	return value.Number.Raw + " " + value.Currency
 }
 
-// pyDecimal renders a Decimal through str(), which keeps the source quantum.
-func pyDecimal(value ledger.Decimal) string { return value.String() }
-
 // pyDate renders datetime.date(...) the way repr() does.
 func pyDate(value ledger.Date) string {
 	return fmt.Sprintf("datetime.date(%d, %d, %d)", value.Year, value.Month, value.Day)
