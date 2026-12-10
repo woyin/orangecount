@@ -9,7 +9,6 @@
     "web/package-lock.json",
     "web/playwright.config.mjs",
     "web/tsconfig.json",
-    "web/README.md",
     "internal/web/assets"
   ],
   "excluded_dirs": [
@@ -45,11 +44,6 @@
       "current_kind": "original",
       "upstream": null,
       "notes": "Generated development artifact metadata for the transplanted bundle."
-    },
-    "web/README.md": {
-      "current_kind": "original",
-      "upstream": null,
-      "notes": "Frontend boundary documentation; original OrangeCount content."
     },
     "web/build.mjs": {
       "current_kind": "original",
