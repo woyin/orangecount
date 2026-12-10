@@ -25,6 +25,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"orangecount/tools/internal/gateutil"
 )
 
 const schemaVersion = 1
@@ -103,16 +105,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	p := paths{
 		root:       *root,
-		manifest:   resolve(*root, *manifest),
-		deviations: resolve(*root, *deviations),
-		assets:     resolve(*root, *assets),
-		baselines:  resolve(*root, *baselines),
+		manifest:   gateutil.ResolvePath(*root, *manifest),
+		deviations: gateutil.ResolvePath(*root, *deviations),
+		assets:     gateutil.ResolvePath(*root, *assets),
+		baselines:  gateutil.ResolvePath(*root, *baselines),
 		transplant: *transplant,
 	}
-	for _, dir := range strings.Split(*sources, ",") {
-		if dir = strings.TrimSpace(dir); dir != "" {
-			p.sources = append(p.sources, resolve(*root, dir))
-		}
+	for _, dir := range gateutil.SplitCSV(*sources) {
+		p.sources = append(p.sources, gateutil.ResolvePath(*root, dir))
 	}
 
 	selected := []int{1, 2, 3, 4, 5}
@@ -134,12 +134,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	encoded, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
+	if err := gateutil.WriteJSON(stdout, result); err != nil {
 		fmt.Fprintf(stderr, "favagates: 无法输出 JSON：%v\n", err)
 		return 2
 	}
-	fmt.Fprintf(stdout, "%s\n", encoded)
 	for _, check := range result.Checks {
 		printCheck(stderr, check)
 	}
@@ -149,19 +147,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func resolve(root, path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(root, path)
-}
-
 func runCheck(number int, p paths) checkReport {
 	check := checkReport{Gate: number, Failures: []failure{}}
 	switch number {
 	case 1:
 		check.Title = "每条标准路由四层门禁通过"
-		check.Failures = checkRouteManifest(p, goTestIndex(p.root))
+		tests, err := gateutil.IndexGoTests(p.root)
+		if err != nil {
+			check.Failures = append(check.Failures, failure{
+				Subject: p.root,
+				Reason:  "无法建立 Go 测试索引：" + err.Error(),
+			})
+		}
+		check.Failures = append(check.Failures, checkRouteManifest(p, tests)...)
 		check.Failures = append(check.Failures, checkControlledDimensions(p)...)
 	case 2:
 		check.Title = "移植 UI 为唯一标准面"
@@ -374,7 +372,7 @@ func resolveReference(root, raw string, tests map[string]bool) string {
 	if strings.TrimSpace(path) == "" {
 		return "证据引用缺少路径"
 	}
-	info, err := os.Stat(resolve(root, path))
+	info, err := os.Stat(gateutil.ResolvePath(root, path))
 	if err != nil {
 		return fmt.Sprintf("路径 %s 不存在", path)
 	}
@@ -384,7 +382,7 @@ func resolveReference(root, raw string, tests map[string]bool) string {
 	if info.IsDir() {
 		return fmt.Sprintf("目录 %s 不能带片段", path)
 	}
-	data, err := os.ReadFile(resolve(root, path))
+	data, err := os.ReadFile(gateutil.ResolvePath(root, path))
 	if err != nil {
 		return fmt.Sprintf("无法读取 %s", path)
 	}
@@ -451,42 +449,6 @@ func normalizeAnchor(value string) string {
 		}
 	}
 	return strings.Trim(builder.String(), "-")
-}
-
-// goTestIndex collects every Go test function name once per run.
-func goTestIndex(root string) map[string]bool {
-	tests := map[string]bool{}
-	_ = filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if entry.IsDir() {
-			switch entry.Name() {
-			case ".git", "node_modules", "dist", "staging", ".venv", "__pycache__", ".pi", "testdata":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(name, "_test.go") {
-			return nil
-		}
-		data, err := os.ReadFile(name)
-		if err != nil {
-			return nil
-		}
-		for _, line := range strings.Split(string(data), "\n") {
-			trimmed := strings.TrimSpace(line)
-			if !strings.HasPrefix(trimmed, "func ") {
-				continue
-			}
-			rest := strings.TrimPrefix(trimmed, "func ")
-			if index := strings.Index(rest, "("); index > 0 {
-				tests[rest[:index]] = true
-			}
-		}
-		return nil
-	})
-	return tests
 }
 
 // tableRow splits one Markdown table row into trimmed cells. Header and
@@ -615,16 +577,30 @@ func checkLegacyAssets(p paths) []failure {
 	// here; gate 2 still requires the transplant token to be absent everywhere.
 	legacyReferences := []string{"assets/app.js", "assets/app.css", "assets/index.html"}
 	for _, tree := range p.sources {
-		if info, err := os.Stat(tree); err != nil || !info.IsDir() {
+		info, err := os.Stat(tree)
+		if err != nil {
+			failures = append(failures, failure{Subject: tree, Reason: "源码目录不可读：" + err.Error()})
 			continue
 		}
-		_ = filepath.WalkDir(tree, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !isSourceFile(name) || strings.HasSuffix(name, "_test.go") {
+		if !info.IsDir() {
+			continue
+		}
+		err = filepath.WalkDir(tree, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == "node_modules" || entry.Name() == "dist" || entry.Name() == "staging" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !isSourceFile(name) || strings.HasSuffix(name, "_test.go") {
 				return nil
 			}
 			data, err := os.ReadFile(name)
 			if err != nil {
-				return nil
+				return err
 			}
 			for index, line := range strings.Split(string(data), "\n") {
 				for _, reference := range legacyReferences {
@@ -638,6 +614,9 @@ func checkLegacyAssets(p paths) []failure {
 			}
 			return nil
 		})
+		if err != nil {
+			failures = append(failures, failure{Subject: tree, Reason: "扫描失败：" + err.Error()})
+		}
 	}
 	return failures
 }
@@ -834,8 +813,11 @@ func checkVisualBaselines(p paths) ([]failure, string) {
 	// screenshots of itself. Playwright's snapshotPathTemplate embeds the
 	// producing spec path, so this is checkable from the tree alone.
 	producers := map[string]int{}
-	_ = filepath.WalkDir(p.baselines, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.EqualFold(filepath.Ext(name), ".png") {
+	err = filepath.WalkDir(p.baselines, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(name), ".png") {
 			return nil
 		}
 		segments := strings.Split(filepath.ToSlash(relative(p.root, name)), "/")
@@ -851,6 +833,9 @@ func checkVisualBaselines(p paths) ([]failure, string) {
 		producers[producer]++
 		return nil
 	})
+	if err != nil {
+		failures = append(failures, failure{Subject: relative(p.root, p.baselines), Reason: "无法扫描视觉基线目录：" + err.Error()})
+	}
 	names := make([]string, 0, len(producers))
 	for producer := range producers {
 		names = append(names, producer)

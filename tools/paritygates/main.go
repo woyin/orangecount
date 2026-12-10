@@ -19,7 +19,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,6 +26,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"orangecount/tools/internal/gateutil"
 )
 
 const (
@@ -201,7 +202,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch strings.ToLower(strings.TrimSpace(*gateFlag)) {
 	case "", "1":
 		report := checkStatus(inv, *expectedTotal)
-		if err := writeJSON(stdout, report); err != nil {
+		if err := gateutil.WriteJSON(stdout, report); err != nil {
 			fmt.Fprintf(stderr, "paritygates: 无法输出 JSON：%v\n", err)
 			return 2
 		}
@@ -215,7 +216,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "2", "3", "4", "5", "6":
 		number, _ := strconv.Atoi(*gateFlag)
 		report := checkGate(inv, number, *configPath)
-		if err := writeJSON(stdout, report); err != nil {
+		if err := gateutil.WriteJSON(stdout, report); err != nil {
 			fmt.Fprintf(stderr, "paritygates: 无法输出 JSON：%v\n", err)
 			return 2
 		}
@@ -233,7 +234,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 				combined.Passed = false
 			}
 		}
-		if err := writeJSON(stdout, combined); err != nil {
+		if err := gateutil.WriteJSON(stdout, combined); err != nil {
 			fmt.Fprintf(stderr, "paritygates: 无法输出 JSON：%v\n", err)
 			return 2
 		}
@@ -271,15 +272,6 @@ func loadConfig(path string) (*gateConfig, error) {
 		return nil, fmt.Errorf("登记文件 %s 不是合法 JSON：%v", path, err)
 	}
 	return &cfg, nil
-}
-
-func writeJSON(w io.Writer, value any) error {
-	encoded, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(w, "%s\n", encoded)
-	return err
 }
 
 // checkStatus is gate 1: every capability is either verified with a Go
@@ -495,7 +487,7 @@ func checkGenerativeDifferential(cfg *gateConfig) []failure {
 	}
 	if promotion.Fixtures != "" {
 		fixtures := []string{}
-		for _, dir := range splitList(promotion.Fixtures) {
+		for _, dir := range gateutil.SplitCSV(promotion.Fixtures) {
 			fixtures = append(fixtures, globNames(dir, ".bean")...)
 		}
 		if len(fixtures) == 0 {
@@ -514,33 +506,10 @@ func checkGenerativeDifferential(cfg *gateConfig) []failure {
 // can prove that a named evidence test still exists instead of trusting a
 // document to remember it.
 func goTestIndex() (map[string]bool, error) {
-	index := map[string]bool{}
-	pattern := regexp.MustCompile(`^func (Test[A-Za-z0-9_]+)\s*\(`)
 	// Resolve against the repository root, not the process working directory:
 	// the test suite runs this from tools/paritygates, where ./internal does not
 	// exist, and a cwd-relative walk silently reported "no tests".
-	err := filepath.WalkDir(resolveGatePath("internal"), func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		for _, line := range strings.Split(string(data), "\n") {
-			if match := pattern.FindStringSubmatch(strings.TrimSpace(line)); match != nil {
-				index[match[1]] = true
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return index, nil
+	return gateutil.IndexGoTests(resolveGatePath("internal"))
 }
 
 func missingMarkers(entry *entryConfig, source string) []failure {
@@ -723,10 +692,7 @@ func repoRootFor(inventoryPath string) string {
 
 // resolveGatePath maps a registered repository-relative path onto gateRoot.
 func resolveGatePath(path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(gateRoot, path)
+	return gateutil.ResolvePath(gateRoot, path)
 }
 
 func readEntry(path string) (string, error) {
@@ -782,16 +748,6 @@ func globNames(dir, suffix string) []string {
 		names = append(names, name)
 	}
 	return names
-}
-
-func splitList(value string) []string {
-	parts := []string{}
-	for _, part := range strings.Split(value, ",") {
-		if part = strings.TrimSpace(part); part != "" {
-			parts = append(parts, part)
-		}
-	}
-	return parts
 }
 
 func sharedStems(left, right []string) []string {

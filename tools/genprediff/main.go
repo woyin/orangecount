@@ -10,6 +10,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -19,11 +20,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"orangecount/internal/compat"
 )
 
-const genDefaultSeed = 424242
+const (
+	genDefaultSeed = 424242
+	oracleTimeout  = 10 * time.Minute
+)
 
 type fixtureCase struct {
 	ID     string
@@ -208,12 +213,17 @@ func repoRoot() (string, error) {
 }
 
 func runOracle(root, dir, output string) {
-	command := exec.Command("uv", "run", "--offline", "--project", "tools/reference", "python",
+	ctx, cancel := context.WithTimeout(context.Background(), oracleTimeout)
+	defer cancel()
+	command := exec.CommandContext(ctx, "uv", "run", "--offline", "--project", "tools/reference", "python",
 		"tools/reference/genprediff_oracle.py", dir, output)
 	command.Dir = root
 	command.Stdout = os.Stderr
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
+		if ctx.Err() != nil {
+			fail(fmt.Errorf("oracle run timed out after %s: %w", oracleTimeout, ctx.Err()))
+		}
 		fail(fmt.Errorf("oracle run failed: %w", err))
 	}
 }

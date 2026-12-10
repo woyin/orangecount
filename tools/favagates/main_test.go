@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -540,5 +541,102 @@ func TestGateOneRejectsAnotherRoutesBaseline(t *testing.T) {
 	// G/M/D rows describe a surface rather than a path, so the rule must not fire.
 	if reason := visualBaselineMatchesRoute("Header, Sidebar, PageTitle, responsive menu", wrong); reason != "" {
 		t.Fatalf("a surface row was wrongly judged: %s", reason)
+	}
+}
+
+func TestGateThreeFailsClosedOnMissingAndUnreadableSource(t *testing.T) {
+	t.Run("missing-source-dir", func(t *testing.T) {
+		f := newFixture(t)
+		f.sources = append(f.sources, filepath.Join(f.root, "does-not-exist"))
+		code, result, _ := f.run(t, "3")
+		if code != 1 || result.Passed {
+			t.Fatalf("missing source directory was accepted by gate 3: code=%d", code)
+		}
+		if len(result.Checks[0].Failures) == 0 || !strings.Contains(result.Checks[0].Failures[0].Reason, "源码目录不可读") {
+			t.Fatalf("unexpected gate 3 failures: %+v", result.Checks[0].Failures)
+		}
+	})
+
+	t.Run("unreadable-source-file", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("chmod 0000 permission test requires non-root POSIX")
+		}
+		f := newFixture(t)
+		unreadable := filepath.Join(f.sources[0], "secret.go")
+		f.write(t, unreadable, "package internal\n")
+		if err := os.Chmod(unreadable, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
+
+		code, result, _ := f.run(t, "3")
+		if code != 1 || result.Passed {
+			t.Fatalf("unreadable source file was accepted by gate 3: code=%d", code)
+		}
+		if len(result.Checks[0].Failures) == 0 || !strings.Contains(result.Checks[0].Failures[0].Reason, "扫描失败") {
+			t.Fatalf("unexpected gate 3 failures: %+v", result.Checks[0].Failures)
+		}
+	})
+}
+
+func TestGateOneFailsClosedOnUnreadableTestFile(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("chmod 0000 permission test requires non-root POSIX")
+	}
+	f := newFixture(t)
+	f.evidence(t)
+	f.write(t, f.manifest, f.acceptedManifest())
+	unreadable := filepath.Join(f.sources[0], "unreadable_test.go")
+	f.write(t, unreadable, "package internal\nfunc TestHidden(t *testing.T) {}\n")
+	if err := os.Chmod(unreadable, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
+
+	code, result, _ := f.run(t, "1")
+	if code != 1 || result.Passed {
+		t.Fatalf("unreadable *_test.go was accepted by gate 1: code=%d", code)
+	}
+	found := false
+	for _, item := range result.Checks[0].Failures {
+		if strings.Contains(item.Reason, "无法建立 Go 测试索引") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected Go test index failure, got: %+v", result.Checks[0].Failures)
+	}
+}
+
+func TestGateFiveFailsClosedOnUnreadableBaselineSubdir(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("chmod 0000 permission test requires non-root POSIX")
+	}
+	f := newFixture(t)
+	f.writeReferenceBaselines(t, "fava-reference.spec.mjs", "journal")
+	f.write(t, filepath.Join(f.baselines, "environment-lock.json"), referenceLockJSON)
+	blocked := filepath.Join(f.baselines, "extra-unreadable")
+	if err := os.MkdirAll(blocked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(blocked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+
+	code, result, _ := f.run(t, "5")
+	if code != 1 || result.Passed {
+		t.Fatalf("unreadable baseline subdirectory was accepted by gate 5: code=%d", code)
+	}
+	found := false
+	for _, item := range result.Checks[0].Failures {
+		if strings.Contains(item.Reason, "无法扫描视觉基线目录") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected baseline scan failure, got: %+v", result.Checks[0].Failures)
 	}
 }
