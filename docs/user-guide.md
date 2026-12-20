@@ -591,7 +591,9 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - 默认 endpoint 是 `https://query1.finance.yahoo.com/v8/finance/chart`。可用 `--endpoint` 指向测试服务或镜像。
 - MVP 使用 `interval=1d`，按 UTC 日期匹配时间戳，只取 `close`。
 - 不自动使用 adjusted close，也不自动做汇率换算。
-- 网络错误、非 2xx、缺少日期、缺少 close 或非严格正十进制会失败。
+- 行为：网络/读取错误、429 和 5xx 按有界指数退避重试（默认最多 3 次、初始 100ms、单次等待上限 2s），可通过 `YahooOptions.MaxAttempts`、`RetryDelay`、`MaxRetryDelay` 调整；429/5xx 响应带 `Retry-After`（秒数或 HTTP 日期）时按其等待并限制在上限内，其他 4xx 不重试，重试耗尽后返回错误。
+- 成功收盘价仅在当前 Go source 实例内按 symbol+日期缓存，默认 TTL 5 分钟、容量 128 条（LRU 淘汰），可通过 `YahooOptions.CacheTTL`、`CacheCapacity` 控制；CLI 每次进程调用仍会重新联网。响应体沿用默认 1 MiB 上限和严格正十进制校验；请求与重试等待均响应 context 取消。
+- 缺少日期、缺少 close 或非严格正十进制仍会失败。
 
 ### 在线源 `sge`（上海黄金交易所）
 
