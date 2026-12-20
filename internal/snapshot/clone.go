@@ -6,8 +6,16 @@ package snapshot
 import (
 	"math/big"
 	"orangecount/internal/ledger"
+	"orangecount/internal/source"
 	"reflect"
 )
+
+func cloneGraph(graph *source.Graph) *source.Graph {
+	if graph == nil {
+		return nil
+	}
+	return cloneValue(reflect.ValueOf(graph)).Interface().(*source.Graph)
+}
 
 // ASTs contain interfaces and many exported slices/pointers. Preserve concrete
 // directive types while recursively copying those collections. Explicit
