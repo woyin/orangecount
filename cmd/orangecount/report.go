@@ -21,7 +21,7 @@ import (
 func runReport(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	buildOptions := semanticsFlag(fs)
+	buildOptions := buildOptionsFlag(fs)
 	locale := fs.String("locale", "en", "diagnostic display locale (en or zh-CN)")
 	format := fs.String("format", "json", "report format (json, csv or text)")
 	jsonOutput := fs.Bool("json", false, "alias for --format json")

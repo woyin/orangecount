@@ -504,6 +504,15 @@ orangecount plugin describe builtin.report.accounts
 | `authoring` | `builtin.authoring.balance`、`builtin.authoring.note`、`builtin.authoring.price`、`builtin.authoring.transaction` |
 | `importer` | `builtin.importer.beancount`、`builtin.importer.csv` |
 
+需要显式启用内置插件集合时，在 `check`、`query`、`report`、`serve` 或 `export` 上使用 `--plugins builtin`。`--plugins none` 或不传该选项仍使用空 plugin set，默认保持 baseline 行为：
+
+```sh
+orangecount check --plugins builtin main.bean
+orangecount serve --plugins builtin main.bean
+```
+
+---
+
 ### Importer registry
 
 导入器注册表位于 Go 包 `internal/importer`，是编译进二进制的适配器目录，不读取运行时插件文件：
@@ -577,7 +586,7 @@ orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 
 
 ```sh
 # 校验
-orangecount check --semantics v3 [--locale zh-CN] [--json] main.bean
+orangecount check --semantics v3 [--plugins builtin|none] [--locale zh-CN] [--json] main.bean
 
 # 修复指引
 orangecount help [--locale zh-CN] diagnostics/<CODE>

@@ -23,7 +23,7 @@ import (
 func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	buildOptions := semanticsFlag(fs)
+	buildOptions := buildOptionsFlag(fs)
 	repair := fs.Bool("repair", false, "open a restricted editor if initial validation fails")
 	locale := fs.String("locale", "en", "display locale (en or zh-CN)")
 	addr := fs.String("addr", defaultServeAddr, "loopback listen address")

@@ -17,7 +17,7 @@ import (
 func runQuery(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("query", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	buildOptions := semanticsFlag(fs)
+	buildOptions := buildOptionsFlag(fs)
 	locale := fs.String("locale", "en", "diagnostic display locale (en or zh-CN)")
 	format := fs.String("format", "json", "result format (json, csv, typed-json or typed-csv; typed formats use the declared BeanQuery subset)")
 	jsonOutput := fs.Bool("json", false, "alias for --format json")

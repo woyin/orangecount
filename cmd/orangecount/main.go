@@ -27,7 +27,7 @@ func run(args []string, stdout, stderr io.Writer) int { return runWithInput(args
 func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || (args[0] == "help" && len(args) == 1) {
 		fmt.Fprintln(stdout, "orangecount check [--locale en|zh-CN] [--json] <entry.bean>")
-		fmt.Fprintln(stdout, "check, query, report, serve and export support --semantics legacy|v3 (default v3)")
+		fmt.Fprintln(stdout, "check, query, report, serve and export support --semantics legacy|v3 (default v3) and --plugins builtin|none (default none)")
 		fmt.Fprintln(stdout, "orangecount compare-semantics [--details] [--fail-on-change] <entry.bean>")
 		fmt.Fprintf(stdout, "orangecount serve [--repair] [--addr %s] [--document-root DIR] <entry.bean>\n", defaultServeAddr)
 		fmt.Fprintln(stdout, "orangecount query [--locale en|zh-CN] [--format json|csv] <entry.bean> <query>")
