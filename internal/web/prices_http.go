@@ -102,7 +102,7 @@ func (s *Server) handlePrices(w http.ResponseWriter, r *http.Request) {
 		response := struct {
 			Sources    []string `json:"sources"`
 			SnapshotID string   `json:"snapshot_id,omitempty"`
-		}{Sources: []string{"manual", "fixed", "csv"}}
+		}{Sources: []string{"manual", "fixed", "csv", "ecb", "eastmoney", "sge", "yahoo"}}
 		if current := s.store.Current(); current != nil {
 			response.SnapshotID = current.ID
 		}
@@ -145,6 +145,10 @@ func (s *Server) handlePriceFetch(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := validateWebPriceSpec(request.Spec); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	quote, err := pricesource.Fetch(r.Context(), request.Spec)
 	if err != nil {
 		writePriceSourceError(w, err)
@@ -166,6 +170,10 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 	}
 	if expected := request.expectedSnapshotID(); expected != "" && expected != current.ID {
 		writeAPIError(w, http.StatusConflict, "ledger changed; reload before previewing")
+		return
+	}
+	if err := validateWebPriceSpec(request.Spec); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	quote, err := pricesource.Fetch(r.Context(), request.Spec)
@@ -268,6 +276,13 @@ func resolvePriceTarget(graph *source.Graph, requested string) (string, error) {
 		return "", fmt.Errorf("target file %q is not in the ledger include graph", target)
 	}
 	return display, nil
+}
+
+func validateWebPriceSpec(spec pricesource.Spec) error {
+	if strings.TrimSpace(spec.Endpoint) != "" {
+		return fmt.Errorf("custom price source endpoints are disabled in Web API")
+	}
+	return nil
 }
 
 func writePriceSourceError(w http.ResponseWriter, err error) {

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"orangecount/internal/authoring"
+	"orangecount/internal/ledger"
 	"orangecount/internal/pricesource"
 	"orangecount/internal/snapshot"
 )
@@ -45,19 +46,21 @@ func (rows *priceQuoteRows) Set(value string) error {
 }
 
 type priceOptions struct {
-	source     string
-	name       string
-	base       string
-	quote      string
-	date       string
-	symbol     string
-	product    string
-	rate       string
-	csvPath    string
-	quoteRows  priceQuoteRows
-	target     string
-	snapshotID string
-	endpoint   string
+	source            string
+	name              string
+	base              string
+	quote             string
+	date              string
+	symbol            string
+	product           string
+	rate              string
+	csvPath           string
+	quoteRows         priceQuoteRows
+	target            string
+	snapshotID        string
+	expectedDirective string
+	buildOptions      *snapshot.BuildOptions
+	endpoint          string
 }
 
 func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
@@ -146,7 +149,9 @@ func parsePriceFlags(name string, args []string, stderr io.Writer, options *pric
 	}
 	if withSnapshot {
 		fs.StringVar(&options.snapshotID, "snapshot-id", "", "snapshot ID the apply is bound to")
+		fs.StringVar(&options.expectedDirective, "expected-directive", "", "directive returned by preview, required to prevent online quote drift")
 	}
+	options.buildOptions = buildOptionsFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return fs, false
 	}
@@ -197,7 +202,7 @@ func runPricePreview(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
 		return 1
 	}
-	_, built, code := loadPriceStore(fs.Arg(0), stderr)
+	_, built, code := loadPriceStore(fs.Arg(0), stderr, options.buildOptions)
 	if code != 0 {
 		return code
 	}
@@ -240,7 +245,7 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
 		return 1
 	}
-	store, built, code := loadPriceStore(fs.Arg(0), stderr)
+	store, built, code := loadPriceStore(fs.Arg(0), stderr, options.buildOptions)
 	if code != 0 {
 		return code
 	}
@@ -251,6 +256,10 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target)
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
+		return 1
+	}
+	if expected := strings.TrimSpace(options.expectedDirective); expected != "" && expected != proposal.Directive {
+		fmt.Fprintln(stderr, "orangecount price apply: quote changed since preview, expected-directive does not match")
 		return 1
 	}
 	change, err := authoring.Append(proposal.Target, proposal.Directive)
@@ -318,9 +327,13 @@ func buildPriceProposal(ctx context.Context, spec pricesource.Spec, current *sna
 	return priceProposal{Quote: quote, Entry: entry, Target: graph.DisplayPath(id), Directive: directive}, nil
 }
 
-func loadPriceStore(entry string, stderr io.Writer) (*snapshot.Store, snapshot.BuildResult, int) {
+func loadPriceStore(entry string, stderr io.Writer, options *snapshot.BuildOptions) (*snapshot.Store, snapshot.BuildResult, int) {
 	store := snapshot.NewStore(nil)
-	built := store.Reload(entry, snapshot.BuildOptions{})
+	buildOptions := snapshot.BuildOptions{Evaluation: ledger.EvalOptions{SemanticsProfile: ledger.V3}}
+	if options != nil {
+		buildOptions = *options
+	}
+	built := store.Reload(entry, buildOptions)
 	if built.Snapshot == nil || built.Graph == nil {
 		if len(built.Diagnostics) > 0 {
 			_ = renderDiagnostics(stderr, "en", false, built.Diagnostics)

@@ -278,7 +278,7 @@ func TestPricesAPIReportsSourcesAndRejectsUnsafeTarget(t *testing.T) {
 	server, entry, original := setupPriceServer(t)
 	recorder := httptest.NewRecorder()
 	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/prices", nil))
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"sources":["manual","fixed","csv"]`) {
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"sources":["manual","fixed","csv","ecb","eastmoney","sge","yahoo"]`) {
 		t.Fatalf("list status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	payload := fixedPricePayload()
