@@ -213,18 +213,21 @@ and the CLI accepts `--locale en|zh-CN` for rendered diagnostics.
 
 Report names are `accounts`, `balance-sheet`, `commodities`, `documents`, `events`, `holdings`, `income-statement`, `journal`, `prices`, `statistics`, and `trial-balance`. `--format` accepts `json` (default), `csv`, or `text`; `--json`, `--csv`, and `--text` are aliases and cannot be combined. Shared filters are `--account`, `--filter` (FQL), `--period` (`all|year|quarter|month`), and `--time` (`all|YYYY|YYYY-MM|YYYY-Qn`). `journal` adds `--from`/`--to`; `holdings` adds `--as-of`/`--as_of`, `--valuation` (`at-cost|market-value`), `--currency`, and `--aggregation` (`all|by_account|by_currency|by_root_account|by_cost_currency|by_commodity`); `--param key=value` may be repeated for provider parameters such as `--param view=tree`. JSON output is a `Report` object (`id`, `title`, `tables`) with ordered fields and exact cell values; CSV and text render each table with a blank line between tables. Invalid ledgers or parameters exit non-zero with diagnostics on stderr.
 
-### Offline price CLI
+### Price CLI (offline and experimental online sources)
 
-Price lookups are local only: `manual`, `fixed`, and `csv`. They never make network requests, and any other source is rejected.
+Offline sources `manual`, `fixed`, and `csv` read local data only and never make network requests. Online sources `ecb` and `eastmoney` are explicit opt-in; omitting `--source` or using any other source such as `http` is rejected without network access.
 
 ```sh
 ./bin/orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
 ./bin/orangecount price fetch --source manual --base USD --quote EUR --date 2026-01-20 \
   --quote-row 2026-01-01,USD,EUR,0.90
 ./bin/orangecount price fetch --source csv --base USD --quote EUR --date 2026-02-15 --csv prices.csv
+./bin/orangecount price fetch --source eastmoney --base FUND_019305 --quote CNY --date 2026-12-18
 ```
 
 `fixed` answers only its configured pair at the requested date; `manual` and `csv` select the latest quote on or before the requested date. CSV files use the exact header `date,base,quote,rate`; rates are strict positive decimal strings. `price fetch` prints `{"quote":{...}}` and needs no ledger.
+
+`eastmoney` is an **experimental** online source for Chinese fund historical unit NAV via the undocumented Eastmoney F10 JSON endpoint `https://api.fund.eastmoney.com/f10/lsjz` (request fields `fundCode`, `pageIndex=1`, `pageSize=20`, `startDate=`, `endDate=<date>`, plus `Referer: https://fundf10.eastmoney.com/`; response `ErrCode=0` and `Data.LSJZList[].FSRQ`/`DWJZ`). It requires `--base FUND_XXXXXX` and `--quote CNY`, returns the latest `DWJZ` on or before the requested date, rejects money-market/income-display funds, and does not model accumulated NAV, distributions, or fees. The endpoint has no stable contract and may rate-limit or change; it stays explicitly selected and never affects default ledger behavior. `--endpoint` overrides `ecb`/`eastmoney` endpoints for tests or mirrors. See the [user guide](docs/user-guide.md#15-价格-cli离线与实验性在线源) for limits and retry/cache behavior.
 
 `price preview` and `price apply` take an entry ledger and optional `--target <file>` (must be a display path in the include graph; default is the entry). Preview is read-only and prints `valid`, `snapshot_id`, `target`, `quote`, `entry`, and `directive`:
 
@@ -247,7 +250,7 @@ Plugins are compiled into the Go binary: nothing is loaded at runtime, no extern
 ./bin/orangecount plugin describe builtin.importer.csv
 ```
 
-`plugin list` prints the sorted JSON manifest `{"plugins":[...]}`; `plugin describe <name>` prints one descriptor JSON and exits 1 for an unknown name (exit 2 for usage errors). The manifest covers `builtin.validator.core`, every core report (`builtin.report.<id>`), offline price sources (`builtin.pricesource.csv|fixed|manual`), authoring entries (`builtin.authoring.balance|note|price|transaction`), and importers (`builtin.importer.beancount|csv`).
+`plugin list` prints the sorted JSON manifest `{"plugins":[...]}`; `plugin describe <name>` prints one descriptor JSON and exits 1 for an unknown name (exit 2 for usage errors). The manifest covers `builtin.validator.core`, every core report (`builtin.report.<id>`), price sources (`builtin.pricesource.csv|eastmoney|ecb|fixed|manual`), authoring entries (`builtin.authoring.balance|note|price|transaction`), and importers (`builtin.importer.beancount|csv`).
 
 ### Importer registry
 

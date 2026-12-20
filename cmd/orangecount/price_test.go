@@ -121,6 +121,37 @@ func TestRunPriceFetchSupportsECBEndpoint(t *testing.T) {
 	}
 }
 
+func TestRunPriceFetchSupportsEastmoneyEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("fundCode") != "019305" || r.URL.Query().Get("endDate") != "2026-12-18" {
+			t.Fatalf("query=%v", r.URL.Query())
+		}
+		if got := r.Header.Get("Referer"); got != "https://fundf10.eastmoney.com/" {
+			t.Fatalf("Referer=%q", got)
+		}
+		_, _ = w.Write([]byte("{\"Data\":{\"LSJZList\":[{\"FSRQ\":\"2026-12-17\",\"DWJZ\":\"1.5770\"}],\"FundType\":\"007\",\"SYType\":null},\"ErrCode\":0}"))
+	}))
+	defer server.Close()
+	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "eastmoney", "--endpoint", server.URL+"/f10/lsjz", "--base", "FUND_019305", "--quote", "CNY", "--date", "2026-12-18")
+	if code != 0 || errOut != "" {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	var payload struct {
+		Quote struct {
+			Base  string `json:"base"`
+			Quote string `json:"quote"`
+			Date  string `json:"date"`
+			Rate  string `json:"rate"`
+		} `json:"quote"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Quote.Base != "FUND_019305" || payload.Quote.Quote != "CNY" || payload.Quote.Date != "2026-12-17" || payload.Quote.Rate != "1.5770" {
+		t.Fatalf("payload=%s", out)
+	}
+}
+
 func TestRunPricePreviewAndApplyRoundTrip(t *testing.T) {
 	entry, original := priceTestLedger(t)
 	sourceArgs := []string{"--source", "fixed", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06", "--rate", "1.10"}

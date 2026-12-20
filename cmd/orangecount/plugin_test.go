@@ -38,6 +38,7 @@ func TestRunPluginListReturnsBuiltinManifest(t *testing.T) {
 	for _, want := range []string{
 		"builtin.validator.core",
 		"builtin.report.accounts",
+		"builtin.pricesource.eastmoney",
 		"builtin.pricesource.manual",
 		"builtin.authoring.price",
 		"builtin.importer.csv",

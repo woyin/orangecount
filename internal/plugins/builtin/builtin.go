@@ -24,7 +24,7 @@ const Version = "1.0.0"
 const validatorName = "builtin.validator.core"
 
 var (
-	priceSourceKinds    = []string{"csv", "ecb", "fixed", "manual"}
+	priceSourceKinds    = []string{"csv", "eastmoney", "ecb", "fixed", "manual"}
 	authoringEntryTypes = []string{"balance", "note", "price", "transaction"}
 	importerAdapters    = []string{"beancount", "csv"}
 )
@@ -129,12 +129,16 @@ func reportDescriptor(id string) plugin.Descriptor {
 }
 
 func priceSourceDescriptor(kind string) plugin.Descriptor {
+	description := "Compiled-in price source: " + kind
+	if kind == "eastmoney" {
+		description = "Compiled-in experimental online price source: eastmoney (China fund historical NAV)"
+	}
 	return plugin.Descriptor{
 		Name:         "builtin.pricesource." + kind,
 		Version:      Version,
 		Kind:         plugin.KindPriceSource,
 		Capabilities: []plugin.Capability{plugin.CapabilityReadOnly},
-		Description:  "Compiled-in price source: " + kind,
+		Description:  description,
 	}
 }
 

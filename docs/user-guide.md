@@ -296,9 +296,9 @@ curl -s http://127.0.0.1:5100/api/v1/import/commit \
 
 #### 价格接口
 
-价格源只用离线 `manual`、`fixed`、`csv`，与 CLI 的 `price` 命令共享同一套 Go 实现。`GET /api/v1/prices` 返回 `sources` 列表和当前 `snapshot_id`（若有）。
+价格源与 CLI 的 `price` 命令共享同一套 Go 实现：离线 `manual`、`fixed`、`csv`，以及显式在线源 `ecb` 和实验性 `eastmoney`。`GET /api/v1/prices` 返回离线 `sources` 列表和当前 `snapshot_id`（若有）。
 
-`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）或 `csv` 文本（`csv`）；返回 `{"quote":{...}}`。
+`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）、`csv` 文本（`csv`）或 `endpoint`（`ecb`/`eastmoney`，用于测试或镜像）；返回 `{"quote":{...}}`。
 
 ```sh
 curl -s http://127.0.0.1:5100/api/v1/prices/fetch \
@@ -326,7 +326,7 @@ curl -s http://127.0.0.1:5100/api/v1/prices/commit \
 
 ## 9. 写入
 
-**常规条目没有命令行写入命令。** 离线价格有独立的 `orangecount price preview/apply` 受控流程（见第 15 节）；其余两条路径安全模型相同。
+**常规条目没有命令行写入命令。** 价格获取有独立的 `orangecount price preview/apply` 受控流程（见第 15 节）；其余两条路径安全模型相同。
 
 ### 路径 A：工作台里的受控流程
 
@@ -548,20 +548,30 @@ orangecount report --format csv --from 2026-01-01 --to 2026-01-31 main.bean jour
 - JSON 输出 `{id, title, tables:[{id, title, fields, rows}]}`，字段有序，单元格保留精确值；CSV/text 逐表输出，多张表之间空一行。
 - 账本校验失败或参数不合法时退出码非 0，诊断信息写到 stderr。
 
-## 15. 离线价格 CLI
+## 15. 价格 CLI（离线与实验性在线源）
 
-价格只从本地的 `manual`、`fixed`、`csv` 源读取，不发起网络请求；其他来源（如 `http`）会被拒绝。
+`manual`、`fixed`、`csv` 只读本地数据，不发起网络请求。`ecb` 与 `eastmoney` 是显式选择的在线源：不传 `--source` 时不会访问网络，默认账本行为不变；其他未列出的来源（如 `http`）会被拒绝。
 
 ```sh
 orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
 orangecount price fetch --source manual --base USD --quote EUR --date 2026-01-20 \
   --quote-row 2026-01-01,USD,EUR,0.90 --quote-row 2026-01-15,USD,EUR,0.91
 orangecount price fetch --source csv --base USD --quote EUR --date 2026-02-15 --csv prices.csv
+orangecount price fetch --source eastmoney --base FUND_019305 --quote CNY --date 2026-12-18
 ```
 
 - `fixed` 只回答配置的那一对币种，返回请求日期上的固定汇率；`manual` 和 `csv` 选择请求日期当天或之前最近的一条报价。
 - `manual` 用可重复的 `--quote-row DATE,BASE,QUOTE,RATE` 提供报价；CSV 文件表头必须精确为 `date,base,quote,rate`；汇率和金额都是严格的正十进制字符串，日期为 `YYYY-MM-DD`。
 - `price fetch` 输出 `{"quote":{...}}`，不需要账本文件。
+
+### 实验性在线源 `eastmoney`（中国基金历史净值）
+
+`eastmoney` 通过东方财富/天天基金 F10 历史净值 JSON 接口 `https://api.fund.eastmoney.com/f10/lsjz` 读取中国公募基金的单位净值（`DWJZ`）。该接口是页面使用的非正式公开接口，没有稳定契约或 SLA，可能变更字段、限流或直接拒绝请求，因此标记为 **experimental**，只接受显式 `--source eastmoney`，不会成为默认来源。
+
+- 请求约定：`--base` 必须是 `FUND_` 加 6 位基金代码的 Beancount 商品名（如 `FUND_110022`、`FUND_019305`），`--quote` 必须是 `CNY`。返回的 `quote.date` 是不晚于请求日期的最近净值日期（`FSRQ`），`quote.rate` 是该日单位净值 `DWJZ`。
+- 上游字段：请求 `fundCode`（6 位代码）、`pageIndex=1`、`pageSize=20`、`startDate=`、`endDate=<请求日期>`，并发送 `Referer: https://fundf10.eastmoney.com/`（缺少该请求头时上游返回 `ErrCode=-999`）。响应要求 `ErrCode=0`，净值取 `Data.LSJZList[].FSRQ` 与 `Data.LSJZList[].DWJZ`。
+- 限制：只支持单位净值型基金；货币基金/收益展示型基金（`Data.FundType=005` 或 `Data.SYType` 非空）会以无可用报价拒绝。MVP 不处理累计净值、分红拆分调整、费率、份额确认日或非 CNY 计价，也不会自动写入账本；写入仍走 `price preview/apply` 的复核流程。
+- 行为：429/5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），4xx 不重试；成功报价仅在当前 Go source 实例内缓存，CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖 `ecb` 或 `eastmoney` 的地址，用于测试或本地镜像，不会改变默认地址或自动启用在线源。
 
 ### 预览与提交
 
@@ -597,10 +607,10 @@ orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.b
 # 核心报表
 orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] [--filter <FQL>] main.bean <report-name>
 
-# 离线价格：查看报价、预览和提交
-orangecount price fetch --source manual|fixed|csv --base <币种> --quote <币种> --date <YYYY-MM-DD> [来源参数]
-orangecount price preview --source manual|fixed|csv ... [--target <文件>] main.bean
-orangecount price apply --source manual|fixed|csv ... --snapshot-id <ID> [--target <文件>] main.bean
+# 价格：查看报价、预览和提交（eastmoney 为实验性在线源）
+orangecount price fetch --source manual|fixed|csv|ecb|eastmoney --base <币种或 FUND_XXXXXX> --quote <币种> --date <YYYY-MM-DD> [来源参数]
+orangecount price preview --source manual|fixed|csv|ecb|eastmoney ... [--target <文件>] main.bean
+orangecount price apply --source manual|fixed|csv|ecb|eastmoney ... --snapshot-id <ID> [--target <文件>] main.bean
 
 # 语义对比
 orangecount compare-semantics [--details] [--fail-on-change] main.bean

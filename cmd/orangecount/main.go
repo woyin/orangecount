@@ -34,7 +34,7 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stdout, "orangecount report [--semantics legacy|v3] [--format json|csv|text] [--param key=value] <entry.bean> <name>")
 		fmt.Fprintln(stdout, "orangecount export -out FILE|DIR <entry.bean>")
 		fmt.Fprintln(stdout, "orangecount dialectize -out FILE|DIR <entry.bean>")
-		fmt.Fprintln(stdout, "orangecount price fetch|preview|apply --source manual|fixed|csv|ecb ... [--snapshot-id ID] [entry.bean]")
+		fmt.Fprintln(stdout, "orangecount price fetch|preview|apply --source manual|fixed|csv|ecb|eastmoney ... [--snapshot-id ID] [entry.bean]")
 		fmt.Fprintln(stdout, "orangecount plugin list|describe [name]")
 		fmt.Fprintln(stdout, "orangecount help [--locale en|zh-CN] diagnostics/<CODE>")
 		return 0

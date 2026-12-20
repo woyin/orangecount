@@ -36,7 +36,7 @@ func (s Spec) Source() (Source, Request, error) {
 	name := strings.TrimSpace(s.Name)
 	switch kind {
 	case "":
-		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, or csv)", ErrInvalidSource)
+		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, or eastmoney)", ErrInvalidSource)
 	case "fixed":
 		if name == "" {
 			name = "fixed"
@@ -61,8 +61,14 @@ func (s Spec) Source() (Source, Request, error) {
 		}
 		source, err := NewECB(name, s.Endpoint, nil)
 		return source, request, err
+	case "eastmoney":
+		if name == "" {
+			name = "eastmoney"
+		}
+		source, err := NewEastmoneyFund(name, s.Endpoint, nil)
+		return source, request, err
 	default:
-		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, or ecb)", ErrInvalidSource, s.Kind)
+		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, or eastmoney)", ErrInvalidSource, s.Kind)
 	}
 }
 
