@@ -601,7 +601,12 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 
 ### 预览与提交
 
-`price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。在线源的 apply 建议同时传入 preview 输出的 `--expected-directive`，防止 preview 与 apply 期间报价发生漂移。`preview` 只读，不写账本、不产生备份：
+`price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。preview 输出的 `directive` 就是报价绑定令牌：apply 时会重新读取同一价格源，并把该指令与 `--expected-directive` 逐字比对，防止 preview 与 apply 期间报价发生漂移。
+
+- 在线源（`ecb`、`eastmoney`、`yahoo`、`sge`）的 apply **必须**传入 `--expected-directive`，缺少时退出 2，不会静默写入新报价。
+- 离线源（`manual`、`fixed`、`csv`）报价确定，`--expected-directive` 可选；传入时会校验，不一致则退出 1。
+
+绑定不落盘、不引入隐藏数据库：令牌只是 preview 已展示的 `price` 指令文本，apply 时随快照 ID 一起显式回传。`preview` 只读，不写账本、不产生备份：
 
 ```sh
 orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-06 \
@@ -616,7 +621,7 @@ orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 
   --rate 1.10 --snapshot-id <snapshot_id> --expected-directive "2026-08-06 price EUR 1.10 USD" main.bean
 ```
 
-提交时会再次获取报价并校验当前快照 ID；不一致就退出 1，不写账本。一致时通过 `authoring` 原子追加 `price` 指令、保留备份并全量重新求值，成功后输出 `published`、`snapshot_id`、`backup`、`target`、`directive`、`quote`、`entry`。缺少 `--snapshot-id` 退出 2，来源、校验或写入失败退出 1。
+提交时会再次获取报价并校验当前快照 ID；不一致就退出 1，不写账本。对在线源还会校验 `--expected-directive` 与本次获取的指令是否一致，报价漂移时退出 1。一致时通过 `authoring` 原子追加 `price` 指令、保留备份并全量重新求值，成功后输出 `published`、`snapshot_id`、`backup`、`target`、`directive`、`quote`、`entry`。缺少 `--snapshot-id` 退出 2，在线源缺少 `--expected-directive` 退出 2，来源、校验或写入失败退出 1。
 
 ## 16. 命令速查
 
@@ -635,8 +640,8 @@ orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] 
 
 # 价格：查看报价、预览和提交
 orangecount price fetch --source manual|fixed|csv|ecb|eastmoney|yahoo --base <币种或商品> --quote <币种> --date <YYYY-MM-DD> [来源参数]
-orangecount price preview --source manual|fixed|csv|ecb|eastmoney|yahoo ... [--target <文件>] main.bean
-orangecount price apply --source manual|fixed|csv|ecb|eastmoney|yahoo ... --snapshot-id <ID> [--target <文件>] main.bean
+orangecount price preview --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... [--target <文件>] main.bean
+orangecount price apply --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... --snapshot-id <ID> [--expected-directive <D>] [--target <文件>] main.bean
 
 # 语义对比
 orangecount compare-semantics [--details] [--fail-on-change] main.bean

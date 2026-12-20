@@ -8,11 +8,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"orangecount/internal/snapshot"
@@ -237,6 +239,135 @@ func TestRunPricePreviewAndApplyRoundTrip(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(entry); strings.Count(string(got), "price EUR") != 1 {
 		t.Fatalf("duplicate apply wrote ledger: %q", got)
+	}
+}
+
+// ecbOnlineServer returns an httptest ECB endpoint whose USD leg reports
+// usdRate. The JPY leg is fixed at 162.0000, so a base=USD, quote=JPY request
+// resolves to 162/usdRate.
+func ecbOnlineServer(t *testing.T, usdRate func() string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/csv")
+		if strings.Contains(r.URL.Path, "USD") {
+			_, _ = fmt.Fprintf(w, "KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18,%s\n", usdRate())
+			return
+		}
+		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestRunPriceApplyRequiresExpectedDirectiveForOnlineSource(t *testing.T) {
+	entry, _ := priceTestLedger(t)
+	server := ecbOnlineServer(t, func() string { return "7.2000" })
+	sourceArgs := []string{"--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18"}
+
+	previewArgs := append([]string{"price", "preview"}, append(sourceArgs, entry)...)
+	code, out, errOut := runPriceCommand(t, previewArgs...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("preview code=%d out=%q err=%q", code, out, errOut)
+	}
+	var preview struct {
+		SnapshotID string `json:"snapshot_id"`
+		Directive  string `json:"directive"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Directive != "2026-12-18 price USD 22.5 JPY" {
+		t.Fatalf("preview directive=%q", preview.Directive)
+	}
+
+	applyArgs := func(extra ...string) []string {
+		args := []string{"price", "apply"}
+		args = append(args, sourceArgs...)
+		args = append(args, extra...)
+		args = append(args, entry)
+		return args
+	}
+
+	code, _, errOut = runPriceCommand(t, applyArgs("--snapshot-id", preview.SnapshotID)...)
+	if code != 2 || !strings.Contains(errOut, "--expected-directive is required for online source") {
+		t.Fatalf("missing binding code=%d err=%q", code, errOut)
+	}
+	if got, _ := os.ReadFile(entry); strings.Contains(string(got), "price USD") {
+		t.Fatalf("unbound online apply wrote ledger: %q", got)
+	}
+
+	code, out, errOut = runPriceCommand(t, applyArgs("--snapshot-id", preview.SnapshotID, "--expected-directive", preview.Directive)...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("bound apply code=%d out=%q err=%q", code, out, errOut)
+	}
+	if got, _ := os.ReadFile(entry); !strings.Contains(string(got), "2026-12-18 price USD 22.5 JPY") {
+		t.Fatalf("bound apply ledger=%q", got)
+	}
+}
+
+func TestRunPriceApplyRejectsOnlineQuoteDrift(t *testing.T) {
+	entry, original := priceTestLedger(t)
+	var usdRate atomic.Value
+	usdRate.Store("7.2000")
+	server := ecbOnlineServer(t, func() string { return usdRate.Load().(string) })
+	sourceArgs := []string{"--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18"}
+
+	previewArgs := append([]string{"price", "preview"}, append(sourceArgs, entry)...)
+	code, out, errOut := runPriceCommand(t, previewArgs...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("preview code=%d out=%q err=%q", code, out, errOut)
+	}
+	var preview struct {
+		SnapshotID string `json:"snapshot_id"`
+		Directive  string `json:"directive"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+
+	usdRate.Store("8.0000")
+	code, _, errOut = runPriceCommand(t,
+		"price", "apply", "--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY",
+		"--date", "2026-12-18", "--snapshot-id", preview.SnapshotID,
+		"--expected-directive", preview.Directive, entry,
+	)
+	if code != 1 || !strings.Contains(errOut, "quote changed since preview") {
+		t.Fatalf("drift code=%d err=%q", code, errOut)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != original {
+		t.Fatalf("drift wrote ledger: %q err=%v", got, err)
+	}
+	if _, err := os.Stat(entry + ".orangecount.bak"); !os.IsNotExist(err) {
+		t.Fatalf("drift created backup: %v", err)
+	}
+}
+
+func TestRunPriceApplyOfflineDirectiveIsOptionalButValidated(t *testing.T) {
+	entry, _ := priceTestLedger(t)
+	previewArgs := []string{
+		"price", "preview", "--source", "fixed", "--base", "EUR", "--quote", "USD",
+		"--date", "2026-08-06", "--rate", "1.10", entry,
+	}
+	code, out, errOut := runPriceCommand(t, previewArgs...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("preview code=%d out=%q err=%q", code, out, errOut)
+	}
+	var preview struct {
+		SnapshotID string `json:"snapshot_id"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut = runPriceCommand(t,
+		"price", "apply", "--source", "fixed", "--base", "EUR", "--quote", "USD",
+		"--date", "2026-08-06", "--rate", "1.10", "--snapshot-id", preview.SnapshotID,
+		"--expected-directive", "2026-08-06 price EUR 9.99 USD", entry,
+	)
+	if code != 1 || !strings.Contains(errOut, "quote changed since preview") {
+		t.Fatalf("wrong offline directive code=%d err=%q", code, errOut)
+	}
+	if got, _ := os.ReadFile(entry); strings.Contains(string(got), "price EUR") {
+		t.Fatalf("wrong offline directive wrote ledger: %q", got)
 	}
 }
 

@@ -235,10 +235,11 @@ Offline sources `manual`, `fixed`, and `csv` read local data only and never make
 ./bin/orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-06 \
   --rate 1.10 ledger/main.bean
 ./bin/orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 \
-  --rate 1.10 --snapshot-id <snapshot-id> ledger/main.bean
+  --rate 1.10 --snapshot-id <snapshot-id> \
+  --expected-directive "2026-08-06 price EUR 1.10 USD" ledger/main.bean
 ```
 
-Apply re-fetches the source, requires `--snapshot-id` matching the current snapshot, and appends the `price` directive through the reviewed writer (atomic write, backup, full revalidation). It prints `published`, `snapshot_id`, `backup`, `target`, `directive`, `quote`, and `entry`. A stale snapshot or failed validation exits non-zero without publishing.
+Apply re-fetches the source, requires `--snapshot-id` matching the current snapshot, and appends the `price` directive through the reviewed writer (atomic write, backup, full revalidation). The previewed `directive` is the quote-binding token: online sources (`ecb`, `eastmoney`, `yahoo`, `sge`) require it via `--expected-directive`, so a quote that changes between preview and apply is rejected instead of written silently; offline sources (`manual`, `fixed`, `csv`) keep the snapshot-id-only flow and validate the directive only when supplied. It prints `published`, `snapshot_id`, `backup`, `target`, `directive`, `quote`, and `entry`. A stale snapshot or failed validation exits non-zero without publishing.
 
 ### Go-only plugins
 

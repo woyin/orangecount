@@ -123,6 +123,22 @@ func (o priceOptions) spec() (pricesource.Spec, error) {
 	return spec, nil
 }
 
+// onlinePriceSources are the source kinds that fetch live quotes over the
+// network. Apply requires an explicit --expected-directive for them so a quote
+// that changed between preview and apply can never be written silently. The
+// offline sources (manual, fixed, csv) stay deterministic and keep the
+// snapshot-id-only workflow.
+var onlinePriceSources = map[string]bool{
+	"ecb":       true,
+	"eastmoney": true,
+	"yahoo":     true,
+	"sge":       true,
+}
+
+func isOnlinePriceSource(kind string) bool {
+	return onlinePriceSources[strings.ToLower(strings.TrimSpace(kind))]
+}
+
 func runPrice(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, or apply")
@@ -150,7 +166,7 @@ func parsePriceFlags(name string, args []string, stderr io.Writer, options *pric
 	}
 	if withSnapshot {
 		fs.StringVar(&options.snapshotID, "snapshot-id", "", "snapshot ID the apply is bound to")
-		fs.StringVar(&options.expectedDirective, "expected-directive", "", "directive returned by preview, required to prevent online quote drift")
+		fs.StringVar(&options.expectedDirective, "expected-directive", "", "directive returned by preview; required for online sources to prevent quote drift")
 	}
 	options.buildOptions = buildOptionsFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -246,6 +262,11 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
 		return 1
 	}
+	expectedDirective := strings.TrimSpace(options.expectedDirective)
+	if isOnlinePriceSource(spec.Kind) && expectedDirective == "" {
+		fmt.Fprintf(stderr, "orangecount price apply: --expected-directive is required for online source %q to bind the previewed quote\n", spec.Kind)
+		return 2
+	}
 	store, built, code := loadPriceStore(fs.Arg(0), stderr, options.buildOptions)
 	if code != 0 {
 		return code
@@ -259,7 +280,7 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
 		return 1
 	}
-	if expected := strings.TrimSpace(options.expectedDirective); expected != "" && expected != proposal.Directive {
+	if expectedDirective != "" && expectedDirective != proposal.Directive {
 		fmt.Fprintln(stderr, "orangecount price apply: quote changed since preview, expected-directive does not match")
 		return 1
 	}
