@@ -1,0 +1,286 @@
+// Copyright 2026 OrangeCount contributors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+package web
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"orangecount/internal/authoring"
+	"orangecount/internal/pricesource"
+	"orangecount/internal/snapshot"
+	"orangecount/internal/source"
+)
+
+type pricePreview struct {
+	Entry      authoring.Entry
+	Target     string
+	SnapshotID string
+}
+
+// pricePreviewTTL bounds how long a preview may wait before being committed.
+const pricePreviewTTL = defaultPreviewTTL
+
+// maxPricePreviews caps the number of price previews retained simultaneously.
+const maxPricePreviews = maxPreviews
+
+type pricePreviewStore struct {
+	store *previewStore[pricePreview]
+}
+
+func newPricePreviewStore() *pricePreviewStore {
+	return &pricePreviewStore{store: newPreviewStore[pricePreview]()}
+}
+
+// Store stages a price preview and returns its single-use identifier. Expired
+// entries drop on write and, at capacity, the oldest entry is evicted.
+func (s *pricePreviewStore) Store(preview pricePreview) string {
+	if s == nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(preview.Target + "\x00" + preview.SnapshotID + "\x00" +
+		preview.Entry.Date + "\x00" + preview.Entry.Currency + "\x00" +
+		preview.Entry.Amount + "\x00" + preview.Entry.QuoteCurrency + "\x00" +
+		time.Now().String()))
+	id := hex.EncodeToString(sum[:])[:16]
+	s.store.Store(id, preview)
+	return id
+}
+
+// Take consumes a single-use preview identifier so a replayed commit cannot
+// publish the same staged price twice.
+func (s *pricePreviewStore) Take(id string) (pricePreview, bool) {
+	if s == nil {
+		return pricePreview{}, false
+	}
+	return s.store.Take(id)
+}
+
+func (s *pricePreviewStore) len() int {
+	if s == nil {
+		return 0
+	}
+	return s.store.len()
+}
+
+type priceRequest struct {
+	pricesource.Spec
+	Target           string `json:"target,omitempty"`
+	ExpectedSnapshot string `json:"expected_snapshot_id,omitempty"`
+	SnapshotID       string `json:"snapshot_id,omitempty"`
+}
+
+func (r priceRequest) expectedSnapshotID() string {
+	if value := strings.TrimSpace(r.ExpectedSnapshot); value != "" {
+		return value
+	}
+	return strings.TrimSpace(r.SnapshotID)
+}
+
+type pricePreviewResponse struct {
+	Valid      bool              `json:"valid"`
+	PreviewID  string            `json:"preview_id"`
+	Token      string            `json:"token"`
+	SnapshotID string            `json:"snapshot_id"`
+	Target     string            `json:"target"`
+	Quote      pricesource.Quote `json:"quote"`
+	Entry      authoring.Entry   `json:"entry"`
+	Directive  string            `json:"directive"`
+}
+
+func (s *Server) handlePrices(w http.ResponseWriter, r *http.Request) {
+	suffix := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/prices"), "/")
+	if r.Method == http.MethodGet && suffix == "" {
+		response := struct {
+			Sources    []string `json:"sources"`
+			SnapshotID string   `json:"snapshot_id,omitempty"`
+		}{Sources: []string{"manual", "fixed", "csv"}}
+		if current := s.store.Current(); current != nil {
+			response.SnapshotID = current.ID
+		}
+		writeJSON(w, response)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST")
+		http.NotFound(w, r)
+		return
+	}
+	switch suffix {
+	case "fetch":
+		s.handlePriceFetch(w, r)
+	case "preview":
+		current := s.store.Current()
+		if current == nil || current.Graph() == nil {
+			writeAPIError(w, http.StatusServiceUnavailable, "no valid snapshot")
+			return
+		}
+		s.handlePricePreview(w, r, current)
+	case "commit":
+		current := s.store.Current()
+		if current == nil || current.Graph() == nil {
+			writeAPIError(w, http.StatusServiceUnavailable, "no valid snapshot")
+			return
+		}
+		s.handlePriceCommit(w, r, current)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handlePriceFetch(w http.ResponseWriter, r *http.Request) {
+	if !requireSameOrigin(w, r) {
+		return
+	}
+	var request priceRequest
+	if err := decodeJSONBody(w, r, &request, 4<<20); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	quote, err := pricesource.Fetch(r.Context(), request.Spec)
+	if err != nil {
+		writePriceSourceError(w, err)
+		return
+	}
+	writeJSON(w, struct {
+		Quote pricesource.Quote `json:"quote"`
+	}{Quote: quote})
+}
+
+func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, current *snapshot.Snapshot) {
+	if !requireSameOrigin(w, r) {
+		return
+	}
+	var request priceRequest
+	if err := decodeJSONBody(w, r, &request, 4<<20); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if expected := request.expectedSnapshotID(); expected != "" && expected != current.ID {
+		writeAPIError(w, http.StatusConflict, "ledger changed; reload before previewing")
+		return
+	}
+	quote, err := pricesource.Fetch(r.Context(), request.Spec)
+	if err != nil {
+		writePriceSourceError(w, err)
+		return
+	}
+	entry := authoring.PriceEntry(quote.Date, quote.Base, quote.Rate, quote.Quote)
+	directive, err := authoring.SerializeEntries([]authoring.Entry{entry})
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	target, err := resolvePriceTarget(current.Graph(), request.Target)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	previewID := s.pricePreviews.Store(pricePreview{Entry: entry, Target: target, SnapshotID: current.ID})
+	writeJSON(w, pricePreviewResponse{
+		Valid: true, PreviewID: previewID, Token: previewID, SnapshotID: current.ID,
+		Target: target, Quote: quote, Entry: entry, Directive: directive,
+	})
+}
+
+func (s *Server) handlePriceCommit(w http.ResponseWriter, r *http.Request, current *snapshot.Snapshot) {
+	if !requireSameOrigin(w, r) {
+		return
+	}
+	var request struct {
+		PreviewID        string `json:"preview_id"`
+		Token            string `json:"token"`
+		ExpectedSnapshot string `json:"expected_snapshot_id"`
+		SnapshotID       string `json:"snapshot_id"`
+	}
+	if err := decodeJSONBody(w, r, &request, 64<<10); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	previewID := strings.TrimSpace(request.PreviewID)
+	if previewID == "" {
+		previewID = strings.TrimSpace(request.Token)
+	}
+	preview, ok := s.pricePreviews.Take(previewID)
+	if !ok {
+		writeAPIError(w, http.StatusNotFound, "price preview not found, expired, or already committed")
+		return
+	}
+	expected := strings.TrimSpace(request.ExpectedSnapshot)
+	if expected == "" {
+		expected = strings.TrimSpace(request.SnapshotID)
+	}
+	if preview.SnapshotID != current.ID || (expected != "" && expected != current.ID) {
+		writeAPIError(w, http.StatusConflict, "ledger changed since preview; reload and re-preview")
+		return
+	}
+	_, display, ok := graphFile(current.Graph(), preview.Target)
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, "target file is no longer in the ledger include graph")
+		return
+	}
+	serialized, err := authoring.SerializeEntries([]authoring.Entry{preview.Entry})
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	change, err := authoring.Append(display, serialized)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	result, err := s.authoring.Publish(current.ID, change)
+	if err != nil {
+		writeJSONStatus(w, authoringStatus(err), struct {
+			Published   bool                 `json:"published"`
+			Backup      string               `json:"backup,omitempty"`
+			Diagnostics []diagnosticResponse `json:"diagnostics"`
+		}{Backup: result.Backup, Diagnostics: diagnosticsPayload(result.Build.Diagnostics, current.Graph())})
+		return
+	}
+	writeJSON(w, struct {
+		Published  bool   `json:"published"`
+		SnapshotID string `json:"snapshot_id"`
+		Backup     string `json:"backup"`
+		Target     string `json:"target"`
+		Directive  string `json:"directive"`
+	}{Published: true, SnapshotID: result.Build.Snapshot.ID, Backup: result.Backup, Target: display, Directive: serialized})
+}
+
+func resolvePriceTarget(graph *source.Graph, requested string) (string, error) {
+	if graph == nil {
+		return "", fmt.Errorf("no source graph")
+	}
+	target := strings.TrimSpace(requested)
+	if target == "" {
+		target = graph.DisplayPath(graph.Entry)
+	}
+	_, display, ok := graphFile(graph, target)
+	if !ok {
+		return "", fmt.Errorf("target file %q is not in the ledger include graph", target)
+	}
+	return display, nil
+}
+
+func writePriceSourceError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, pricesource.ErrNoQuote), errors.Is(err, pricesource.ErrSourceNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, pricesource.ErrInvalidSource),
+		errors.Is(err, pricesource.ErrInvalidRequest),
+		errors.Is(err, pricesource.ErrInvalidQuote),
+		errors.Is(err, pricesource.ErrInvalidDecimal),
+		errors.Is(err, pricesource.ErrInvalidRate):
+		status = http.StatusBadRequest
+	}
+	writeAPIError(w, status, err.Error())
+}

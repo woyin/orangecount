@@ -69,6 +69,7 @@ type Server struct {
 	quickPreviews    *quickPreviewStore
 	quickLastBatch   *quickBatchRecord
 	planningPreviews *planningPreviewStore
+	pricePreviews    *pricePreviewStore
 }
 
 // NewServer validates the loopback address and store, then builds the
@@ -92,7 +93,7 @@ func NewServer(config Config) (*Server, error) {
 	if version == "" {
 		version = "dev"
 	}
-	server := &Server{repairLocale: config.RepairLocale, store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore()}
+	server := &Server{repairLocale: config.RepairLocale, store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore(), pricePreviews: newPricePreviewStore()}
 	server.http = &http.Server{
 		Handler:           server.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -116,6 +117,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/editor/", s.handleEditor)
 	mux.HandleFunc("/api/v1/import", s.handleImport)
 	mux.HandleFunc("/api/v1/import/", s.handleImport)
+	mux.HandleFunc("/api/v1/prices", s.handlePrices)
+	mux.HandleFunc("/api/v1/prices/", s.handlePrices)
 	mux.HandleFunc("/api/v1/options", s.handleOptions)
 	mux.HandleFunc("/api/v1/help", s.handleHelp)
 	mux.HandleFunc("/api/v1/reports/", s.handleReport)

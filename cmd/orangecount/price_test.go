@@ -1,0 +1,217 @@
+// Copyright 2026 OrangeCount contributors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"orangecount/internal/snapshot"
+)
+
+func priceTestLedger(t *testing.T) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	const content = "2000-01-01 open Assets:Cash USD\n2000-01-01 open Equity:Opening USD\n"
+	if err := os.WriteFile(entry, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return entry, content
+}
+
+func runPriceCommand(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := run(args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func TestRunPriceFetchSupportsManualFixedAndCSV(t *testing.T) {
+	dir := t.TempDir()
+	csvPath := filepath.Join(dir, "prices.csv")
+	if err := os.WriteFile(csvPath, []byte("date,base,quote,rate\n2026-01-01,USD,EUR,0.90\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name     string
+		args     []string
+		wantRate string
+		wantDate string
+	}{
+		{
+			name:     "fixed",
+			args:     []string{"price", "fetch", "--source", "fixed", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06", "--rate", "1.10"},
+			wantRate: "1.10", wantDate: "2026-08-06",
+		},
+		{
+			name:     "manual",
+			args:     []string{"price", "fetch", "--source", "manual", "--base", "USD", "--quote", "EUR", "--date", "2026-01-20", "--quote-row", "2026-01-01,USD,EUR,0.90"},
+			wantRate: "0.90", wantDate: "2026-01-01",
+		},
+		{
+			name:     "csv",
+			args:     []string{"price", "fetch", "--source", "csv", "--base", "USD", "--quote", "EUR", "--date", "2026-02-15", "--csv", csvPath},
+			wantRate: "0.90", wantDate: "2026-01-01",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out, errOut := runPriceCommand(t, tc.args...)
+			if code != 0 || errOut != "" {
+				t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+			}
+			var payload struct {
+				Quote struct {
+					Rate string `json:"rate"`
+					Date string `json:"date"`
+				} `json:"quote"`
+			}
+			if err := json.Unmarshal([]byte(out), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Quote.Rate != tc.wantRate || payload.Quote.Date != tc.wantDate {
+				t.Fatalf("payload=%s", out)
+			}
+		})
+	}
+	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "http", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06")
+	if code != 1 || out != "" || !strings.Contains(errOut, "unsupported source") {
+		t.Fatalf("network source code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, _, errOut = runPriceCommand(t, "price", "fetch", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06")
+	if code != 1 || !strings.Contains(errOut, "source is required") {
+		t.Fatalf("missing source code=%d err=%q", code, errOut)
+	}
+}
+
+func TestRunPricePreviewAndApplyRoundTrip(t *testing.T) {
+	entry, original := priceTestLedger(t)
+	sourceArgs := []string{"--source", "fixed", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06", "--rate", "1.10"}
+
+	previewArgs := append([]string{"price", "preview"}, append(sourceArgs, entry)...)
+	code, out, errOut := runPriceCommand(t, previewArgs...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("preview code=%d out=%q err=%q", code, out, errOut)
+	}
+	var preview struct {
+		Valid      bool   `json:"valid"`
+		SnapshotID string `json:"snapshot_id"`
+		Target     string `json:"target"`
+		Directive  string `json:"directive"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if !preview.Valid || preview.SnapshotID == "" || preview.Target != "main.bean" || preview.Directive != "2026-08-06 price EUR 1.10 USD" {
+		t.Fatalf("preview=%+v", preview)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != original {
+		t.Fatalf("preview wrote ledger: %q err=%v", got, err)
+	}
+	if _, err := os.Stat(entry + ".orangecount.bak"); !os.IsNotExist(err) {
+		t.Fatalf("preview created backup: %v", err)
+	}
+
+	applyArgs := func(extra ...string) []string {
+		args := []string{"price", "apply"}
+		args = append(args, sourceArgs...)
+		args = append(args, extra...)
+		args = append(args, entry)
+		return args
+	}
+	code, _, errOut = runPriceCommand(t, applyArgs()...)
+	if code != 2 || !strings.Contains(errOut, "--snapshot-id is required") {
+		t.Fatalf("missing snapshot code=%d err=%q", code, errOut)
+	}
+	code, _, errOut = runPriceCommand(t, applyArgs("--snapshot-id", "stale")...)
+	if code != 1 || !strings.Contains(errOut, "snapshot changed") {
+		t.Fatalf("stale snapshot code=%d err=%q", code, errOut)
+	}
+	if got, _ := os.ReadFile(entry); string(got) != original {
+		t.Fatalf("stale apply wrote ledger: %q", got)
+	}
+
+	code, out, errOut = runPriceCommand(t, applyArgs("--snapshot-id", preview.SnapshotID)...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("apply code=%d out=%q err=%q", code, out, errOut)
+	}
+	var applied struct {
+		Published  bool   `json:"published"`
+		SnapshotID string `json:"snapshot_id"`
+		Backup     string `json:"backup"`
+		Directive  string `json:"directive"`
+	}
+	if err := json.Unmarshal([]byte(out), &applied); err != nil {
+		t.Fatal(err)
+	}
+	if !applied.Published || applied.SnapshotID == "" || applied.SnapshotID == preview.SnapshotID || applied.Backup == "" {
+		t.Fatalf("applied=%+v", applied)
+	}
+	written, err := os.ReadFile(entry)
+	if err != nil || !strings.Contains(string(written), "2026-08-06 price EUR 1.10 USD") {
+		t.Fatalf("written=%q err=%v", written, err)
+	}
+	backup, err := os.ReadFile(entry + ".orangecount.bak")
+	if err != nil || string(backup) != original {
+		t.Fatalf("backup=%q err=%v", backup, err)
+	}
+	rebuilt := snapshot.Build(entry)
+	if rebuilt.Snapshot == nil {
+		t.Fatalf("rebuilt diagnostics=%+v", rebuilt.Diagnostics)
+	}
+	if prices := rebuilt.Snapshot.Evaluation().Prices["EUR"]; len(prices) != 1 {
+		t.Fatalf("prices=%+v", prices)
+	}
+
+	code, _, errOut = runPriceCommand(t, applyArgs("--snapshot-id", preview.SnapshotID)...)
+	if code != 1 || !strings.Contains(errOut, "snapshot changed") {
+		t.Fatalf("duplicate apply code=%d err=%q", code, errOut)
+	}
+	if got, _ := os.ReadFile(entry); strings.Count(string(got), "price EUR") != 1 {
+		t.Fatalf("duplicate apply wrote ledger: %q", got)
+	}
+}
+
+func TestRunPriceApplyRejectsChangedLedgerFile(t *testing.T) {
+	entry, original := priceTestLedger(t)
+	previewArgs := []string{
+		"price", "preview", "--source", "fixed", "--base", "EUR", "--quote", "USD",
+		"--date", "2026-08-06", "--rate", "1.10", entry,
+	}
+	code, out, errOut := runPriceCommand(t, previewArgs...)
+	if code != 0 || errOut != "" {
+		t.Fatalf("preview code=%d out=%q err=%q", code, out, errOut)
+	}
+	var preview struct {
+		SnapshotID string `json:"snapshot_id"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+	external := original + "; external change\n"
+	if err := os.WriteFile(entry, []byte(external), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut = runPriceCommand(t,
+		"price", "apply", "--source", "fixed", "--base", "EUR", "--quote", "USD",
+		"--date", "2026-08-06", "--rate", "1.10", "--snapshot-id", preview.SnapshotID, entry,
+	)
+	if code != 1 || !strings.Contains(errOut, "snapshot changed") {
+		t.Fatalf("changed ledger code=%d err=%q", code, errOut)
+	}
+	got, err := os.ReadFile(entry)
+	if err != nil || string(got) != external {
+		t.Fatalf("changed ledger was overwritten: %q err=%v", got, err)
+	}
+	if _, err := os.Stat(entry + ".orangecount.bak"); !os.IsNotExist(err) {
+		t.Fatalf("changed ledger created backup: %v", err)
+	}
+}

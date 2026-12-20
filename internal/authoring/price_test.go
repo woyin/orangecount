@@ -35,6 +35,20 @@ func TestSerializeEntriesRendersAndRoundTripsPrice(t *testing.T) {
 	}
 }
 
+func TestPriceEntryBuildsSerializableEntry(t *testing.T) {
+	entry := PriceEntry("2026-08-06", "EUR", "1.10", "USD")
+	if entry.Type != "price" || entry.Date != "2026-08-06" || entry.Currency != "EUR" || entry.Amount != "1.10" || entry.QuoteCurrency != "USD" {
+		t.Fatalf("entry=%+v", entry)
+	}
+	text, err := SerializeEntries([]Entry{entry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text != "2026-08-06 price EUR 1.10 USD" {
+		t.Fatalf("text=%q", text)
+	}
+}
+
 func TestSerializeEntriesRejectsInvalidPrice(t *testing.T) {
 	cases := []Entry{
 		{Type: "price", Date: "2026-08-06", Amount: "1.10", QuoteCurrency: "USD"},

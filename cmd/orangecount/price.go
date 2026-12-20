@@ -1,0 +1,320 @@
+// Copyright 2026 OrangeCount contributors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"orangecount/internal/authoring"
+	"orangecount/internal/pricesource"
+	"orangecount/internal/snapshot"
+)
+
+type priceQuoteRows []pricesource.Quote
+
+func (rows *priceQuoteRows) String() string {
+	if rows == nil || len(*rows) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(*rows))
+	for _, quote := range *rows {
+		parts = append(parts, strings.Join([]string{quote.Date, quote.Base, quote.Quote, quote.Rate}, ","))
+	}
+	return strings.Join(parts, ";")
+}
+
+func (rows *priceQuoteRows) Set(value string) error {
+	fields := strings.Split(value, ",")
+	if len(fields) != 4 {
+		return fmt.Errorf("quote row must be DATE,BASE,QUOTE,RATE")
+	}
+	for index := range fields {
+		fields[index] = strings.TrimSpace(fields[index])
+	}
+	*rows = append(*rows, pricesource.Quote{Date: fields[0], Base: fields[1], Quote: fields[2], Rate: fields[3]})
+	return nil
+}
+
+type priceOptions struct {
+	source     string
+	name       string
+	base       string
+	quote      string
+	date       string
+	rate       string
+	csvPath    string
+	quoteRows  priceQuoteRows
+	target     string
+	snapshotID string
+}
+
+func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
+	fs.StringVar(&options.source, "source", "", "offline price source: manual, fixed, or csv")
+	fs.StringVar(&options.name, "name", "", "source name (optional)")
+	fs.StringVar(&options.base, "base", "", "base currency")
+	fs.StringVar(&options.quote, "quote", "", "quote currency")
+	fs.StringVar(&options.date, "date", "", "valuation date (YYYY-MM-DD)")
+	fs.StringVar(&options.rate, "rate", "", "fixed rate for the fixed source")
+	fs.StringVar(&options.csvPath, "csv", "", "CSV price file for the csv source")
+	fs.Var(&options.quoteRows, "quote-row", "manual quote row DATE,BASE,QUOTE,RATE (repeatable)")
+}
+
+func (o priceOptions) spec() (pricesource.Spec, error) {
+	kind := strings.ToLower(strings.TrimSpace(o.source))
+	spec := pricesource.Spec{
+		Kind:   kind,
+		Name:   o.name,
+		Base:   o.base,
+		Quote:  o.quote,
+		Date:   o.date,
+		Rate:   o.rate,
+		Quotes: append([]pricesource.Quote(nil), o.quoteRows...),
+	}
+	path := strings.TrimSpace(o.csvPath)
+	if kind == "csv" {
+		if path == "" {
+			return spec, fmt.Errorf("csv source requires --csv FILE")
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return spec, fmt.Errorf("read CSV price source: %w", err)
+		}
+		spec.CSV = string(content)
+		return spec, nil
+	}
+	if path != "" {
+		return spec, fmt.Errorf("--csv is only valid with --source csv")
+	}
+	return spec, nil
+}
+
+func runPrice(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, or apply")
+		return 2
+	}
+	switch args[0] {
+	case "fetch":
+		return runPriceFetch(args[1:], stdout, stderr)
+	case "preview":
+		return runPricePreview(args[1:], stdout, stderr)
+	case "apply":
+		return runPriceApply(args[1:], stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "orangecount price: unknown subcommand %q\n", args[0])
+		return 2
+	}
+}
+
+func parsePriceFlags(name string, args []string, stderr io.Writer, options *priceOptions, withTarget, withSnapshot bool) (*flag.FlagSet, bool) {
+	fs := flag.NewFlagSet("price "+name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	addPriceSourceFlags(fs, options)
+	if withTarget {
+		fs.StringVar(&options.target, "target", "", "target ledger file in the include graph")
+	}
+	if withSnapshot {
+		fs.StringVar(&options.snapshotID, "snapshot-id", "", "snapshot ID the apply is bound to")
+	}
+	if err := fs.Parse(args); err != nil {
+		return fs, false
+	}
+	return fs, true
+}
+
+func runPriceFetch(args []string, stdout, stderr io.Writer) int {
+	var options priceOptions
+	fs, ok := parsePriceFlags("fetch", args, stderr, &options, false, false)
+	if !ok {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "orangecount price fetch: unexpected positional arguments")
+		return 2
+	}
+	spec, err := options.spec()
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
+		return 1
+	}
+	quote, err := pricesource.Fetch(context.Background(), spec)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
+		return 1
+	}
+	if err := writePriceJSON(stdout, struct {
+		Quote pricesource.Quote `json:"quote"`
+	}{Quote: quote}); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func runPricePreview(args []string, stdout, stderr io.Writer) int {
+	var options priceOptions
+	fs, ok := parsePriceFlags("preview", args, stderr, &options, true, false)
+	if !ok {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "orangecount price preview: expected exactly one entry ledger path")
+		return 2
+	}
+	spec, err := options.spec()
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
+		return 1
+	}
+	_, built, code := loadPriceStore(fs.Arg(0), stderr)
+	if code != 0 {
+		return code
+	}
+	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
+		return 1
+	}
+	if err := writePriceJSON(stdout, struct {
+		Valid      bool              `json:"valid"`
+		SnapshotID string            `json:"snapshot_id"`
+		Target     string            `json:"target"`
+		Quote      pricesource.Quote `json:"quote"`
+		Entry      authoring.Entry   `json:"entry"`
+		Directive  string            `json:"directive"`
+	}{Valid: true, SnapshotID: built.Snapshot.ID, Target: proposal.Target, Quote: proposal.Quote, Entry: proposal.Entry, Directive: proposal.Directive}); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func runPriceApply(args []string, stdout, stderr io.Writer) int {
+	var options priceOptions
+	fs, ok := parsePriceFlags("apply", args, stderr, &options, true, true)
+	if !ok {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "orangecount price apply: expected exactly one entry ledger path")
+		return 2
+	}
+	snapshotID := strings.TrimSpace(options.snapshotID)
+	if snapshotID == "" {
+		fmt.Fprintln(stderr, "orangecount price apply: --snapshot-id is required")
+		return 2
+	}
+	spec, err := options.spec()
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
+		return 1
+	}
+	store, built, code := loadPriceStore(fs.Arg(0), stderr)
+	if code != 0 {
+		return code
+	}
+	if built.Snapshot.ID != snapshotID {
+		fmt.Fprintf(stderr, "orangecount price apply: snapshot changed: expected %s, current %s\n", snapshotID, built.Snapshot.ID)
+		return 1
+	}
+	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
+		return 1
+	}
+	change, err := authoring.Append(proposal.Target, proposal.Directive)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
+		return 1
+	}
+	writer, err := authoring.NewWriter(store)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
+		return 1
+	}
+	result, err := writer.Publish(snapshotID, change)
+	if err != nil {
+		if len(result.Build.Diagnostics) > 0 {
+			_ = renderDiagnostics(stderr, "en", false, result.Build.Diagnostics)
+		}
+		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
+		return 1
+	}
+	if err := writePriceJSON(stdout, struct {
+		Published  bool              `json:"published"`
+		SnapshotID string            `json:"snapshot_id"`
+		Backup     string            `json:"backup"`
+		Target     string            `json:"target"`
+		Directive  string            `json:"directive"`
+		Quote      pricesource.Quote `json:"quote"`
+		Entry      authoring.Entry   `json:"entry"`
+	}{Published: true, SnapshotID: result.Build.Snapshot.ID, Backup: result.Backup, Target: proposal.Target, Directive: proposal.Directive, Quote: proposal.Quote, Entry: proposal.Entry}); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+type priceProposal struct {
+	Quote     pricesource.Quote
+	Entry     authoring.Entry
+	Target    string
+	Directive string
+}
+
+func buildPriceProposal(ctx context.Context, spec pricesource.Spec, current *snapshot.Snapshot, requestedTarget string) (priceProposal, error) {
+	quote, err := pricesource.Fetch(ctx, spec)
+	if err != nil {
+		return priceProposal{}, err
+	}
+	entry := authoring.PriceEntry(quote.Date, quote.Base, quote.Rate, quote.Quote)
+	directive, err := authoring.SerializeEntries([]authoring.Entry{entry})
+	if err != nil {
+		return priceProposal{}, err
+	}
+	graph := current.Graph()
+	if graph == nil {
+		return priceProposal{}, fmt.Errorf("no source graph")
+	}
+	target := strings.TrimSpace(requestedTarget)
+	if target == "" {
+		target = graph.DisplayPath(graph.Entry)
+	}
+	id, ok := graph.FileIDForDisplayPath(target)
+	if !ok {
+		return priceProposal{}, fmt.Errorf("target file %q is not in the ledger include graph", target)
+	}
+	return priceProposal{Quote: quote, Entry: entry, Target: graph.DisplayPath(id), Directive: directive}, nil
+}
+
+func loadPriceStore(entry string, stderr io.Writer) (*snapshot.Store, snapshot.BuildResult, int) {
+	store := snapshot.NewStore(nil)
+	built := store.Reload(entry, snapshot.BuildOptions{})
+	if built.Snapshot == nil || built.Graph == nil {
+		if len(built.Diagnostics) > 0 {
+			_ = renderDiagnostics(stderr, "en", false, built.Diagnostics)
+		}
+		if built.Err != nil {
+			fmt.Fprintf(stderr, "orangecount price: %v\n", built.Err)
+		} else {
+			fmt.Fprintln(stderr, "orangecount price: ledger has no valid snapshot")
+		}
+		return store, built, 1
+	}
+	return store, built, 0
+}
+
+func writePriceJSON(w io.Writer, value any) error {
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	return encoder.Encode(value)
+}
