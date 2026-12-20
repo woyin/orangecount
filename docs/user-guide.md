@@ -566,6 +566,15 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - `manual` 用可重复的 `--quote-row DATE,BASE,QUOTE,RATE` 提供报价；CSV 文件表头必须精确为 `date,base,quote,rate`；汇率和金额都是严格的正十进制字符串，日期为 `YYYY-MM-DD`。
 - `price fetch` 输出 `{"quote":{...}}`，不需要账本文件。
 
+### 在线源 `ecb`（ECB 每日参考汇率）
+
+`ecb` 通过欧洲央行数据接口 `https://data-api.ecb.europa.eu/service/data/EXR` 读取 `D.<币种>.EUR.SP00.A` 每日参考汇率，即 1 欧元兑该币种的数量。请求格式为 `csvdata`，取 `OBS_VALUE` 与 `TIME_PERIOD` 列。
+
+- 交叉汇率：ECB 只发布对欧元的汇率，非 EUR 币种对通过 EUR 用精确有理数换算，输出截断到 12 位小数；`--base` 与 `--quote` 相同或均为 `EUR` 时返回 1。
+- 周末与节假日：请求日期不是 ECB 发布日时，会在有限历史窗口内查询（默认向前 10 个日历日），使用不晚于请求日的最近观察日；返回的 `quote.date` 始终是真实观察日而非请求日。若两条腿观察到不同日期，会对齐到窗口内二者共有的最近日期。
+- 重试：429、5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），并尊重 `Retry-After`（秒数或 HTTP 日期，封顶 30 秒）；4xx 不重试；重试等待期间会响应 `context` 取消。
+- 缓存：成功观察结果在当前 Go source 实例内缓存，带 TTL（默认 6 小时）与容量上限（默认 256 条，满时先清理过期再按插入顺序淘汰），并发安全；CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖默认地址用于测试或本地镜像。
+
 ### 实验性在线源 `eastmoney`（中国基金历史净值）
 
 `eastmoney` 通过东方财富/天天基金 F10 历史净值 JSON 接口 `https://api.fund.eastmoney.com/f10/lsjz` 读取中国公募基金的单位净值（`DWJZ`）。该接口是页面使用的非正式公开接口，没有稳定契约或 SLA，可能变更字段、限流或直接拒绝请求，因此标记为 **experimental**，只接受显式 `--source eastmoney`，不会成为默认来源。
