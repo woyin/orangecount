@@ -90,7 +90,7 @@ func TestManifestCoversCurrentBuiltinCapabilities(t *testing.T) {
 		t.Fatalf("report descriptor count=%d want=%d", got, want)
 	}
 
-	for _, kind := range []string{"csv", "eastmoney", "ecb", "fixed", "manual", "yahoo"} {
+	for _, kind := range []string{"csv", "eastmoney", "ecb", "fixed", "manual", "sge", "yahoo"} {
 		descriptor := descriptorByName(t, "builtin.pricesource."+kind)
 		if descriptor.Kind != plugin.KindPriceSource {
 			t.Fatalf("price source descriptor %q kind=%q", descriptor.Name, descriptor.Kind)
@@ -110,7 +110,7 @@ func TestManifestCoversCurrentBuiltinCapabilities(t *testing.T) {
 			t.Fatalf("price source kind %q is no longer supported: %v", kind, err)
 		}
 	}
-	if got, want := len(byKind[plugin.KindPriceSource]), 6; got != want {
+	if got, want := len(byKind[plugin.KindPriceSource]), 7; got != want {
 		t.Fatalf("price source descriptor count=%d want=%d", got, want)
 	}
 	if descriptor := descriptorByName(t, "builtin.pricesource.eastmoney"); !strings.Contains(descriptor.Description, "experimental") {

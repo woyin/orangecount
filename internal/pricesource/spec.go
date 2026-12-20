@@ -17,6 +17,7 @@ type Spec struct {
 	Kind     string  `json:"source"`
 	Name     string  `json:"name,omitempty"`
 	Symbol   string  `json:"symbol,omitempty"`
+	Product  string  `json:"product,omitempty"`
 	Base     string  `json:"base"`
 	Quote    string  `json:"quote"`
 	Date     string  `json:"date"`
@@ -74,8 +75,14 @@ func (s Spec) Source() (Source, Request, error) {
 		}
 		source, err := NewYahoo(name, s.Symbol, s.Endpoint, nil)
 		return source, request, err
+	case "sge":
+		if name == "" {
+			name = "sge"
+		}
+		source, err := NewSGEWithOptions(name, SGEOptions{Endpoint: s.Endpoint, Product: s.Product})
+		return source, request, err
 	default:
-		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, eastmoney, or yahoo)", ErrInvalidSource, s.Kind)
+		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, eastmoney, yahoo, or sge)", ErrInvalidSource, s.Kind)
 	}
 }
 
