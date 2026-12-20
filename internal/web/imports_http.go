@@ -7,16 +7,14 @@ package web
 
 import (
 	"crypto/sha256"
-	"encoding/csv"
-	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
 
 	"orangecount/internal/authoring"
-	"orangecount/internal/datefmt"
 	"orangecount/internal/diagnostic"
+	"orangecount/internal/importer"
 	"orangecount/internal/ledger"
 	"orangecount/internal/query"
 	"orangecount/internal/report"
@@ -42,10 +40,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && suffix == "adapters" {
 		writeJSON(w, struct {
 			Adapters []map[string]any `json:"adapters"`
-		}{Adapters: []map[string]any{
-			{"id": "beancount", "label": "Beancount source", "extensions": []string{".bean", ".beancount"}},
-			{"id": "csv", "label": "Generic CSV", "extensions": []string{".csv"}, "columns": []string{"date", "payee", "account", "amount", "currency", "narration"}, "date_layout": "strftime layout of the date column; blank means %Y-%m-%d"},
-		}})
+		}{Adapters: importAdapterPayloads()})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -84,10 +79,7 @@ func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request, cur
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	adapter := strings.ToLower(strings.TrimSpace(request.Adapter))
-	if adapter == "" {
-		adapter = "beancount"
-	}
+	adapter := importer.NormalizeID(request.Adapter)
 	name, normalized, err := normalizedImportContent(request, adapter)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
@@ -130,23 +122,48 @@ func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request, cur
 // adapter and returns the Beancount text the preview should evaluate. CSV
 // input is converted and the file name re-pointed at a .bean extension.
 func normalizedImportContent(request importPreviewRequest, adapter string) (name, content string, err error) {
-	name, err = safeImportName(request.Path, adapter)
+	if strings.TrimSpace(request.Path) == "" {
+		return "", "", fmt.Errorf("path is required")
+	}
+	registry := importAdapterRegistry()
+	adapter = importer.NormalizeID(adapter)
+	if adapter == "" {
+		detected, detectErr := registry.Detect(importer.DetectInput{Path: request.Path, Content: request.Content})
+		if detectErr != nil {
+			return "", "", detectErr
+		}
+		adapter = detected.Descriptor().ID
+	}
+	implementation, ok := registry.Lookup(adapter)
+	if !ok {
+		return "", "", fmt.Errorf("unknown import adapter %q", adapter)
+	}
+	descriptor := implementation.Descriptor()
+	name, err = importer.ValidateFileName(request.Path, descriptor)
 	if err != nil {
 		return "", "", err
 	}
-	content = request.Content
 	layout := strings.TrimSpace(request.DateLayout)
-	if adapter != "csv" && layout != "" {
+	if descriptor.DateLayout == "" && layout != "" {
 		// Silently ignoring the layout would let a caller believe the dates
 		// were parsed with it, so refuse the combination instead.
 		return "", "", fmt.Errorf("date_layout applies only to the csv adapter")
 	}
-	if adapter == "csv" {
-		content, err = csvToBeancount(request.Content, request.Mapping, layout)
-		if err != nil {
-			return "", "", err
-		}
-		name = strings.TrimSuffix(name, filepath.Ext(name)) + ".bean"
+	result, err := registry.Convert(adapter, importer.Input{
+		Path:       request.Path,
+		Content:    request.Content,
+		Mapping:    request.Mapping,
+		DateLayout: layout,
+	})
+	if err != nil {
+		return "", "", err
+	}
+	content, err = result.CanonicalSource()
+	if err != nil {
+		return "", "", err
+	}
+	if descriptor.OutputExtension != "" {
+		name = strings.TrimSuffix(name, filepath.Ext(name)) + descriptor.OutputExtension
 	}
 	return name, content, nil
 }
@@ -299,175 +316,49 @@ func (s *Server) handleImportCommit(w http.ResponseWriter, r *http.Request, curr
 	}{Published: true, SnapshotID: result.Build.Snapshot.ID, Backup: result.Backup})
 }
 
+// importAdapterRegistry returns the compiled-in importer registry that owns the
+// adapter catalog. Importers are deterministic built-ins; building the registry
+// per call carries no mutable package state.
+func importAdapterRegistry() *importer.Registry {
+	return importer.NewCoreRegistry()
+}
+
+// importAdapterPayloads serializes registry descriptors with the historical
+// adapter wire shape used by both the public import API and Fava adapter.
+func importAdapterPayloads() []map[string]any {
+	descriptors := importAdapterRegistry().Descriptors()
+	adapters := make([]map[string]any, 0, len(descriptors))
+	for _, descriptor := range descriptors {
+		adapter := map[string]any{
+			"id":         descriptor.ID,
+			"label":      descriptor.Label,
+			"extensions": append([]string(nil), descriptor.Extensions...),
+		}
+		if len(descriptor.Columns) > 0 {
+			adapter["columns"] = append([]string(nil), descriptor.Columns...)
+		}
+		if descriptor.DateLayout != "" {
+			adapter["date_layout"] = descriptor.DateLayout
+		}
+		adapters = append(adapters, adapter)
+	}
+	return adapters
+}
+
+// safeImportName keeps the historical package-local helper while adapter
+// extensions come from the importer registry descriptor.
 func safeImportName(raw, adapter string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", fmt.Errorf("path is required")
+	implementation, ok := importAdapterRegistry().Lookup(adapter)
+	if !ok {
+		return "", fmt.Errorf("unknown import adapter %q", adapter)
 	}
-	if filepath.Base(raw) != raw || strings.ContainsAny(raw, `/\\`) {
-		return "", fmt.Errorf("import path must be a file name")
-	}
-	ext := strings.ToLower(filepath.Ext(raw))
-	if adapter == "csv" && ext == ".csv" {
-		return raw, nil
-	}
-	if adapter != "beancount" || (ext != ".bean" && ext != ".beancount") {
-		return "", fmt.Errorf("import path extension does not match adapter")
-	}
-	return raw, nil
+	return importer.ValidateFileName(raw, implementation.Descriptor())
 }
 
-// csvToBeancount converts a generic CSV import into Beancount transactions
-// balanced against an offset account. The header row names the columns
-// (date, account, amount required; currency, payee, narration optional).
-// dateLayout is the optional strftime-style layout of the date column; a blank
-// layout keeps the ISO YYYY-MM-DD contract. One bad row discards the whole
-// conversion, so a failed import never yields a half-written batch.
+// csvToBeancount keeps the historical package-local test seam while the CSV
+// conversion implementation lives in the Go importer plugin.
 func csvToBeancount(content string, mapping map[string]string, dateLayout string) (string, error) {
-	if err := validateCSVDateLayout(dateLayout); err != nil {
-		return "", err
-	}
-	reader := csv.NewReader(strings.NewReader(content))
-	records, err := reader.ReadAll()
-	if err != nil {
-		return "", fmt.Errorf("invalid CSV: %w", err)
-	}
-	if len(records) < 2 {
-		return "", fmt.Errorf("CSV must contain a header and at least one row")
-	}
-	header, err := csvHeaderIndex(records[0])
-	if err != nil {
-		return "", err
-	}
-	offset := csvMappingValue(mapping, "offset_account", "Equity:Imported")
-	currencyDefault := csvMappingValue(mapping, "currency", "USD")
-	var builder strings.Builder
-	for line, record := range records[1:] {
-		rendered, renderErr := csvRecordToBean(record, header, offset, currencyDefault, dateLayout)
-		if renderErr != nil {
-			return "", fmt.Errorf("CSV row %d: %w", line+2, renderErr)
-		}
-		builder.WriteString(rendered)
-	}
-	return builder.String(), nil
-}
-
-// csvHeaderIndex maps lowercased/trimmed header names to record indexes and
-// enforces the required columns.
-func csvHeaderIndex(headerRow []string) (map[string]int, error) {
-	header := make(map[string]int, len(headerRow))
-	for index, value := range headerRow {
-		header[strings.ToLower(strings.TrimSpace(value))] = index
-	}
-	for _, required := range []string{"date", "account", "amount"} {
-		if _, ok := header[required]; !ok {
-			return nil, fmt.Errorf("CSV requires %s column", required)
-		}
-	}
-	return header, nil
-}
-
-// csvMappingValue reads one mapping override, falling back to the default
-// when the mapping is nil or the value is blank.
-func csvMappingValue(mapping map[string]string, key, fallback string) string {
-	if mapping == nil {
-		return fallback
-	}
-	if value := strings.TrimSpace(mapping[key]); value != "" {
-		return value
-	}
-	return fallback
-}
-
-// csvRecordToBean renders one CSV record as a balanced transaction with its
-// offset posting. Embedded newlines in payee/narration are flattened so one
-// record can never produce broken directives.
-func csvRecordToBean(record []string, header map[string]int, offset, currencyDefault, dateLayout string) (string, error) {
-	value := func(key string) string {
-		index, ok := header[key]
-		if !ok || index >= len(record) {
-			return ""
-		}
-		return strings.TrimSpace(record[index])
-	}
-	date, amount := value("date"), value("amount")
-	renderedDate, err := csvRowDate(date, dateLayout)
-	if err != nil {
-		return "", err
-	}
-	parsedAmount, err := ledger.ParseDecimal(amount)
-	if err != nil {
-		return "", fmt.Errorf("invalid amount")
-	}
-	currency := value("currency")
-	if currency == "" {
-		currency = currencyDefault
-	}
-	payee := csvSingleLine(value("payee"))
-	narration := csvSingleLine(value("narration"))
-	var builder strings.Builder
-	builder.WriteString(fmt.Sprintf("%s * \"%s\"", renderedDate, escapeBeanString(payee)))
-	if narration != "" {
-		builder.WriteString(fmt.Sprintf(" \"%s\"", escapeBeanString(narration)))
-	}
-	builder.WriteByte('\n')
-	builder.WriteString(fmt.Sprintf("  %s %s %s\n", value("account"), parsedAmount.String(), currency))
-	builder.WriteString(fmt.Sprintf("  %s %s %s\n", offset, parsedAmount.Neg().String(), currency))
-	return builder.String(), nil
-}
-
-// validateCSVDateLayout rejects a layout datefmt cannot use before any row is
-// read. The empty probe stops at tokenization, so an unsupported directive or
-// a trailing '%' fails here; a layout whose directives are individually valid
-// but mutually incompatible is refused by datefmt on the first row with the
-// same stable code instead.
-func validateCSVDateLayout(layout string) error {
-	if layout == "" {
-		return nil
-	}
-	_, err := datefmt.Parse(layout, "")
-	var dateErr datefmt.Error
-	if errors.As(err, &dateErr) && dateErr.Code == datefmt.CodeSyntax {
-		return fmt.Errorf("invalid date layout %q: %s", layout, dateErr.Message)
-	}
-	return nil
-}
-
-// csvRowDate parses one CSV date cell into the canonical YYYY-MM-DD form the
-// ledger accepts. A blank layout keeps the historical ISO contract; a declared
-// layout is parsed strictly by datefmt, so a week date resolves to the calendar
-// date every declared field agrees on.
-func csvRowDate(value, layout string) (string, error) {
-	if layout == "" {
-		if _, err := parseISODate(value); err != nil {
-			return "", fmt.Errorf("invalid date")
-		}
-		return value, nil
-	}
-	date, err := datefmt.Parse(layout, value)
-	if err != nil {
-		return "", csvDateError(value, layout, err)
-	}
-	return fmt.Sprintf("%04d-%02d-%02d", date.Year, date.Month, date.Day), nil
-}
-
-// csvDateError turns a datefmt failure into a per-row diagnostic that names the
-// offending cell, the declared layout and datefmt's stable failure code.
-func csvDateError(value, layout string, err error) error {
-	var dateErr datefmt.Error
-	if !errors.As(err, &dateErr) {
-		return fmt.Errorf("invalid date %q for layout %q: %w", value, layout, err)
-	}
-	return fmt.Errorf("invalid date %q for layout %q: %s (%s)", dateErr.Value, dateErr.Format, dateErr.Message, dateErr.Code)
-}
-
-// csvSingleLine collapses line breaks so CSV fields stay single-line strings.
-func csvSingleLine(value string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(value, "\n", " "), "\r", " ")
-}
-
-func escapeBeanString(value string) string {
-	return strings.ReplaceAll(value, "\"", "\\\"")
+	return importer.ConvertCSV(content, mapping, dateLayout)
 }
 
 func importPreviewID(path, content string) string {
