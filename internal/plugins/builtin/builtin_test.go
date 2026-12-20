@@ -90,25 +90,26 @@ func TestManifestCoversCurrentBuiltinCapabilities(t *testing.T) {
 		t.Fatalf("report descriptor count=%d want=%d", got, want)
 	}
 
-	for _, kind := range []string{"csv", "fixed", "manual"} {
+	for _, kind := range []string{"csv", "ecb", "fixed", "manual"} {
 		descriptor := descriptorByName(t, "builtin.pricesource."+kind)
 		if descriptor.Kind != plugin.KindPriceSource {
 			t.Fatalf("price source descriptor %q kind=%q", descriptor.Name, descriptor.Kind)
 		}
 		spec := pricesource.Spec{
-			Kind:   kind,
-			Base:   "USD",
-			Quote:  "EUR",
-			Date:   "2026-01-01",
-			Rate:   "0.9",
-			Quotes: []pricesource.Quote{{Date: "2026-01-01", Base: "USD", Quote: "EUR", Rate: "0.9"}},
-			CSV:    "date,base,quote,rate\n2026-01-01,USD,EUR,0.9\n",
+			Kind:     kind,
+			Base:     "USD",
+			Quote:    "EUR",
+			Date:     "2026-01-01",
+			Rate:     "0.9",
+			Quotes:   []pricesource.Quote{{Date: "2026-01-01", Base: "USD", Quote: "EUR", Rate: "0.9"}},
+			CSV:      "date,base,quote,rate\n2026-01-01,USD,EUR,0.9\n",
+			Endpoint: "http://127.0.0.1:1",
 		}
 		if _, _, err := spec.Source(); err != nil {
 			t.Fatalf("price source kind %q is no longer supported: %v", kind, err)
 		}
 	}
-	if got, want := len(byKind[plugin.KindPriceSource]), 3; got != want {
+	if got, want := len(byKind[plugin.KindPriceSource]), 4; got != want {
 		t.Fatalf("price source descriptor count=%d want=%d", got, want)
 	}
 

@@ -24,7 +24,7 @@ const Version = "1.0.0"
 const validatorName = "builtin.validator.core"
 
 var (
-	priceSourceKinds    = []string{"csv", "fixed", "manual"}
+	priceSourceKinds    = []string{"csv", "ecb", "fixed", "manual"}
 	authoringEntryTypes = []string{"balance", "note", "price", "transaction"}
 	importerAdapters    = []string{"beancount", "csv"}
 )
@@ -134,7 +134,7 @@ func priceSourceDescriptor(kind string) plugin.Descriptor {
 		Version:      Version,
 		Kind:         plugin.KindPriceSource,
 		Capabilities: []plugin.Capability{plugin.CapabilityReadOnly},
-		Description:  "Compiled-in offline price source: " + kind,
+		Description:  "Compiled-in price source: " + kind,
 	}
 }
 

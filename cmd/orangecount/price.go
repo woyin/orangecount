@@ -55,29 +55,32 @@ type priceOptions struct {
 	quoteRows  priceQuoteRows
 	target     string
 	snapshotID string
+	endpoint   string
 }
 
 func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
-	fs.StringVar(&options.source, "source", "", "offline price source: manual, fixed, or csv")
+	fs.StringVar(&options.source, "source", "", "price source: manual, fixed, csv, or ecb")
 	fs.StringVar(&options.name, "name", "", "source name (optional)")
 	fs.StringVar(&options.base, "base", "", "base currency")
 	fs.StringVar(&options.quote, "quote", "", "quote currency")
 	fs.StringVar(&options.date, "date", "", "valuation date (YYYY-MM-DD)")
 	fs.StringVar(&options.rate, "rate", "", "fixed rate for the fixed source")
 	fs.StringVar(&options.csvPath, "csv", "", "CSV price file for the csv source")
+	fs.StringVar(&options.endpoint, "endpoint", "", "ECB API endpoint override for tests or mirrors")
 	fs.Var(&options.quoteRows, "quote-row", "manual quote row DATE,BASE,QUOTE,RATE (repeatable)")
 }
 
 func (o priceOptions) spec() (pricesource.Spec, error) {
 	kind := strings.ToLower(strings.TrimSpace(o.source))
 	spec := pricesource.Spec{
-		Kind:   kind,
-		Name:   o.name,
-		Base:   o.base,
-		Quote:  o.quote,
-		Date:   o.date,
-		Rate:   o.rate,
-		Quotes: append([]pricesource.Quote(nil), o.quoteRows...),
+		Kind:     kind,
+		Name:     o.name,
+		Base:     o.base,
+		Quote:    o.quote,
+		Date:     o.date,
+		Rate:     o.rate,
+		Quotes:   append([]pricesource.Quote(nil), o.quoteRows...),
+		Endpoint: strings.TrimSpace(o.endpoint),
 	}
 	path := strings.TrimSpace(o.csvPath)
 	if kind == "csv" {
@@ -93,6 +96,9 @@ func (o priceOptions) spec() (pricesource.Spec, error) {
 	}
 	if path != "" {
 		return spec, fmt.Errorf("--csv is only valid with --source csv")
+	}
+	if strings.TrimSpace(o.endpoint) != "" && kind != "ecb" {
+		return spec, fmt.Errorf("--endpoint is only valid with --source ecb")
 	}
 	return spec, nil
 }

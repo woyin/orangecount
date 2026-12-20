@@ -11,21 +11,21 @@ import (
 	"strings"
 )
 
-// Spec describes one offline source lookup for CLI and web callers. Kind is
-// limited to the local manual, fixed, and csv sources; no network source is
-// resolved implicitly or by name.
+// Spec describes one price source lookup for CLI and web callers. Network
+// sources are still explicit and are never resolved implicitly.
 type Spec struct {
-	Kind   string  `json:"source"`
-	Name   string  `json:"name,omitempty"`
-	Base   string  `json:"base"`
-	Quote  string  `json:"quote"`
-	Date   string  `json:"date"`
-	Rate   string  `json:"rate,omitempty"`
-	Quotes []Quote `json:"quotes,omitempty"`
-	CSV    string  `json:"csv,omitempty"`
+	Kind     string  `json:"source"`
+	Name     string  `json:"name,omitempty"`
+	Base     string  `json:"base"`
+	Quote    string  `json:"quote"`
+	Date     string  `json:"date"`
+	Rate     string  `json:"rate,omitempty"`
+	Quotes   []Quote `json:"quotes,omitempty"`
+	CSV      string  `json:"csv,omitempty"`
+	Endpoint string  `json:"endpoint,omitempty"`
 }
 
-// Source builds the configured offline source and its lookup request.
+// Source builds the configured price source and its lookup request.
 func (s Spec) Source() (Source, Request, error) {
 	request := Request{
 		Base:  strings.TrimSpace(s.Base),
@@ -55,8 +55,14 @@ func (s Spec) Source() (Source, Request, error) {
 		}
 		source, err := ParseCSV(name, strings.NewReader(s.CSV))
 		return source, request, err
+	case "ecb":
+		if name == "" {
+			name = "ecb"
+		}
+		source, err := NewECB(name, s.Endpoint, nil)
+		return source, request, err
 	default:
-		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (offline manual, fixed, or csv only)", ErrInvalidSource, s.Kind)
+		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, or ecb)", ErrInvalidSource, s.Kind)
 	}
 }
 

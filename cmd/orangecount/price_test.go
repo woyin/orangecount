@@ -8,6 +8,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +91,33 @@ func TestRunPriceFetchSupportsManualFixedAndCSV(t *testing.T) {
 	code, _, errOut = runPriceCommand(t, "price", "fetch", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06")
 	if code != 1 || !strings.Contains(errOut, "source is required") {
 		t.Fatalf("missing source code=%d err=%q", code, errOut)
+	}
+}
+
+func TestRunPriceFetchSupportsECBEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/csv")
+		if strings.Contains(r.URL.Path, "USD") {
+			_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18,7.2000\n"))
+			return
+		}
+		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
+	}))
+	defer server.Close()
+	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18")
+	if code != 0 || errOut != "" {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	var payload struct {
+		Quote struct {
+			Rate string `json:"rate"`
+		} `json:"quote"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Quote.Rate != "22.5" {
+		t.Fatalf("payload=%s", out)
 	}
 }
 

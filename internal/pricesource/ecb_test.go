@@ -1,0 +1,57 @@
+// Copyright 2026 OrangeCount contributors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+package pricesource
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestECBLookupUsesEURCrossRateFromCSV(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "/D.") || r.URL.Query().Get("format") != "csvdata" {
+			t.Fatalf("unexpected request %s", r.URL.String())
+		}
+		w.Header().Set("Content-Type", "text/csv")
+		if strings.Contains(r.URL.Path, "USD") {
+			_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18,7.2000\n"))
+			return
+		}
+		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
+	}))
+	defer server.Close()
+
+	source, err := NewECB("ecb-test", server.URL, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := source.Lookup(context.Background(), Request{Base: "USD", Quote: "JPY", Date: "2026-12-18"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v, want 22.5", quote)
+	}
+}
+
+func TestECBLookupHandlesEURAndHTTPFailure(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	source, err := NewECB("ecb-test", server.URL, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := source.Lookup(context.Background(), Request{Base: "EUR", Quote: "EUR", Date: "2026-12-18"})
+	if err != nil || quote.Rate != "1" {
+		t.Fatalf("EUR quote=%+v err=%v", quote, err)
+	}
+	_, err = source.Lookup(context.Background(), Request{Base: "EUR", Quote: "USD", Date: "2026-12-18"})
+	if err == nil || !strings.Contains(err.Error(), "HTTP 404") {
+		t.Fatalf("failure err=%v", err)
+	}
+}
