@@ -200,6 +200,84 @@ make query-oracle-check  # fixed local Python oracle, read-only comparison
 The web UI has an English/Simplified Chinese selector (or `?locale=zh-CN`),
 and the CLI accepts `--locale en|zh-CN` for rendered diagnostics.
 
+## Reports, prices, plugins, and Web API
+
+### Core report CLI
+
+`orangecount report` builds the same native report IR that the web workbench uses:
+
+```sh
+./bin/orangecount report --semantics v3 --format text --account Assets:Bank ledger/main.bean balance-sheet
+./bin/orangecount report --format csv --from 2026-01-01 --to 2026-01-31 ledger/main.bean journal
+```
+
+Report names are `accounts`, `balance-sheet`, `commodities`, `documents`, `events`, `holdings`, `income-statement`, `journal`, `prices`, `statistics`, and `trial-balance`. `--format` accepts `json` (default), `csv`, or `text`; `--json`, `--csv`, and `--text` are aliases and cannot be combined. Shared filters are `--account`, `--filter` (FQL), `--period` (`all|year|quarter|month`), and `--time` (`all|YYYY|YYYY-MM|YYYY-Qn`). `journal` adds `--from`/`--to`; `holdings` adds `--as-of`/`--as_of`, `--valuation` (`at-cost|market-value`), `--currency`, and `--aggregation` (`all|by_account|by_currency|by_root_account|by_cost_currency|by_commodity`); `--param key=value` may be repeated for provider parameters such as `--param view=tree`. JSON output is a `Report` object (`id`, `title`, `tables`) with ordered fields and exact cell values; CSV and text render each table with a blank line between tables. Invalid ledgers or parameters exit non-zero with diagnostics on stderr.
+
+### Offline price CLI
+
+Price lookups are local only: `manual`, `fixed`, and `csv`. They never make network requests, and any other source is rejected.
+
+```sh
+./bin/orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
+./bin/orangecount price fetch --source manual --base USD --quote EUR --date 2026-01-20 \
+  --quote-row 2026-01-01,USD,EUR,0.90
+./bin/orangecount price fetch --source csv --base USD --quote EUR --date 2026-02-15 --csv prices.csv
+```
+
+`fixed` answers only its configured pair at the requested date; `manual` and `csv` select the latest quote on or before the requested date. CSV files use the exact header `date,base,quote,rate`; rates are strict positive decimal strings. `price fetch` prints `{"quote":{...}}` and needs no ledger.
+
+`price preview` and `price apply` take an entry ledger and optional `--target <file>` (must be a display path in the include graph; default is the entry). Preview is read-only and prints `valid`, `snapshot_id`, `target`, `quote`, `entry`, and `directive`:
+
+```sh
+./bin/orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-06 \
+  --rate 1.10 ledger/main.bean
+./bin/orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 \
+  --rate 1.10 --snapshot-id <snapshot-id> ledger/main.bean
+```
+
+Apply re-fetches the source, requires `--snapshot-id` matching the current snapshot, and appends the `price` directive through the reviewed writer (atomic write, backup, full revalidation). It prints `published`, `snapshot_id`, `backup`, `target`, `directive`, `quote`, and `entry`. A stale snapshot or failed validation exits non-zero without publishing.
+
+### Go-only plugins
+
+Plugins are compiled into the Go binary: nothing is loaded at runtime, no external interpreter runs, and there is no network plugin discovery. Every descriptor declares `name`, `version`, `kind` (`validator`, `report`, `pricesource`, `authoring`, `importer`), and `capabilities` (`read-only`, `source-write`). Built-ins register explicitly, while default ledger builds keep an empty plugin set so existing results do not change.
+
+```sh
+./bin/orangecount plugin list
+./bin/orangecount plugin describe builtin.report.accounts
+./bin/orangecount plugin describe builtin.importer.csv
+```
+
+`plugin list` prints the sorted JSON manifest `{"plugins":[...]}`; `plugin describe <name>` prints one descriptor JSON and exits 1 for an unknown name (exit 2 for usage errors). The manifest covers `builtin.validator.core`, every core report (`builtin.report.<id>`), offline price sources (`builtin.pricesource.csv|fixed|manual`), authoring entries (`builtin.authoring.balance|note|price|transaction`), and importers (`builtin.importer.beancount|csv`).
+
+### Importer registry
+
+Go importers live in `internal/importer`. `Registry` maps normalized adapter IDs (lowercase, trimmed) to compiled-in implementations: an empty `Registry` is usable, `NewRegistry` registers implementations and rejects nil, invalid, or duplicate IDs, and `NewCoreRegistry` registers `beancount` and `csv`. `Lookup`/`Resolve` fetch one adapter, `IDs`/`Descriptors` return sorted views, `Detect` asks adapters in sorted ID order and returns the first match, and `Convert` requires each result to carry either standard Beancount source (`Source`) or structured authoring entries (`Entries`), never both. Importers are deterministic and side-effect free; they never write ledger files, because publication stays with the reviewed preview/commit writer.
+
+Core adapters are `beancount` (`.bean`, `.beancount`, pass-through source; directive-shape detection when the name has no extension) and `csv` (`.csv`; required header columns `date`, `account`, `amount`; optional `payee`, `currency`, `narration`; `mapping.offset_account` defaults to `Equity:Imported`, `mapping.currency` to `USD`; optional `date_layout` strftime layout, blank means `%Y-%m-%d`; output is named `.bean`). `GET /api/v1/import/adapters` is a direct projection of this registry, and import previews auto-detect through it when `adapter` is omitted.
+
+### Web API
+
+`orangecount serve` binds loopback only. Read-only endpoints include:
+
+```text
+GET /api/v1/status
+GET /api/v1/diagnostics
+GET /api/v1/source
+GET /api/v1/options
+GET /api/v1/reports/<name>?format=json|csv
+GET /api/v1/query?q=<query>&format=json|csv|xlsx|ods
+GET /api/v1/import/targets
+GET /api/v1/import/adapters
+GET /api/v1/prices
+```
+
+Report names accept hyphen, underscore, or compact aliases (for example `balance-sheet`, `balance_sheet`, `balancesheet`), plus the extra web reports `pivot` and `errors`. See the [user guide](docs/user-guide.md#8-报表与工作台) for report parameters and curl examples.
+
+Reviewed write endpoints enforce same-origin when `Origin` or `Referer` is present and stage a single-use preview before commit:
+
+- Imports: `POST /api/v1/import/preview` accepts `path` (a single file name matching the adapter extension), `content`, optional `adapter`, `mapping`, and `date_layout` (CSV only); it returns `preview_id`, `valid`, `diagnostics`, `rows`, and `diff`. `POST /api/v1/import/commit` accepts `preview_id`, optional `target` (default entry), and `expected_snapshot_id`; expired previews or snapshot changes are rejected.
+- Prices: `POST /api/v1/prices/fetch` accepts a source spec (`source`, `base`, `quote`, `date`, plus `rate`, `quotes`, or `csv` as appropriate) and returns `{"quote":{...}}`. `POST /api/v1/prices/preview` also accepts `target` and `expected_snapshot_id`, returning `valid`, `preview_id`/`token`, `snapshot_id`, `target`, `quote`, `entry`, and `directive` without writing. `POST /api/v1/prices/commit` accepts `preview_id` (or `token`) and `expected_snapshot_id` (or `snapshot_id`), then appends the price directive with backup and full revalidation.
+
 ## Quick Entry
 
 Quick Entry is a fast capture path for the most common daily bookkeeping:

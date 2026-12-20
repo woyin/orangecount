@@ -231,25 +231,91 @@ orangecount serve --repair --locale zh-CN main.bean
 
 ### HTTP 接口
 
-只读接口，可直接用 curl 或脚本调：
+工作台只监听回环地址，接口可直接用 curl 或脚本调。GET 接口只读；POST 写入接口会做同源校验（请求带 `Origin` 或 `Referer` 时，其主机必须与 `Host` 一致）。
 
 ```text
-GET /api/v1/status
-GET /api/v1/diagnostics
-GET /api/v1/source
-GET /api/v1/options
-GET /api/v1/reports/balance-sheet?format=json
-GET /api/v1/reports/income-statement?format=json
-GET /api/v1/reports/trial-balance?format=json
-GET /api/v1/query?q=<查询>&format=json|csv|xlsx|ods
+GET  /api/v1/status
+GET  /api/v1/diagnostics
+GET  /api/v1/diagnostics/context?path=<文件>&line=<行号>
+GET  /api/v1/source
+GET  /api/v1/options
+GET  /api/v1/help?topic=diagnostics/<CODE>&locale=zh-CN
+GET  /api/v1/reports/<name>?format=json|csv
+GET  /api/v1/query?q=<查询>&format=json|csv|xlsx|ods
+
+GET  /api/v1/import/targets
+GET  /api/v1/import/adapters
+POST /api/v1/import/preview
+POST /api/v1/import/commit
+
+GET  /api/v1/prices
+POST /api/v1/prices/fetch
+POST /api/v1/prices/preview
+POST /api/v1/prices/commit
 ```
 
-报表名也接受下划线写法（`balance_sheet`）。查询接口支持直接下表格：
+#### 报表接口
+
+核心报表名与 `orangecount report` 一致：`accounts`、`balance-sheet`、`commodities`、`documents`、`events`、`holdings`、`income-statement`、`journal`、`prices`、`statistics`、`trial-balance`；也接受常见别名（如 `balance_sheet`、`balancesheet`），以及工作台额外的 `pivot` 和 `errors`。`format` 支持 `json`（默认）和 `csv`，其他值返回 400。
+
+常用查询参数：`account`、`filter`（FQL）、`period`（`all|year|quarter|month`）、`time`（`all|YYYY|YYYY-MM|YYYY-Qn`）；`journal` 追加 `from`、`to`、`flag`、`kind`、`payee`、`narration`、`tag`、`link`；`holdings` 追加 `as_of`、`valuation`（`at-cost|market-value`）、`currency`、`aggregation`；`trial-balance` 在 Web 接口返回层级视图。
+
+```sh
+curl -s 'http://127.0.0.1:5100/api/v1/reports/balance-sheet?format=json&account=Assets'
+curl -sG 'http://127.0.0.1:5100/api/v1/reports/journal' \
+  --data-urlencode from=2026-01-01 --data-urlencode to=2026-01-31 \
+  --data-urlencode format=csv
+```
+
+查询接口支持直接下表格：
 
 ```sh
 curl -sG 'http://127.0.0.1:5100/api/v1/query' \
   --data-urlencode "q=SELECT account, sum(number) AS total FROM postings WHERE account ~ '^Expenses' GROUP BY account" \
   --data-urlencode format=xlsx -o expenses.xlsx
+```
+
+#### 导入接口
+
+`GET /api/v1/import/adapters` 返回 Go Importer registry 的适配器清单（内置 `beancount` 与 `csv`）；`GET /api/v1/import/targets` 返回可追加的目标文件和当前 `snapshot_id`。
+
+`POST /api/v1/import/preview` 接收 JSON：`path`（单个文件名，扩展名要匹配适配器）、`content`、可选 `adapter`（省略时按注册表顺序自动识别）、`mapping`（如 `offset_account`、`currency`）和 `date_layout`（仅 `csv` 适配器可用）。返回 `preview_id`、`valid`、`diagnostics`、`rows` 和 `diff`。导入不能增加 `include` 或 `plugin` 指令。
+
+`POST /api/v1/import/commit` 接收 `preview_id`、可选 `target`（默认入口文件）和 `expected_snapshot_id`；预览是单次使用且会过期，快照变化返回 409。提交通过 `authoring.Writer` 原子追加、保留备份并全量重新校验。
+
+```sh
+curl -s http://127.0.0.1:5100/api/v1/import/adapters
+curl -s http://127.0.0.1:5100/api/v1/import/preview \
+  -H 'Content-Type: application/json' \
+  -d '{"path":"bank.csv","mapping":{"offset_account":"Equity:Imported","currency":"USD"},"content":"date,account,amount\n2026-01-03,Assets:Cash,5\n"}'
+# 从预览响应复制 preview_id 后再提交
+curl -s http://127.0.0.1:5100/api/v1/import/commit \
+  -H 'Content-Type: application/json' \
+  -d '{"preview_id":"<preview_id>","target":"main.bean"}'
+```
+
+#### 价格接口
+
+价格源只用离线 `manual`、`fixed`、`csv`，与 CLI 的 `price` 命令共享同一套 Go 实现。`GET /api/v1/prices` 返回 `sources` 列表和当前 `snapshot_id`（若有）。
+
+`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）或 `csv` 文本（`csv`）；返回 `{"quote":{...}}`。
+
+```sh
+curl -s http://127.0.0.1:5100/api/v1/prices/fetch \
+  -H 'Content-Type: application/json' \
+  -d '{"source":"fixed","base":"EUR","quote":"USD","date":"2026-08-06","rate":"1.10"}'
+```
+
+`POST /api/v1/prices/preview` 额外接收 `target`（include 图中的显示路径，默认入口文件）和 `expected_snapshot_id`，返回 `valid`、`preview_id`/`token`、`snapshot_id`、`target`、`quote`、`entry`、`directive`，不写账本。`POST /api/v1/prices/commit` 接收 `preview_id`（或 `token`）与 `expected_snapshot_id`（或 `snapshot_id`），校验预览与当前快照一致后原子追加 `price` 指令、保留备份并全量重新校验。预览单次使用且会过期，快照变化返回 409。
+
+```sh
+curl -s http://127.0.0.1:5100/api/v1/prices/preview \
+  -H 'Content-Type: application/json' \
+  -d '{"source":"fixed","base":"EUR","quote":"USD","date":"2026-08-06","rate":"1.10","target":"main.bean"}'
+# 从预览响应复制 preview_id 与 snapshot_id 后再提交
+curl -s http://127.0.0.1:5100/api/v1/prices/commit \
+  -H 'Content-Type: application/json' \
+  -d '{"preview_id":"<preview_id>","expected_snapshot_id":"<snapshot_id>"}'
 ```
 
 ### 一个重要限制
@@ -260,7 +326,7 @@ curl -sG 'http://127.0.0.1:5100/api/v1/query' \
 
 ## 9. 写入
 
-**没有命令行写入命令。** 两条路径，安全模型相同。
+**常规条目没有命令行写入命令。** 离线价格有独立的 `orangecount price preview/apply` 受控流程（见第 15 节）；其余两条路径安全模型相同。
 
 ### 路径 A：工作台里的受控流程
 
@@ -416,20 +482,98 @@ orangecount dialectize -out /path/outside/the/ledger/book.bean main.bean
 
 ---
 
-## 13. 内置插件
+## 13. Go-only 内置插件
 
-OrangeCount 把内置能力显式登记为编译进二进制的 Go plugin，不执行 Python plugin，也不在运行时加载外部插件。清单是稳定的，可按名称查看：
+OrangeCount 的插件是编译进二进制的 Go 实现：不在运行时加载外部插件，不启动外部解释器，也不联网发现插件。每个插件描述符声明 `name`、`version`、`kind`（`validator`、`report`、`pricesource`、`authoring`、`importer`）和 `capabilities`（`read-only` 或 `source-write`）。`authoring` 同时要求 `read-only` 与 `source-write`，其余类型只读。内置描述符在 `internal/plugins/builtin` 中显式登记；默认账本构建仍使用空 plugin set，因此登记内置能力不会改变现有账本结果。
+
+### 查看内置插件
 
 ```sh
 orangecount plugin list
 orangecount plugin describe builtin.report.accounts
 ```
 
-清单覆盖内置只读 validator、核心 report、离线 price source（csv/fixed/manual），以及 authoring（balance/note/price/transaction）和 importer（beancount/csv）能力。默认账本构建使用空 plugin set；内置 validator 是显式注册的可选能力，不会改变现有账本结果。
+- `plugin list` 输出按名称排序的 JSON 清单：`{"plugins":[...]}`。
+- `plugin describe <name>` 输出单个描述符 JSON；未知名称退出码 1，参数用法错误退出码 2。
 
----
+| kind | 内置名称 |
+| --- | --- |
+| `validator` | `builtin.validator.core`（只读校验基线，显式注册的可选能力） |
+| `report` | `builtin.report.<id>`：accounts、balance-sheet、commodities、documents、events、holdings、income-statement、journal、prices、statistics、trial-balance |
+| `pricesource` | `builtin.pricesource.csv`、`builtin.pricesource.fixed`、`builtin.pricesource.manual` |
+| `authoring` | `builtin.authoring.balance`、`builtin.authoring.note`、`builtin.authoring.price`、`builtin.authoring.transaction` |
+| `importer` | `builtin.importer.beancount`、`builtin.importer.csv` |
 
-## 14. 命令速查
+### Importer registry
+
+导入器注册表位于 Go 包 `internal/importer`，是编译进二进制的适配器目录，不读取运行时插件文件：
+
+- `NewRegistry(...)` 按顺序注册适配器；空的 `Registry` 值也可直接使用。nil 实现、无效描述符或重复 ID 会被拒绝，且不改变已有注册。
+- `NewCoreRegistry()` 注册内置的 `beancount` 和 `csv` 适配器。
+- 查询使用归一化 ID（小写、去首尾空白）：`Lookup` / `Resolve` 取单个适配器，`IDs` / `Descriptors` 返回按 ID 排序的结果，`Detect` 按排序后的 ID 依次询问并返回首个识别输入者，`Convert` 解析适配器并校验返回值只含 `Source` 或 `Entries` 之一、不能同时携带。
+- 适配器只把输入转换成标准 Beancount 源码或结构化 `authoring.Entry`，从不写账本文件；发布仍由预览、快照校验和原子写入完成。
+
+内置适配器：
+
+| ID | 标签 | 扩展名 | 说明 |
+| --- | --- | --- | --- |
+| `beancount` | Beancount source | `.bean`、`.beancount` | 原样透传标准 Beancount 源码；文件名无扩展名时按指令形状识别 |
+| `csv` | Generic CSV | `.csv` | 表头必须含 `date`、`account`、`amount`，可选 `payee`、`currency`、`narration`；`mapping.offset_account` 默认 `Equity:Imported`，`mapping.currency` 默认 `USD`；可选 `date_layout`（strftime 格式，留空为 `%Y-%m-%d`）；输出文件名改为 `.bean` |
+
+Web 的 `GET /api/v1/import/adapters` 直接返回该注册表的描述符投影；`POST /api/v1/import/preview` 省略 `adapter` 时按注册表顺序自动识别。
+
+## 14. 报表 CLI
+
+`orangecount report` 读取一个账本并输出核心报表的原生 Report IR：
+
+```sh
+orangecount report --semantics v3 main.bean balance-sheet
+orangecount report --format text --account Assets:Bank main.bean balance-sheet
+orangecount report --format csv --from 2026-01-01 --to 2026-01-31 main.bean journal
+```
+
+- 报表名：`accounts`、`balance-sheet`、`commodities`、`documents`、`events`、`holdings`、`income-statement`、`journal`、`prices`、`statistics`、`trial-balance`。
+- 输出格式：`--format json|csv|text`，默认 `json`；`--json`、`--csv`、`--text` 是别名，三者不能同时使用。
+- 通用过滤：`--account`、`--filter`（FQL）、`--period`（`all|year|quarter|month`）、`--time`（`all|YYYY|YYYY-MM|YYYY-Qn`）。
+- `journal` 追加 `--from`、`--to`；`holdings` 追加 `--as-of` / `--as_of`、`--valuation`（`at-cost|market-value`）、`--currency`、`--aggregation`（`all|by_account|by_currency|by_root_account|by_cost_currency|by_commodity`）；`--param key=value` 可重复，用于其他 Provider 参数（如 `--param view=tree` 的试算平衡层级视图）。
+- JSON 输出 `{id, title, tables:[{id, title, fields, rows}]}`，字段有序，单元格保留精确值；CSV/text 逐表输出，多张表之间空一行。
+- 账本校验失败或参数不合法时退出码非 0，诊断信息写到 stderr。
+
+## 15. 离线价格 CLI
+
+价格只从本地的 `manual`、`fixed`、`csv` 源读取，不发起网络请求；其他来源（如 `http`）会被拒绝。
+
+```sh
+orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
+orangecount price fetch --source manual --base USD --quote EUR --date 2026-01-20 \
+  --quote-row 2026-01-01,USD,EUR,0.90 --quote-row 2026-01-15,USD,EUR,0.91
+orangecount price fetch --source csv --base USD --quote EUR --date 2026-02-15 --csv prices.csv
+```
+
+- `fixed` 只回答配置的那一对币种，返回请求日期上的固定汇率；`manual` 和 `csv` 选择请求日期当天或之前最近的一条报价。
+- `manual` 用可重复的 `--quote-row DATE,BASE,QUOTE,RATE` 提供报价；CSV 文件表头必须精确为 `date,base,quote,rate`；汇率和金额都是严格的正十进制字符串，日期为 `YYYY-MM-DD`。
+- `price fetch` 输出 `{"quote":{...}}`，不需要账本文件。
+
+### 预览与提交
+
+`price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。`preview` 只读，不写账本、不产生备份：
+
+```sh
+orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-06 \
+  --rate 1.10 main.bean
+# 输出 valid、snapshot_id、target、quote、entry、directive
+```
+
+`price apply` 必须带预览返回的 `--snapshot-id`，并重新读取同一价格源：
+
+```sh
+orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 \
+  --rate 1.10 --snapshot-id <snapshot_id> main.bean
+```
+
+提交时会再次获取报价并校验当前快照 ID；不一致就退出 1，不写账本。一致时通过 `authoring` 原子追加 `price` 指令、保留备份并全量重新求值，成功后输出 `published`、`snapshot_id`、`backup`、`target`、`directive`、`quote`、`entry`。缺少 `--snapshot-id` 退出 2，来源、校验或写入失败退出 1。
+
+## 16. 命令速查
 
 ```sh
 # 校验
@@ -443,6 +587,11 @@ orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.b
 
 # 核心报表
 orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] [--filter <FQL>] main.bean <report-name>
+
+# 离线价格：查看报价、预览和提交
+orangecount price fetch --source manual|fixed|csv --base <币种> --quote <币种> --date <YYYY-MM-DD> [来源参数]
+orangecount price preview --source manual|fixed|csv ... [--target <文件>] main.bean
+orangecount price apply --source manual|fixed|csv ... --snapshot-id <ID> [--target <文件>] main.bean
 
 # 语义对比
 orangecount compare-semantics [--details] [--fail-on-change] main.bean
