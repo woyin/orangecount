@@ -110,19 +110,11 @@ func CheckQueryGolden(root, goldenPath string) (QueryParity, error) {
 	if golden.SchemaVersion != 2 || golden.Oracle.Beancount != "3.2.3" || golden.Oracle.Beanquery != "0.2.0" {
 		return result, fmt.Errorf("unsupported query oracle identity")
 	}
-	allowed, err := filepath.EvalSymlinks(filepath.Join(root, "testdata/fixtures/query"))
+	allowed, err := canonicalCorpusPath(filepath.Join(root, "testdata/fixtures/query"))
 	if err != nil {
 		return result, err
 	}
-	allowed, err = filepath.Abs(allowed)
-	if err != nil {
-		return result, err
-	}
-	path, err := filepath.EvalSymlinks(filepath.Join(root, golden.Fixture))
-	if err != nil {
-		return result, err
-	}
-	path, err = filepath.Abs(path)
+	path, err := canonicalCorpusPath(filepath.Join(root, golden.Fixture))
 	if err != nil {
 		return result, err
 	}
@@ -206,6 +198,16 @@ func CheckQueryGolden(root, goldenPath string) (QueryParity, error) {
 		}
 	}
 	return result, nil
+}
+
+// Resolve the working directory too, matching source.LoadGraph even when
+// a relative corpus root is accessed through a symlink such as macOS /var.
+func canonicalCorpusPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
 }
 
 func normalizeQuerySources(result *queryResult, indices []int, root string) error {

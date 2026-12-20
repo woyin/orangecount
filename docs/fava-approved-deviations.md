@@ -74,11 +74,11 @@ A deviation is valid when required by OrangeCount's accounting semantic authorit
 | Status | approved |
 | Route and state | G-SHELL / R-ERRORS (`errors`) |
 | Fava baseline | Fava serves a ledger even with error diagnostics and shows the full set on /errors |
-| OrangeCount behavior | `serve` (cmd/orangecount/main.go:181) and the editor/commit write paths reject a snapshot carrying error diagnostics; /errors can only show warnings |
+| OrangeCount behavior | Ordinary `serve` rejects an invalid initial build. Explicit `serve --repair` opens a separate source-only page until validation succeeds. Reports still require a valid snapshot. |
 | Category | semantics |
 | Reason | OrangeCount's accounting semantic authority serves only valid ledgers so reports are computed over a consistent, balanced state; a ledger with error diagnostics is not served. This is the same valid-only constraint that makes FD-0002's diff_amount unreachable. |
 | Scope | serve startup, editor/commit write paths, /errors page |
-| Tests | serve exits on error diagnostics; /errors renders warnings only |
+| Tests | `TestRunServeFlagValidationAndSnapshotErrors` and `TestRestrictedRepair` cover default rejection and opt-in repair. |
 | Owner | implementing agent (Francis Chen / OrangeCount maintainer) |
 | Approver | user (product owner) only |
 | Approved evidence | review reference and date: approved by product owner 2026-08-08 |

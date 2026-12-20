@@ -119,6 +119,12 @@ func (p *parser) parse() {
 	}
 	p.lines = splitLines(p.file)
 	for _, ln := range p.lines {
+		// Beancount treats a column-one star followed by text as an Org
+		// heading. Skip tokenization even if the title contains quotes.
+		if text := strings.TrimSuffix(ln.text, "\r"); len(text) > 1 && text[0] == '*' {
+			p.out.Comments = append(p.out.Comments, Comment{At: p.file.Span(ln.start, ln.start+len(text)), Text: text})
+			continue
+		}
 		ts := tokenize(p.file, ln)
 		if comment := commentOnLine(p.file, ln); comment != nil {
 			p.out.Comments = append(p.out.Comments, *comment)

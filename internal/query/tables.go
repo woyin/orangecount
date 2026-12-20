@@ -535,7 +535,7 @@ func init() {
 // meta is omitted by ordinary directive tables, included by EntriesTable.
 func expandStandardWildcard(q *Query, table string) {
 	schemas := map[string][]string{
-		"postings":     {"id", "date", "flag", "payee", "narration", "position"},
+		"postings":     {"date", "flag", "payee", "narration", "position"},
 		"entries":      {"id", "type", "filename", "lineno", "date", "year", "month", "day", "flag", "payee", "narration", "description", "tags", "links", "meta", "accounts"},
 		"transactions": {"date", "flag", "payee", "narration", "tags", "links", "accounts"},
 		"accounts":     {"account", "open", "close"},

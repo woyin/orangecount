@@ -7,6 +7,7 @@ package authoring
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"sync"
 
 	"orangecount/internal/snapshot"
+	"orangecount/internal/source"
 )
 
 var (
@@ -89,7 +91,7 @@ func (w *Writer) Publish(expectedSnapshotID string, change Change) (Result, erro
 		return Result{}, fmt.Errorf("%w: %s", ErrSourceChanged, change.target)
 	}
 	after := change.apply(before)
-	return w.publish(current, change.target, file.Path, before, after, true)
+	return w.publish(current.EntryPath, change.target, file.Path, before, after, true)
 }
 
 // Revert restores a publication only while its resulting snapshot and bytes remain current.
@@ -113,7 +115,7 @@ func (w *Writer) Revert(expectedSnapshotID string, receipt *Receipt) (Result, er
 	if !bytes.Equal(disk, receipt.after) {
 		return Result{}, fmt.Errorf("%w: %s", ErrSourceChanged, receipt.target)
 	}
-	return w.publish(current, receipt.target, file.Path, disk, receipt.before, false)
+	return w.publish(current.EntryPath, receipt.target, file.Path, disk, receipt.before, false)
 }
 
 func (w *Writer) resolve(expectedSnapshotID, target string) (*snapshot.Snapshot, *sourceFile, error) {
@@ -138,25 +140,57 @@ type sourceFile struct {
 	Data []byte
 }
 
-func (w *Writer) publish(current *snapshot.Snapshot, target, path string, before, after []byte, receipt bool) (Result, error) {
+// Repair validates a single replacement against the entire rejected ledger.
+// A repair never publishes a partial snapshot or writes a failed preview.
+func (w *Writer) Repair(ctx context.Context, revision, target string, after []byte) (Result, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	graph, current, options := w.store.RepairView()
+	if graph == nil || current != revision || graph.ChangedOnDisk() {
+		return Result{}, ErrSnapshotChanged
+	}
+	id, ok := graph.FileIDForDisplayPath(target)
+	if !ok {
+		return Result{}, ErrTargetMissing
+	}
+	file := graph.File(id)
+	entry := graph.Path(graph.Entry)
+	candidate, err := source.LoadGraphWithOptions(ctx, entry, source.LoadOptions{Overlay: map[string][]byte{file.Path: after}})
+	if err != nil {
+		return Result{}, ioError("preview repair: %w", err)
+	}
+	preview := snapshot.BuildGraphWithOptions(candidate, options)
+	if preview.Snapshot == nil {
+		return Result{Build: preview}, ErrValidation
+	}
+	before, err := os.ReadFile(file.Path)
+	if err != nil || !bytes.Equal(before, file.Data) || graph.ChangedOnDisk() || w.store.Current() != nil {
+		return Result{}, ErrSourceChanged
+	}
+	return w.publish(entry, target, file.Path, before, after, false)
+}
+
+func (w *Writer) publish(entry, target, path string, before, after []byte, receipt bool) (Result, error) {
+	// Restoring the rejected input after a failed repair is expected to leave no valid snapshot.
+	repair := w.store.Current() == nil
 	info, err := os.Stat(path)
 	if err != nil {
 		return Result{}, ioError("stat target: %w", err)
 	}
-	backupPath := path + ".orangecount.bak"
-	backupDisplay := target + ".orangecount.bak"
-	if err := os.WriteFile(backupPath, before, info.Mode().Perm()); err != nil {
+	suffix, err := writeBackup(path, before, info.Mode().Perm())
+	if err != nil {
 		return Result{}, ioError("write backup: %w", err)
 	}
+	backupDisplay := target + suffix
 	if err := atomicWrite(path, after, info.Mode().Perm()); err != nil {
 		return Result{Backup: backupDisplay}, ioError("replace target: %w", err)
 	}
-	built := w.store.Reload(current.EntryPath, snapshot.BuildOptions{})
+	built := w.store.Reload(entry, snapshot.BuildOptions{})
 	if built.Snapshot == nil {
 		if restoreErr := atomicWrite(path, before, info.Mode().Perm()); restoreErr != nil {
 			return Result{Build: built, Backup: backupDisplay}, ioError("restore target after validation failure: %w", restoreErr)
 		}
-		if rollback := w.store.Reload(current.EntryPath, snapshot.BuildOptions{}); rollback.Snapshot == nil {
+		if rollback := w.store.Reload(entry, snapshot.BuildOptions{}); rollback.Snapshot == nil && !repair {
 			if rollback.Err != nil {
 				return Result{Build: built, Backup: backupDisplay}, fmt.Errorf("%w: rollback reload failed: %w", ErrValidation, rollback.Err)
 			}
@@ -172,6 +206,32 @@ func (w *Writer) publish(current *snapshot.Snapshot, target, path string, before
 		}
 	}
 	return result, nil
+}
+
+// Reserve the name in the same operation that creates the backup. Even a
+// dangling symlink or a concurrent writer must count as an occupied slot.
+func writeBackup(path string, data []byte, mode os.FileMode) (string, error) {
+	for index := 0; ; index++ {
+		suffix := ".orangecount.bak"
+		if index > 0 {
+			suffix += fmt.Sprintf(".%d", index)
+		}
+		f, err := os.OpenFile(path+suffix, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if _, err = f.Write(data); err == nil {
+			err = f.Sync()
+		}
+		if err = errors.Join(err, f.Close()); err != nil {
+			_ = os.Remove(path + suffix)
+			return "", err
+		}
+		return suffix, nil
+	}
 }
 
 func atomicWrite(path string, content []byte, mode os.FileMode) error {

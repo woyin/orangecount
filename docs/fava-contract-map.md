@@ -162,7 +162,7 @@ fixture has not yet been implemented.
 | Route/state | any page load; bootstrap |
 | Request shape | GET, no params; full-page load only |
 | Go owner | `internal/web` bootstrap adapter over `internal/snapshot.Store.Current()` + `internal/report` |
-| Semantic rule | v3 authority; no plugin execution; snapshot may be stale but never partial |
+| Semantic rule | v3 authority; no Python plugin execution by product design; snapshot may be stale but never partial |
 | Response adaptation | exact `LedgerData` validator fields; `{data, mtime}` envelope |
 | Tests | `internal/web` contract fixture; `web` frontend `initialiseLedgerData` corpus |
 | Provenance | rewrite (bootstrap is a new OrangeCount DTO) |

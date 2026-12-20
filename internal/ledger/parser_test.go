@@ -15,6 +15,18 @@ import (
 	"orangecount/internal/source"
 )
 
+func TestOrgHeadings(t *testing.T) {
+	file, bag := ParseText("main.bean", []byte("* Options\n** Tax ; \"unclosed\n*NoSpace\r\n2000-01-01 open Assets:Cash\n"))
+	if bag.HasErrors() || len(file.Directives) != 1 || len(file.Comments) != 3 {
+		t.Fatalf("headings: %v, comments %v", bag.All(), file.Comments)
+	}
+	for _, text := range []string{"*\n", " * invalid\n"} {
+		if _, bag := ParseText("main.bean", []byte(text)); !bag.HasErrors() {
+			t.Errorf("unexpected heading %q", text)
+		}
+	}
+}
+
 func TestParseCoreDirectivesAndTransaction(t *testing.T) {
 	text := `option "title" "Demo"
 plugin "example.plugin" "cfg"

@@ -103,7 +103,7 @@ type inventoryGolden struct {
 // location implements the capability.
 func CheckInventoryGolden(root string) (InventoryParity, error) {
 	report := InventoryParity{Results: make([]InventoryResult, 0), Failures: make([]InventoryFailure, 0)}
-	root, err := filepath.Abs(root)
+	root, err := canonicalCorpusPath(root)
 	if err != nil {
 		return report, err
 	}

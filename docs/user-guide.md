@@ -2,7 +2,7 @@
 
 这份文档面向**账本使用者**：你想校验一个 Beancount 账本、查一个数字、看一张报表、记一笔账、或者把账本交给别的工具。全部按"我想做什么"组织，每条命令都在这台机器上实测过。
 
-如果你要改代码，看 [development.md](development.md)。想了解 Fava 界面移植和对齐范围，看 [fava-acceptance-matrix.md](fava-acceptance-matrix.md)。规划模块单独有一篇 [planning-user-guide.md](planning-user-guide.md)。
+参阅 [构建与兼容性检查](../README.md#compatibility-checks)、[Fava 功能对照](fava-contract-map.md) 和 [规划指南](planning-user-guide.md)。
 
 ---
 
@@ -16,7 +16,7 @@
 | 写入 | 网页工作台里新增/编辑条目、快速录入、导入，带备份和回滚 |
 | 导出 | 导出纯 Beancount v3 源快照给 Fava 等工具；查询结果导出 XLSX/ODS |
 
-**不能做**：不执行 Python plugin，不联网取价，不做税务申报，不替你决定账务处理。
+**产品边界**：OrangeCount 是 Go 原生的单二进制程序，不执行 Python plugin。插件效果需要迁移为标准账本指令、Go 原生导入器或 OrangeCount 写入流程。它也不联网取价，不做税务申报，不替你决定账务处理。
 
 核心设计：**你手写的 `.bean` 是唯一真相**。没有隐藏数据库，报表全部由源文件现算。
 
@@ -111,7 +111,7 @@ orangecount help --locale zh-CN diagnostics/E-EVAL-ACCOUNT
 
 ## 6. 会计语义：legacy 与 v3
 
-**这一条最容易踩。** `check`、`query`、`serve`、`export` 都有 `--semantics` 参数，**默认是 `legacy`**。
+`check`、`query`、`serve`、`export` 默认使用 `v3`。从旧版升级前，请先对比持仓成本、收益和余额。
 
 | 配置 | 适用 |
 | --- | --- |
@@ -126,7 +126,7 @@ orangecount compare-semantics --details main.bean            # 逐条明细
 orangecount compare-semantics --fail-on-change main.bean     # 有差异退出 1，可放进脚本
 ```
 
-**习惯**：所有命令都显式写 `--semantics v3`。忘了写会静默用 legacy。
+需要沿用旧口径时，给对应命令显式加 `--semantics legacy`。上述对比只检查 OrangeCount 内部两种模式。迁移前还要用官方 Beancount 独立核对重要金额。Python 插件会触发 `E-PLUGIN-UNSUPPORTED`。这是 Go 原生产品边界，不是待安装的 Python 运行时。请将插件产生的分录或校验规则迁移到标准账本指令、Go 原生导入器或 OrangeCount 写入流程。
 
 ---
 
@@ -195,12 +195,23 @@ orangecount serve --semantics v3 --locale zh-CN --addr 127.0.0.1:5100 main.bean
 
 | 参数 | 作用 |
 | --- | --- |
-| `--addr` | 只接受回环地址；写 `0.0.0.0` 会被拒绝 |
+| `--addr` | 只接受回环地址 |
+| `--repair` | 初次校验失败时打开受限修复页面 |
 | `--document-root` | 把票据目录指到账本目录之外 |
 | `--locale` | `en` 或 `zh-CN` |
 | `--sensitive-logs` | 只在本地排障时用，可能把账本内容打进日志 |
 
 先确认端口空闲：`lsof -iTCP:5100 -sTCP:LISTEN -n -P`，没输出就是空的。
+
+### 修复无法打开的账本
+
+```sh
+orangecount serve --repair --locale zh-CN main.bean
+```
+
+普通 `serve` 在初次校验失败时仍会退出。修复页面仅展示诊断和已加载文件，报表、导入及其他接口暂停。点击文件名后修改源码，选择“校验并保存”。整个账本通过校验后，工作台会在同目录备份原文件，保存成功后自动打开报表。第一次备份使用 `<文件名>.orangecount.bak`，已占用时依次尝试 `.bak.1`、`.bak.2`。备份不会自动清理，请留意磁盘空间。
+
+每次只能修改一个文件，切换文件会丢弃草稿。混合换行文件需要增删行、多个文件必须同时修改、入口文件不可读、编码损坏或表单超过 8 MiB 时，请使用外部编辑器。若其他程序已修改文件，先保留自己的草稿，再重新加载。
 
 ### 页面
 
@@ -372,11 +383,11 @@ orangecount export --semantics v3 -out /path/outside/the/ledger/book.bean main.b
 - 输出目录必须在账本入口目录**之外**。单文件可替换已有普通文件；有 include 的账本要输出到一个尚不存在的目录。
 - 替换单文件时，如果目标处不是上一次导出的产物，旧文件保留为 `<文件名>.orangecount.bak`，不会被删除。这样目标处无论是普通文件还是 Finder 替身，原内容都还在。
 - 重复导出到同一路径不会覆盖该备份：工具按 `<文件名>.orangecount.published` 判断目标是否仍是自己上次的输出。备份槽已被占用、又需要保留新的非导出内容时，导出会停止并提示你移走备份，而不是覆盖任何一方。
-- 拒绝无法在 v3 表达的账本：AVERAGE booking、Python plugin、未登记 option、list/map 元数据、本地化根名方案。
+- 拒绝无法在 Go 原生 v3 工作流中表达的账本：AVERAGE booking、Python plugin、未登记 option、list/map 元数据、本地化根名方案。Python plugin 属于明确的产品边界。
 - 发布前会把输出重新加载一遍并比对会计结果，所以拒绝时目标文件保持原样。
 - `option "account_root_scheme" "global"` 这一行会从快照里删掉，因为上游不认这个键。
 
-完整规则见 [source-export.md](source-export.md)。
+导出后可用官方 `bean-check` 校验目标文件。
 
 ### 把方言简写还原成标准 v3
 
@@ -393,7 +404,7 @@ orangecount dialectize -out /path/outside/the/ledger/book.bean main.bean
 | 现象 | 原因与处理 |
 | --- | --- |
 | `check` 无输出但退出码 1 | 有 error 级诊断但被 locale 或输出吞了？用 `--json` 看全量 |
-| 报表数字和命令行不一致 | `serve` 没加 `--semantics v3`，用的是 legacy |
+| 报表数字和命令行不一致 | 检查是否有一端指定了 `--semantics legacy`，再核对日期和账户筛选 |
 | 中文账户报 `E-EVAL-ACCOUNT` | 没加 `option "account_root_scheme"`，或值为 `global` |
 | 查询过滤 `^Assets` 查不到东西 | 账本用了本地化根名，得过滤 `资产`/`資產`/`資産`/`자산` |
 | `accounts.currency` 报 unknown column | 用了 typed 格式；改用 `--format csv` |
@@ -421,24 +432,10 @@ orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.b
 orangecount compare-semantics [--details] [--fail-on-change] main.bean
 
 # 工作台
-orangecount serve --semantics v3 [--locale zh-CN] [--addr 127.0.0.1:5100] \
+orangecount serve [--repair] [--semantics v3|legacy] [--locale zh-CN] [--addr 127.0.0.1:5100] \
   [--document-root DIR] [--sensitive-logs] main.bean
 
 # 导出纯 v3 快照 / 还原方言
 orangecount export --semantics v3 -out <目标> main.bean
 orangecount dialectize -out <目标> main.bean
 ```
-
----
-
-## 14. 给它加技能（Agent 用）
-
-仓库内置三个项目技能，供 pi 之类的编码助手自动调用：
-
-| 技能 | 干什么 | 触发例子 |
-| --- | --- | --- |
-| `orangecount-ledger` | 校验、诊断解读、查询、语义对比 | "帮我检查这个账本"、"这个报错怎么修"、"上个月支出多少" |
-| `orangecount-authoring` | 安全写入：新增/编辑条目、快速录入、导入 | "记一笔 28 元午饭"、"改一下这笔的金额" |
-| `orangecount-workbench` | 启动工作台、报表接口、XLSX/ODS、导出 v3 | "打开工作台"、"导出成表格"、"导出给 Fava" |
-
-放在 `.agents/skills/`，pi 启动时自动发现。手动调用：`/skill:orangecount-ledger`。

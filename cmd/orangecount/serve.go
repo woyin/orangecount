@@ -24,6 +24,7 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	buildOptions := semanticsFlag(fs)
+	repair := fs.Bool("repair", false, "open a restricted editor if initial validation fails")
 	locale := fs.String("locale", "en", "display locale (en or zh-CN)")
 	addr := fs.String("addr", defaultServeAddr, "loopback listen address")
 	sensitiveLogs := fs.Bool("sensitive-logs", false, "temporarily include sensitive diagnostic fields in local logs")
@@ -42,8 +43,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orangecount serve: expected exactly one entry ledger path")
 		return 2
 	}
-	entry, initial, code := serveInitialSnapshot(fs.Arg(0), *locale, stdout, stderr, *buildOptions)
-	if initial == nil {
+	entry, store, code := serveInitialSnapshot(fs.Arg(0), *locale, stdout, stderr, *buildOptions, *repair)
+	if store == nil {
 		return code
 	}
 	roots, err := source.NewDocumentRoots(documentRoots)
@@ -56,8 +57,11 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	store := snapshot.NewStore(initial.Snapshot)
-	server, serveDone, code := startServeLoop(ctx, store, roots, *addr, stdin, stderr)
+	config := web.Config{Store: store, DocumentRoots: roots, Addr: *addr, Version: version}
+	if store.Current() == nil {
+		config.RepairLocale = *locale
+	}
+	server, serveDone, code := startServeLoop(ctx, config, stdin, stderr)
 	if server == nil {
 		return code
 	}
@@ -75,20 +79,17 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func serveInitialSnapshot(entry, locale string, stdout, stderr io.Writer, options ...snapshot.BuildOptions) (string, *snapshot.BuildResult, int) {
-	var selected snapshot.BuildOptions
-	if len(options) > 0 {
-		selected = options[0]
-	}
-	initial := snapshot.BuildWithOptions(entry, selected)
+func serveInitialSnapshot(entry, locale string, stdout, stderr io.Writer, options snapshot.BuildOptions, repair bool) (string, *snapshot.Store, int) {
+	store := snapshot.NewStore(nil)
+	initial := store.Reload(entry, options)
 	if err := renderDiagnostics(stdout, locale, false, initial.Diagnostics); err != nil {
 		fmt.Fprintln(stderr, err)
 		return entry, nil, 1
 	}
-	if initial.Snapshot == nil || initial.Err != nil || hasDiagnosticErrors(initial.Diagnostics) {
+	if initial.Err != nil || initial.Graph == nil || (initial.Snapshot == nil && !repair) {
 		return entry, nil, 1
 	}
-	return entry, &initial, 0
+	return entry, store, 0
 }
 
 func watchLedger(ctx context.Context, store *snapshot.Store, entry string, pollInterval, debounce time.Duration, logger *logging.Logger) <-chan struct{} {
@@ -102,9 +103,9 @@ func watchLedger(ctx context.Context, store *snapshot.Store, entry string, pollI
 	return done
 }
 
-func startServeLoop(ctx context.Context, store *snapshot.Store, roots source.DocumentRoots, addr string, stdin io.Reader, stderr io.Writer) (*web.Server, <-chan error, int) {
+func startServeLoop(ctx context.Context, config web.Config, stdin io.Reader, stderr io.Writer) (*web.Server, <-chan error, int) {
 	for {
-		candidate, err := web.NewServer(web.Config{Store: store, DocumentRoots: roots, Addr: addr, Version: version})
+		candidate, err := web.NewServer(config)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return nil, nil, 2
@@ -120,7 +121,7 @@ func startServeLoop(ctx context.Context, store *snapshot.Store, roots source.Doc
 			return nil, nil, 0
 		}
 		if errors.Is(readyErr, syscall.EADDRINUSE) {
-			retry, promptErr := resolvePortConflict(addr, stdin, stderr)
+			retry, promptErr := resolvePortConflict(config.Addr, stdin, stderr)
 			if promptErr != nil {
 				fmt.Fprintln(stderr, promptErr)
 				return nil, nil, 1

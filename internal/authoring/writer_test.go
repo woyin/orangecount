@@ -107,6 +107,30 @@ func TestWriterRollsBackInvalidLedger(t *testing.T) {
 	}
 }
 
+func TestWriterKeepsEarlierBackups(t *testing.T) {
+	writer, store, path, id := writerFixture(t)
+	first, _ := Append("main.bean", `2000-01-02 note Assets:Cash "one"`)
+	result, err := writer.Publish(id, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _ := Append("main.bean", `2000-01-03 note Assets:Cash "two"`)
+	if _, err := writer.Publish(result.Build.Snapshot.ID, second); err != nil {
+		t.Fatal(err)
+	}
+	firstBackup, err := os.ReadFile(path + ".orangecount.bak")
+	if err != nil || !bytes.Equal(firstBackup, []byte(validLedger)) {
+		t.Fatalf("first backup=%q err=%v", firstBackup, err)
+	}
+	secondBackup, err := os.ReadFile(path + ".orangecount.bak.1")
+	if err != nil || !bytes.Contains(secondBackup, []byte(`"one"`)) {
+		t.Fatalf("second backup=%q err=%v", secondBackup, err)
+	}
+	if store.Current() == nil {
+		t.Fatal("publication was not retained")
+	}
+}
+
 func TestWriterPublishesFullReplacement(t *testing.T) {
 	writer, store, path, id := writerFixture(t)
 	replacement := validLedger + "2000-01-02 note Assets:Cash \"replacement\"\n"

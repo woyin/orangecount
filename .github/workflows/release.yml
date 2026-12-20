@@ -16,7 +16,10 @@ permissions:
   contents: write
 
 jobs:
+  compatibility:
+    uses: ./.github/workflows/compatibility.yml
   build:
+    needs: compatibility
     name: build ${{ matrix.goos }}/${{ matrix.goarch }}
     runs-on: ubuntu-latest
     strategy:

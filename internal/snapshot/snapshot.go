@@ -297,6 +297,17 @@ func (s *Store) LatestGraph() *source.Graph {
 	return s.attempted
 }
 
+// RepairView captures the rejected graph and its evaluation profile together.
+// The revision covers every file, including files other than the editor target.
+func (s *Store) RepairView() (*source.Graph, string, BuildOptions) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current != nil || s.attempted == nil {
+		return nil, "", BuildOptions{}
+	}
+	return s.attempted, snapshotIDWithOptions(s.attempted, s.options), s.options
+}
+
 // Publish atomically installs a candidate snapshot plus its diagnostics;
 // false means nothing changed (nil receiver or candidate).
 func (s *Store) Publish(candidate *Snapshot, diagnostics []diagnostic.Diagnostic) bool {

@@ -13,11 +13,7 @@ Planning 是 OrangeCount 里的一个**保守可支配资金规划**模块。它
 
 它不替你做决定，也不自动给你推荐“该买还是不该买”。它把所有假设明确列出来，由你来确认。
 
-官方概念见：
-
-- [financial-planning-design-plan.md](financial-planning-design-plan.md)：产品设计、计算规则、决策记录。
-- [ADR-0047](adr/0047-embed-planning-assumptions-in-the-ledger.md)：规划数据如何放进账本。
-- [ADR-0048](adr/0048-build-liquidity-planning-before-category-budgets.md)：为什么先做流动性规划，不做分类预算。
+规划数据保存在账本中。当前规划功能面向现金流预测，尚未覆盖 Fava 分类预算。
 
 ## 2. 核心概念
 
@@ -296,8 +292,7 @@ Planning 是 OrangeCount 里的一个**保守可支配资金规划**模块。它
 - 通知、提醒或自动转账；
 - 概率预测或外部 AI 评分。
 
-如果你需要机构文件的获取思路，可参考：
-[china-statement-export-research.md](china-statement-export-research.md)。
+机构流水可从银行或券商的官方客户端导出。
 
 ## 9. 一句话总结
 

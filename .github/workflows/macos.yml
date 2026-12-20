@@ -7,6 +7,8 @@ on:
 permissions:
   contents: read
 jobs:
+  compatibility:
+    uses: ./.github/workflows/compatibility.yml
   native:
     runs-on: macos-15
     timeout-minutes: 25
@@ -23,6 +25,10 @@ jobs:
           # required; the release artifact is the Go binary with the
           # transplanted web UI embedded.
           uname -m
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.11'
+      - run: uv sync --frozen --project tools/reference
       - name: Core gates (no Node required)
         run: make fmt vet test race license build
       - name: Strict pinned v3 accounting comparison and AVERAGE extension

@@ -17,18 +17,19 @@ local web workbench.
 To use it, read the [user guide](docs/user-guide.md): validate a ledger, run a
 query, read a report, record an entry, or export a portable v3 snapshot.
 
-Start with the [development roadmap](docs/implementation-plan.md) and the
-[compatibility plan](docs/beancount-complete-compatibility-plan-2026-10-02.md).
-The [query capability matrix](docs/query-capability-matrix.md) records which
-Beancount v3 and BQL behavior is verified, and
-[docs/development.md](docs/development.md) covers the build and gate workflow.
+## Upgrading from legacy accounting
 
-Coding assistants get three project skills for daily ledger work:
-`orangecount-ledger` (validate and query), `orangecount-authoring` (safe
-writes), and `orangecount-workbench` (reports, spreadsheets, export). They live
-in `.agents/skills/` and are discovered automatically.
+`check`, `query`, `serve` and `export` now default to `v3`. Before upgrading an
+existing ledger, run `orangecount compare-semantics --details main.bean` and
+review inventory costs, gains and balances. Use `--semantics legacy` to keep
+the previous calculation rules during migration. This comparison covers the
+two OrangeCount profiles. Verify important totals against Beancount separately.
 
-## v0.1 scope
+For an invalid ledger, `orangecount serve --repair main.bean` opens a restricted
+source editor. Reports and imports stay unavailable until the entire ledger
+validates. See the [recovery instructions](docs/user-guide.md#8-报表与工作台). The repair page keeps reports unavailable until the full ledger validates.
+
+## Scope
 
 The v0.1 implementation covers the v3 core syntax and accounting needed for a
 personal ledger, including:
@@ -49,23 +50,17 @@ does not change ledger semantics.
 
 ## Deliberate boundaries
 
-OrangeCount is not a drop-in replacement for every Beancount or Fava feature.
-In particular, v0.1 does not promise:
+OrangeCount is intentionally Go-native. It supports local, single-ledger
+workflows in a self-contained binary. Python plugins, Fava extensions and its
+HTTP API, automated bank or broker ingestion, Fava budgets and v2-only
+extensions are outside the product boundary. For differences in imports, error
+handling, filters and rendering, see the [Fava deviations](docs/fava-approved-deviations.md).
 
-- Python plugin execution or the Fava plugin ecosystem, or its HTTP API;
-- pixel-identical rendering: the standard Fava surface is reproduced functionally
-  (same pages, controls, workflows and outcomes) but not pixel for pixel. That
-  bounded difference is registered as FD-0011 in
-  [docs/fava-approved-deviations.md](docs/fava-approved-deviations.md), and the
-  measured difference is reported in
-  [docs/evidence/visual-parity-2026-10-28.md](docs/evidence/visual-parity-2026-10-28.md);
-- automated bank/broker ingestion, a budget model, a persistent database, or
-  unrestricted ledger mutation outside the reviewed authoring workflows; or
-- behavior for v2-only syntax or extensions outside the supported v3 core.
-
-Plugin declarations are preserved and reported as migration diagnostics; no
-plugin code is executed. Attachments are served only from explicitly supplied,
-normalized document roots.
+Python plugin declarations stop validation with `E-PLUGIN-UNSUPPORTED`. This
+is an intentional product boundary, not a missing Python runtime. Migrate the
+plugin effect into standard ledger directives, a Go-native importer or an
+OrangeCount authoring workflow before opening the workbench. Attachments are
+served only from explicitly supplied, normalized document roots.
 
 ## Requirements and build
 
@@ -85,28 +80,24 @@ make build     # bin/orangecount
 make fmt vet test race license build
 ```
 
-## Dialect superset
+## Compatibility checks
 
-OrangeCount accepts a superset of Beancount v3: valid v3 ledgers keep working,
-and dialect shorthand lines offer a terse two-posting form compiled into
-ordinary transactions at build time (ADR-0045).
-
-The superset claim is machine-checked rather than asserted:
+OrangeCount supports a tested subset of Beancount v3 plus shorthand entries.
+The [inventory](docs/compatibility/upstream-inventory.json) tracks individual
+capabilities. Use separate checks for combinations and actual accounting results.
 
 ```sh
-go run ./tools/paritygates          # all 366 upstream capabilities verified
-go run ./tools/paritygates -gate all # the six release gates
+make parity-full query-parity paritygates favagates
+make example-parity query-oracle-check  # requires uv and the locked reference environment
 ```
 
-All six gates pass. The gate 5 criterion about a real query flow is met by the
-native surface: `tools/statecapture` runs the Go query engine against a
-private ledger and its period results match the pinned oracle row for row. A
-clause whose subject is retired must not be deleted to make a gate green, so
-the gate still refuses any "inapplicable" claim that lacks a recorded
-product-owner approval.
+`example-parity` generates three multi-year ledgers with Beancount 3.2.3,
+checks them with the default CLI and compares normalized entries, inventories
+and monthly income and expense totals against Beancount and BeanQuery.
+The Fava gate checks contract and baseline artifacts. Browser interaction and
+pixel comparisons require separate runs.
 
-See [docs/parity-gates-2026-10-27.md](docs/parity-gates-2026-10-27.md) for the
-criteria, the three sub-clauses of gate 5, and their current, honest state.
+## Dialect shorthand
 
 ```text
 2026-08-12 28 CNY @WeChat -> @Food "美团" : 工作午餐 #food   full form
@@ -132,7 +123,7 @@ criteria, the three sub-clauses of gate 5, and their current, honest state.
   enforced by property tests. Targets must be outside the source directory;
   include graphs require a new output directory. Effective AVERAGE and
   unproven extensions are refused before publication. See
-  [safe source export](docs/source-export.md) for the supported subset.
+  the [export guide](docs/user-guide.md#11-导出) for the supported subset.
 
 ## Performance
 
@@ -195,9 +186,8 @@ supports their declared units/cost/sum overloads, and preserves empty inventorie
 The explicit v3 profile also expands file-local metadata stacks before date
 evaluation; typed metadata distinguishes posting and entry sources, including
 pad-generated values. The typed query subset also supports declared object inference, NULL tests,
-unary expressions and ordered short-circuit boolean evaluation. Remaining
-query signatures, numeric-context and native-workbench work are
-listed in the [query capability matrix](docs/query-capability-matrix.md).
+unary expressions and ordered short-circuit boolean evaluation. See the
+[query guide](docs/user-guide.md#7-查询) for format-specific behavior.
 
 ```sh
 go run ./cmd/orangecount query --format typed-json --semantics v3 \
@@ -224,7 +214,7 @@ The shorthand has two forms. The compact template form:
 ```
 
 expands using aliases and templates defined in your ledger as dated Beancount
-`custom` directives (see [ADR-0043](docs/adr/0043-version-the-ledger-embedded-quick-entry-profile.md)).
+`custom` directives.
 The explicit form:
 
 ```text
