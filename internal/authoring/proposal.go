@@ -31,6 +31,9 @@ type Entry struct {
 	Tags      []string  `json:"tags,omitempty"`
 	Links     []string  `json:"links,omitempty"`
 	Postings  []Posting `json:"postings,omitempty"`
+
+	// QuoteCurrency is the quote currency of a price entry; Currency is the priced commodity.
+	QuoteCurrency string `json:"quote_currency,omitempty"`
 }
 
 // Posting is one posting of a new transaction. An empty amount leaves the
@@ -76,6 +79,8 @@ func serializeEntry(entry Entry) (string, error) {
 		return serializeBalance(entry)
 	case "note":
 		return serializeNote(entry)
+	case "price":
+		return serializePrice(entry)
 	default:
 		return "", fmt.Errorf("unsupported entry type %q", entry.Type)
 	}
@@ -195,6 +200,20 @@ func serializeNote(entry Entry) (string, error) {
 		return "", fmt.Errorf("comment: %w", err)
 	}
 	return fmt.Sprintf("%s note %s %s", entry.Date, entry.Account, comment), nil
+}
+
+// serializePrice renders the standard `DATE price BASE RATE QUOTE` directive.
+func serializePrice(entry Entry) (string, error) {
+	if !addEntryCurrency.MatchString(entry.Currency) {
+		return "", fmt.Errorf("invalid currency %q", entry.Currency)
+	}
+	if !addEntryAmount.MatchString(entry.Amount) {
+		return "", fmt.Errorf("invalid amount %q", entry.Amount)
+	}
+	if !addEntryCurrency.MatchString(entry.QuoteCurrency) {
+		return "", fmt.Errorf("invalid quote currency %q", entry.QuoteCurrency)
+	}
+	return fmt.Sprintf("%s price %s %s %s", entry.Date, entry.Currency, entry.Amount, entry.QuoteCurrency), nil
 }
 
 // quoteBeancountString escapes the two characters a Beancount string cannot
