@@ -85,6 +85,7 @@ func (o priceOptions) spec() (pricesource.Spec, error) {
 		Base:     o.base,
 		Quote:    o.quote,
 		Date:     o.date,
+		Symbol:   strings.TrimSpace(o.symbol),
 		Product:  strings.TrimSpace(o.product),
 		Rate:     o.rate,
 		Quotes:   append([]pricesource.Quote(nil), o.quoteRows...),
