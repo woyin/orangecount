@@ -23,12 +23,16 @@ import (
 	"orangecount/internal/diagnostic"
 	"orangecount/internal/dialect"
 	"orangecount/internal/ledger"
+	"orangecount/internal/plugin"
 	"orangecount/internal/source"
 )
 
 // BuildOptions parameterizes evaluation when building a snapshot.
 type BuildOptions struct {
 	Evaluation ledger.EvalOptions
+	// Plugins is the immutable compiled-in plugin set bound into the snapshot
+	// identity. Its zero value is the empty plugin set.
+	Plugins plugin.PluginSet
 }
 
 // Snapshot is an immutable published ledger view. Its fields are read-only by
@@ -150,7 +154,8 @@ func snapshotIDWithOptions(graph *source.Graph, options BuildOptions) string {
 		Revision       string
 		Tolerance      string
 		InferTolerance bool
-	}{options.Evaluation.SemanticsProfile, options.Evaluation.SemanticsProfile.EvaluationRevision(), options.Evaluation.DefaultTolerance.String(), options.Evaluation.InferDecimalTolerance})
+		Plugins        string `json:"plugins,omitempty"`
+	}{options.Evaluation.SemanticsProfile, options.Evaluation.SemanticsProfile.EvaluationRevision(), options.Evaluation.DefaultTolerance.String(), options.Evaluation.InferDecimalTolerance, options.Plugins.Version()})
 	hash.Write(identity)
 	return hex.EncodeToString(hash.Sum(nil))[:16]
 }
