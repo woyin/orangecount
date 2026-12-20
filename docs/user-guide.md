@@ -428,6 +428,9 @@ orangecount help [--locale zh-CN] diagnostics/<CODE>
 # 查询
 orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.bean "<SQL>"
 
+# 核心报表
+orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] [--filter <FQL>] main.bean <report-name>
+
 # 语义对比
 orangecount compare-semantics [--details] [--fail-on-change] main.bean
 
