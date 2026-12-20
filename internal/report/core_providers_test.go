@@ -218,6 +218,44 @@ func TestCoreProvidersRejectInvalidParameters(t *testing.T) {
 	}
 }
 
+func TestCoreTrialBalanceProviderSupportsWebTreeCompatibilityView(t *testing.T) {
+	evaluation := evaluateReportText(t, "core-trial-tree.bean", coreReportFixture)
+	registry, err := NewCoreRegistry(*evaluation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := registry.Build(Request{Report: "trial-balance", Params: map[string]string{"view": "tree"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTree := TableFromQueryResult(TrialBalanceTree(*evaluation))
+	if !reflect.DeepEqual(tree.Tables[0].Fields, wantTree.Fields) || !reflect.DeepEqual(tree.Tables[0].Rows, wantTree.Rows) {
+		t.Fatalf("trial-balance tree view drifted from baseline\n got=%+v\nwant=%+v", tree.Tables[0], wantTree)
+	}
+	filtered, err := registry.Build(Request{Report: "trial-balance", Params: map[string]string{"view": "tree", "account": "Assets"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFiltered := TableFromQueryResult(Filter(TrialBalanceTree(*evaluation), Filters{Account: "Assets"}))
+	if !reflect.DeepEqual(filtered.Tables[0].Rows, wantFiltered.Rows) {
+		t.Fatalf("trial-balance tree view ignored filters: %+v", filtered.Tables[0].Rows)
+	}
+	flat, err := registry.Build(Request{Report: "trial-balance", Params: map[string]string{"view": "flat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFlat := TableFromQueryResult(TrialBalance(*evaluation))
+	if !reflect.DeepEqual(flat.Tables[0].Fields, wantFlat.Fields) || !reflect.DeepEqual(flat.Tables[0].Rows, wantFlat.Rows) {
+		t.Fatalf("trial-balance flat view drifted from baseline: %+v", flat.Tables[0])
+	}
+	if _, err := registry.Build(Request{Report: "trial-balance", Params: map[string]string{"view": "bogus"}}); err == nil || !strings.Contains(err.Error(), "unsupported view") {
+		t.Fatalf("invalid trial-balance view error=%v", err)
+	}
+	if _, err := registry.Build(Request{Report: "accounts", Params: map[string]string{"view": "tree"}}); err == nil || !strings.Contains(err.Error(), "unsupported parameter") {
+		t.Fatalf("view parameter accepted for accounts: %v", err)
+	}
+}
+
 func TestCoreProvidersKeepEvaluationUnchanged(t *testing.T) {
 	evaluation := evaluateReportText(t, "core-immutable.bean", coreReportFixture)
 	before := Accounts(*evaluation)

@@ -123,7 +123,33 @@ func buildStatisticsReport(evaluation ledger.Evaluation, request Request) (query
 }
 
 func buildTrialBalanceReport(evaluation ledger.Evaluation, request Request) (query.Result, error) {
-	return filteredCoreResult(evaluation, request, TrialBalance)
+	view := strings.ToLower(strings.TrimSpace(request.Param("view")))
+	switch view {
+	case "", "flat":
+		return filteredCoreResult(evaluation, stripCoreParam(request, "view"), TrialBalance)
+	case "tree":
+		// The web report contract keeps explicit ancestors for Fava-style
+		// hierarchy rendering; the flat baseline remains the default so CLI
+		// and existing consumers keep one row per account/currency.
+		return filteredCoreResult(evaluation, stripCoreParam(request, "view"), TrialBalanceTree)
+	default:
+		return query.Result{}, fmt.Errorf("unsupported view %q", request.Param("view"))
+	}
+}
+
+// stripCoreParam returns request without one provider-control parameter so the
+// shared parameter validator only sees report filter keys.
+func stripCoreParam(request Request, key string) Request {
+	if _, present := request.Params[key]; !present {
+		return request
+	}
+	params := make(map[string]string, len(request.Params)-1)
+	for name, value := range request.Params {
+		if name != key {
+			params[name] = value
+		}
+	}
+	return Request{Report: request.Report, Params: params}
 }
 
 // filteredCoreResult applies the shared global filters to one existing report

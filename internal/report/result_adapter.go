@@ -6,6 +6,8 @@
 package report
 
 import (
+	"fmt"
+
 	"orangecount/internal/ledger"
 	"orangecount/internal/query"
 )
@@ -71,6 +73,18 @@ func inferFieldKind(value any) FieldKind {
 	default:
 		return KindAny
 	}
+}
+
+// QueryResultFromReport adapts one single-table provider report back to the
+// legacy query.Result shape consumed by the web report API and Fava adapter.
+// Every core provider returns exactly one table; any other shape is rejected so
+// a provider contract change cannot silently drop tables at the compatibility
+// boundary.
+func QueryResultFromReport(value Report) (query.Result, error) {
+	if len(value.Tables) != 1 {
+		return query.Result{}, fmt.Errorf("report %q has %d tables, want 1", value.ID, len(value.Tables))
+	}
+	return QueryResultFromTable(value.Tables[0])
 }
 
 // QueryResultFromTable adapts a Table back to the existing query.Result shape

@@ -117,6 +117,28 @@ func TestQueryResultFromTableRoundTripsExactValues(t *testing.T) {
 	}
 }
 
+func TestQueryResultFromReportRequiresOneTableAndPreservesValues(t *testing.T) {
+	result := query.Result{
+		Columns: []string{"account", "balance"},
+		Rows: []query.Row{
+			{"account": "Assets:Cash", "balance": exactOneThird()},
+		},
+	}
+	report := Report{ID: "accounts", Tables: []Table{TableFromQueryResult(result)}}
+	converted, err := QueryResultFromReport(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(converted, result) {
+		t.Fatalf("converted=%#v want=%#v", converted, result)
+	}
+	for _, value := range []Report{{ID: "empty"}, {ID: "two", Tables: []Table{TableFromQueryResult(result), TableFromQueryResult(result)}}} {
+		if _, err := QueryResultFromReport(value); err == nil || !strings.Contains(err.Error(), "want 1") {
+			t.Fatalf("Report(%s) error=%v", value.ID, err)
+		}
+	}
+}
+
 func TestQueryResultFromTableRejectsMalformedTables(t *testing.T) {
 	cases := []struct {
 		name  string

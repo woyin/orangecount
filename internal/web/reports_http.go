@@ -88,6 +88,14 @@ func (s *Server) buildReport(r *http.Request, current *snapshot.Snapshot, name s
 		return query.Result{}, ledger.Evaluation{}, "", false, nil
 	}
 	evaluation := current.Evaluation()
+	if route.provider != "" && !(route.legacyWhen != nil && route.legacyWhen(r)) {
+		result, err := buildProviderReport(r, evaluation, route.provider)
+		if err != nil {
+			return query.Result{}, ledger.Evaluation{}, "", true, err
+		}
+		result = redactQueryPaths(result, current.Graph())
+		return result, evaluation, route.chart, true, nil
+	}
 	result, chartRoute, err := route.build(r, evaluation, current)
 	if err != nil {
 		return query.Result{}, ledger.Evaluation{}, "", true, err
@@ -108,40 +116,98 @@ func (s *Server) buildReport(r *http.Request, current *snapshot.Snapshot, name s
 	return result, evaluation, chartRoute, true, nil
 }
 
+// buildProviderReport builds one migrated report through the shared
+// internal/report core Provider registry and adapts the report IR back to the
+// legacy query.Result wire shape. Filtering happens inside the provider, so
+// the web layer only redacts display paths afterward.
+func buildProviderReport(r *http.Request, evaluation ledger.Evaluation, provider string) (query.Result, error) {
+	params, err := providerReportParams(r, provider)
+	if err != nil {
+		return query.Result{}, err
+	}
+	registry, err := report.NewCoreRegistry(evaluation)
+	if err != nil {
+		return query.Result{}, err
+	}
+	built, err := registry.Build(report.Request{Report: provider, Params: params})
+	if err != nil {
+		return query.Result{}, err
+	}
+	return report.QueryResultFromReport(built)
+}
+
+// providerReportParams maps the web query-string controls onto normalized
+// Provider Request parameters. Global filters are validated with the same edge
+// parser as legacy routes, relative time words resolve to explicit prefixes
+// because a provider build must stay deterministic, and trial balance asks
+// for the tree compatibility view that preserves the existing Fava hierarchy
+// columns.
+func providerReportParams(r *http.Request, provider string) (map[string]string, error) {
+	filters, err := globalReportFilters(r)
+	if err != nil {
+		return nil, err
+	}
+	params := map[string]string{}
+	if filters.Account != "" {
+		params["account"] = filters.Account
+	}
+	if filters.Text != "" {
+		params["filter"] = filters.Text
+	}
+	if filters.Period != "" {
+		params["period"] = filters.Period
+	}
+	rawTime := strings.TrimSpace(r.URL.Query().Get("time"))
+	switch rawTime {
+	case "", "all":
+	case "year", "month":
+		if filters.TimePrefix != "" {
+			params["time"] = filters.TimePrefix
+		}
+	default:
+		params["time"] = rawTime
+	}
+	switch provider {
+	case "journal":
+		for _, key := range []string{"from", "to", "flag", "kind", "payee", "narration", "tag", "link"} {
+			if value := strings.TrimSpace(r.URL.Query().Get(key)); value != "" {
+				params[key] = value
+			}
+		}
+	case "trial-balance":
+		params["view"] = "tree"
+	}
+	return params, nil
+}
+
 // reportRoute binds one report name to its builder and optional chart route.
-// The builder receives the raw request (for its filter parameters), the
-// evaluation, and the snapshot (for graph-backed reports).
+// When provider is set, the route is served by the internal/report core
+// Provider registry; build is then only the legacy fallback for request
+// variants (such as account interval views) listed by legacyWhen.
 type reportRoute struct {
-	aliases []string
-	chart   string
-	build   func(*http.Request, ledger.Evaluation, *snapshot.Snapshot) (query.Result, string, error)
+	aliases    []string
+	chart      string
+	provider   string
+	legacyWhen func(*http.Request) bool
+	build      func(*http.Request, ledger.Evaluation, *snapshot.Snapshot) (query.Result, string, error)
 }
 
 // reportRoutes is the single name table behind lookupReportRoute, so the
 // served set and the alias spellings cannot drift.
 var reportRoutes = []reportRoute{
-	{aliases: []string{"accounts", "account"}, chart: "accounts", build: func(r *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
+	{aliases: []string{"accounts", "account"}, chart: "accounts", provider: "accounts", legacyWhen: func(r *http.Request) bool {
+		view := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("r")))
+		return view == "changes" || view == "balances"
+	}, build: func(r *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
 		return accountReport(r, evaluation)
 	}},
-	{aliases: []string{"journal"}, build: func(r *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
-		from, to, err := journalDateRange(r)
-		if err != nil {
-			return query.Result{}, "", err
-		}
-		return report.JournalBetween(evaluation, from, to), "", nil
-	}},
-	// The web trial-balance report needs explicit ancestors for Fava-style
-	// hierarchy rendering. Keep report.TrialBalance flat for query-compatible
-	// consumers and use its tree variant only at this presentation boundary.
-	{aliases: []string{"trial-balance", "trial_balance", "trialbalance"}, chart: "trial-balance", build: func(_ *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
-		return report.TrialBalanceTree(evaluation), "trial-balance", nil
-	}},
-	{aliases: []string{"balance-sheet", "balance_sheet", "balancesheet"}, chart: "balance-sheet", build: func(_ *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
-		return report.BalanceSheet(evaluation), "balance-sheet", nil
-	}},
-	{aliases: []string{"income-statement", "income_statement", "incomestatement"}, chart: "income-statement", build: func(_ *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
-		return report.IncomeStatement(evaluation), "income-statement", nil
-	}},
+	{aliases: []string{"journal"}, provider: "journal"},
+	// The trial-balance provider keeps report.TrialBalance flat by default for
+	// query-compatible consumers; web requests select its tree compatibility
+	// view so Fava-style hierarchy columns stay unchanged.
+	{aliases: []string{"trial-balance", "trial_balance", "trialbalance"}, chart: "trial-balance", provider: "trial-balance"},
+	{aliases: []string{"balance-sheet", "balance_sheet", "balancesheet"}, chart: "balance-sheet", provider: "balance-sheet"},
+	{aliases: []string{"income-statement", "income_statement", "incomestatement"}, chart: "income-statement", provider: "income-statement"},
 	{aliases: []string{"holdings"}, build: func(r *http.Request, evaluation ledger.Evaluation, _ *snapshot.Snapshot) (query.Result, string, error) {
 		return holdingsReport(r, evaluation)
 	}},
