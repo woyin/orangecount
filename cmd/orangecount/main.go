@@ -35,6 +35,7 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stdout, "orangecount export -out FILE|DIR <entry.bean>")
 		fmt.Fprintln(stdout, "orangecount dialectize -out FILE|DIR <entry.bean>")
 		fmt.Fprintln(stdout, "orangecount price fetch|preview|apply --source manual|fixed|csv ... [--snapshot-id ID] [entry.bean]")
+		fmt.Fprintln(stdout, "orangecount plugin list|describe [name]")
 		fmt.Fprintln(stdout, "orangecount help [--locale en|zh-CN] diagnostics/<CODE>")
 		return 0
 	}
@@ -58,6 +59,8 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return runQuery(args[1:], stdout, stderr)
 	case "report":
 		return runReport(args[1:], stdout, stderr)
+	case "plugin":
+		return runPlugin(args[1:], stdout, stderr)
 	case "export":
 		return runExport(args[1:], stdout, stderr)
 	case "dialectize":

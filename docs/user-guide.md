@@ -416,7 +416,20 @@ orangecount dialectize -out /path/outside/the/ledger/book.bean main.bean
 
 ---
 
-## 13. 命令速查
+## 13. 内置插件
+
+OrangeCount 把内置能力显式登记为编译进二进制的 Go plugin，不执行 Python plugin，也不在运行时加载外部插件。清单是稳定的，可按名称查看：
+
+```sh
+orangecount plugin list
+orangecount plugin describe builtin.report.accounts
+```
+
+清单覆盖内置只读 validator、核心 report、离线 price source（csv/fixed/manual），以及 authoring（balance/note/price/transaction）和 importer（beancount/csv）能力。默认账本构建使用空 plugin set；内置 validator 是显式注册的可选能力，不会改变现有账本结果。
+
+---
+
+## 14. 命令速查
 
 ```sh
 # 校验
@@ -441,4 +454,8 @@ orangecount serve [--repair] [--semantics v3|legacy] [--locale zh-CN] [--addr 12
 # 导出纯 v3 快照 / 还原方言
 orangecount export --semantics v3 -out <目标> main.bean
 orangecount dialectize -out <目标> main.bean
+
+# 查看编译进二进制的内置插件清单
+orangecount plugin list
+orangecount plugin describe <plugin-name>
 ```

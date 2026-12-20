@@ -30,10 +30,25 @@ const (
 	// KindValidator plugins inspect a ledger and report diagnostics without
 	// changing evaluated state.
 	KindValidator Kind = "validator"
+	// KindReport plugins contribute read-only native report providers.
+	KindReport Kind = "report"
+	// KindPriceSource plugins contribute read-only offline price sources.
+	KindPriceSource Kind = "pricesource"
+	// KindAuthoring plugins contribute reviewed ledger-writing proposals.
+	KindAuthoring Kind = "authoring"
+	// KindImporter plugins contribute local ledger import adapters.
+	KindImporter Kind = "importer"
 )
 
 // Valid reports whether k is a kind this build understands.
-func (k Kind) Valid() bool { return k == KindValidator }
+func (k Kind) Valid() bool {
+	switch k {
+	case KindValidator, KindReport, KindPriceSource, KindAuthoring, KindImporter:
+		return true
+	default:
+		return false
+	}
+}
 
 // Capability declares a bounded permission claimed by a plugin descriptor.
 type Capability string
@@ -42,18 +57,23 @@ const (
 	// CapabilityReadOnly permits reading the loaded source and evaluated
 	// ledger and emitting diagnostics without mutating either.
 	CapabilityReadOnly Capability = "read-only"
+	// CapabilitySourceWrite permits reviewed writes to ledger source files.
+	CapabilitySourceWrite Capability = "source-write"
 )
 
 // Valid reports whether c is a capability this build understands.
-func (c Capability) Valid() bool { return c == CapabilityReadOnly }
+func (c Capability) Valid() bool {
+	return c == CapabilityReadOnly || c == CapabilitySourceWrite
+}
 
 // Descriptor identifies one compiled-in plugin and declares its kind, version,
 // and capabilities.
 type Descriptor struct {
-	Name         string
-	Version      string
-	Kind         Kind
-	Capabilities []Capability
+	Name         string       `json:"name"`
+	Version      string       `json:"version"`
+	Kind         Kind         `json:"kind"`
+	Capabilities []Capability `json:"capabilities"`
+	Description  string       `json:"description,omitempty"`
 }
 
 // Validate reports whether d is a well-formed descriptor supported by this
@@ -85,11 +105,21 @@ func normalizeDescriptor(d Descriptor) (Descriptor, error) {
 		}
 	}
 	sort.Slice(capabilities, func(i, j int) bool { return capabilities[i] < capabilities[j] })
-	if d.Kind == KindValidator && !seen[CapabilityReadOnly] {
-		return Descriptor{}, fmt.Errorf("%w: validator requires %s capability", ErrInvalidDescriptor, CapabilityReadOnly)
+	for _, required := range requiredCapabilities(d.Kind) {
+		if !seen[required] {
+			return Descriptor{}, fmt.Errorf("%w: %s plugin requires %s capability", ErrInvalidDescriptor, d.Kind, required)
+		}
 	}
 	d.Capabilities = capabilities
 	return d, nil
+}
+
+// requiredCapabilities returns the bounded permissions a kind must claim.
+func requiredCapabilities(kind Kind) []Capability {
+	if kind == KindAuthoring {
+		return []Capability{CapabilityReadOnly, CapabilitySourceWrite}
+	}
+	return []Capability{CapabilityReadOnly}
 }
 
 func validateToken(field, value string) error {
@@ -154,6 +184,9 @@ func (r *Registry) Register(descriptor Descriptor, validator Validator) error {
 	if normalized.Kind == KindValidator && validator == nil {
 		return fmt.Errorf("%w: validator is nil", ErrInvalidDescriptor)
 	}
+	if normalized.Kind != KindValidator && validator != nil {
+		return fmt.Errorf("%w: %s plugin does not accept a validator", ErrInvalidDescriptor, normalized.Kind)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.entries == nil {
@@ -171,7 +204,7 @@ func (r *Registry) Register(descriptor Descriptor, validator Validator) error {
 }
 
 func descriptorsEqual(a, b Descriptor) bool {
-	if a.Name != b.Name || a.Version != b.Version || a.Kind != b.Kind || len(a.Capabilities) != len(b.Capabilities) {
+	if a.Name != b.Name || a.Version != b.Version || a.Kind != b.Kind || a.Description != b.Description || len(a.Capabilities) != len(b.Capabilities) {
 		return false
 	}
 	for i := range a.Capabilities {
@@ -227,7 +260,7 @@ func (s PluginSet) Descriptors() []Descriptor {
 }
 
 // Validators returns the registered validator implementations in the same
-// order as Descriptors.
+// order as Descriptors. Entries for non-validator plugins are nil.
 func (s PluginSet) Validators() []Validator {
 	out := make([]Validator, len(s.entries))
 	for i, entry := range s.entries {
