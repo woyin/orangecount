@@ -6,13 +6,14 @@
 package web
 
 import (
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
-	"time"
 
 	"orangecount/internal/authoring"
 	"orangecount/internal/pricesource"
@@ -21,7 +22,9 @@ import (
 )
 
 type pricePreview struct {
+	Quote      pricesource.Quote
 	Entry      authoring.Entry
+	Directive  string
 	Target     string
 	SnapshotID string
 }
@@ -41,16 +44,18 @@ func newPricePreviewStore() *pricePreviewStore {
 }
 
 // Store stages a price preview and returns its single-use identifier. Expired
-// entries drop on write and, at capacity, the oldest entry is evicted.
+// entries drop on write and, at capacity, the oldest entry is evicted. Random
+// tokens keep identical concurrent previews from overwriting one another and
+// keep the staged quote bound to an unguessable identifier.
 func (s *pricePreviewStore) Store(preview pricePreview) string {
 	if s == nil {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(preview.Target + "\x00" + preview.SnapshotID + "\x00" +
-		preview.Entry.Date + "\x00" + preview.Entry.Currency + "\x00" +
-		preview.Entry.Amount + "\x00" + preview.Entry.QuoteCurrency + "\x00" +
-		time.Now().String()))
-	id := hex.EncodeToString(sum[:])[:16]
+	var token [16]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return ""
+	}
+	id := hex.EncodeToString(token[:])
 	s.store.Store(id, preview)
 	return id
 }
@@ -192,7 +197,13 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	previewID := s.pricePreviews.Store(pricePreview{Entry: entry, Target: target, SnapshotID: current.ID})
+	previewID := s.pricePreviews.Store(pricePreview{
+		Quote: quote, Entry: entry, Directive: directive, Target: target, SnapshotID: current.ID,
+	})
+	if previewID == "" {
+		writeAPIError(w, http.StatusInternalServerError, "failed to allocate price preview token")
+		return
+	}
 	writeJSON(w, pricePreviewResponse{
 		Valid: true, PreviewID: previewID, Token: previewID, SnapshotID: current.ID,
 		Target: target, Quote: quote, Entry: entry, Directive: directive,
@@ -235,10 +246,14 @@ func (s *Server) handlePriceCommit(w http.ResponseWriter, r *http.Request, curre
 		writeAPIError(w, http.StatusBadRequest, "target file is no longer in the ledger include graph")
 		return
 	}
-	serialized, err := authoring.SerializeEntries([]authoring.Entry{preview.Entry})
-	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
-		return
+	serialized := preview.Directive
+	if serialized == "" {
+		var serializeErr error
+		serialized, serializeErr = authoring.SerializeEntries([]authoring.Entry{preview.Entry})
+		if serializeErr != nil {
+			writeAPIError(w, http.StatusBadRequest, serializeErr.Error())
+			return
+		}
 	}
 	change, err := authoring.Append(display, serialized)
 	if err != nil {
@@ -255,12 +270,14 @@ func (s *Server) handlePriceCommit(w http.ResponseWriter, r *http.Request, curre
 		return
 	}
 	writeJSON(w, struct {
-		Published  bool   `json:"published"`
-		SnapshotID string `json:"snapshot_id"`
-		Backup     string `json:"backup"`
-		Target     string `json:"target"`
-		Directive  string `json:"directive"`
-	}{Published: true, SnapshotID: result.Build.Snapshot.ID, Backup: result.Backup, Target: display, Directive: serialized})
+		Published  bool              `json:"published"`
+		SnapshotID string            `json:"snapshot_id"`
+		Backup     string            `json:"backup"`
+		Target     string            `json:"target"`
+		Directive  string            `json:"directive"`
+		Quote      pricesource.Quote `json:"quote"`
+		Entry      authoring.Entry   `json:"entry"`
+	}{Published: true, SnapshotID: result.Build.Snapshot.ID, Backup: result.Backup, Target: display, Directive: serialized, Quote: preview.Quote, Entry: preview.Entry})
 }
 
 func resolvePriceTarget(graph *source.Graph, requested string) (string, error) {
@@ -285,6 +302,11 @@ func validateWebPriceSpec(spec pricesource.Spec) error {
 	return nil
 }
 
+var upstreamHTTPStatusPattern = regexp.MustCompile(`HTTP ([45][0-9]{2})\b`)
+
+// writePriceSourceError maps provider failures onto Web API statuses. Upstream
+// rate limiting stays 429 so callers can back off; other upstream HTTP
+// failures become 502 instead of leaking upstream 4xx/5xx semantics.
 func writePriceSourceError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
@@ -296,6 +318,29 @@ func writePriceSourceError(w http.ResponseWriter, err error) {
 		errors.Is(err, pricesource.ErrInvalidDecimal),
 		errors.Is(err, pricesource.ErrInvalidRate):
 		status = http.StatusBadRequest
+	default:
+		if upstream, ok := upstreamHTTPStatus(err); ok {
+			if upstream == http.StatusTooManyRequests {
+				status = http.StatusTooManyRequests
+			} else {
+				status = http.StatusBadGateway
+			}
+		}
 	}
 	writeAPIError(w, status, err.Error())
+}
+
+func upstreamHTTPStatus(err error) (int, bool) {
+	if err == nil {
+		return 0, false
+	}
+	match := upstreamHTTPStatusPattern.FindStringSubmatch(err.Error())
+	if len(match) != 2 {
+		return 0, false
+	}
+	status, convErr := strconv.Atoi(match[1])
+	if convErr != nil {
+		return 0, false
+	}
+	return status, true
 }

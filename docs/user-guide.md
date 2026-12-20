@@ -296,9 +296,9 @@ curl -s http://127.0.0.1:5100/api/v1/import/commit \
 
 #### 价格接口
 
-价格源与 CLI 的 `price` 命令共享同一套 Go 实现：离线 `manual`、`fixed`、`csv`，以及显式在线源 `ecb`、实验性 `eastmoney`、实验性 `yahoo`。`GET /api/v1/prices` 返回当前可用 source 列表和 `snapshot_id`（若有）。
+价格源与 CLI 的 `price` 命令共享同一套 Go 实现：离线 `manual`、`fixed`、`csv`，以及显式在线源 `ecb`、实验性 `eastmoney`、实验性 `yahoo` 和 `sge`。`GET /api/v1/prices` 返回当前可用 source 列表和 `snapshot_id`（若有）。
 
-`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）、`csv` 文本（`csv`）、`symbol`（`yahoo`）或 `endpoint`（在线源，用于测试或镜像）；返回 `{"quote":{...}}`。
+`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）、`csv` 文本（`csv`）、`symbol`（`yahoo`）或 `product`（`sge`）；返回 `{"quote":{...}}`。在线源在 Web API 中始终使用官方默认 endpoint，传入非空 `endpoint` 会以 400 拒绝（`endpoint` 覆盖只保留给 CLI 的测试或镜像场景）。上游返回 429 时 Web API 返回 429；其他上游 HTTP 失败（含 5xx）统一返回 502。
 
 ```sh
 curl -s http://127.0.0.1:5100/api/v1/prices/fetch \
@@ -306,7 +306,7 @@ curl -s http://127.0.0.1:5100/api/v1/prices/fetch \
   -d '{"source":"fixed","base":"EUR","quote":"USD","date":"2026-08-06","rate":"1.10"}'
 ```
 
-`POST /api/v1/prices/preview` 额外接收 `target`（include 图中的显示路径，默认入口文件）和 `expected_snapshot_id`，返回 `valid`、`preview_id`/`token`、`snapshot_id`、`target`、`quote`、`entry`、`directive`，不写账本。`POST /api/v1/prices/commit` 接收 `preview_id`（或 `token`）与 `expected_snapshot_id`（或 `snapshot_id`），校验预览与当前快照一致后原子追加 `price` 指令、保留备份并全量重新校验。预览单次使用且会过期，快照变化返回 409。
+`POST /api/v1/prices/preview` 额外接收 `target`（include 图中的显示路径，默认入口文件）和 `expected_snapshot_id`，返回 `valid`、`preview_id`/`token`、`snapshot_id`、`target`、`quote`、`entry`、`directive`，不写账本。`POST /api/v1/prices/commit` 接收 `preview_id`（或 `token`）与 `expected_snapshot_id`（或 `snapshot_id`），校验预览与当前快照一致后原子追加 `price` 指令、保留备份并全量重新校验，返回 `published`、`snapshot_id`、`backup`、`target`、`directive`、`quote`、`entry`。预览 token 是单次使用、30 分钟过期且绑定预览时的快照和确切报价；提交不会重新访问上游，因此上游报价在预览后变化也不会漂移。同一 token 的并发提交只有一个成功；重复、过期或未知 token 返回 404，快照变化返回 409。
 
 ```sh
 curl -s http://127.0.0.1:5100/api/v1/prices/preview \
@@ -582,7 +582,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - 请求约定：`--base` 必须是 `FUND_` 加 6 位基金代码的 Beancount 商品名（如 `FUND_110022`、`FUND_019305`），`--quote` 必须是 `CNY`。返回的 `quote.date` 是不晚于请求日期的最近净值日期（`FSRQ`），`quote.rate` 是该日单位净值 `DWJZ`。
 - 上游字段：请求 `fundCode`（6 位代码）、`pageIndex=1`、`pageSize=20`、`startDate=`、`endDate=<请求日期>`，并发送 `Referer: https://fundf10.eastmoney.com/`（缺少该请求头时上游返回 `ErrCode=-999`）。响应要求 `ErrCode=0`，净值取 `Data.LSJZList[].FSRQ` 与 `Data.LSJZList[].DWJZ`。
 - 限制：只支持单位净值型基金；货币基金/收益展示型基金（`Data.FundType=005` 或 `Data.SYType` 非空）会以无可用报价拒绝。MVP 不处理累计净值、分红拆分调整、费率、份额确认日或非 CNY 计价，也不会自动写入账本；写入仍走 `price preview/apply` 的复核流程。
-- 行为：429/5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），4xx 不重试；成功报价仅在当前 Go source 实例内缓存，CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖 `ecb` 或 `eastmoney` 的地址，用于测试或本地镜像，不会改变默认地址或自动启用在线源。
+- 行为：429/5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），4xx 不重试；成功报价仅在当前 Go source 实例内缓存，CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖 `ecb`、`eastmoney`、`yahoo` 或 `sge` 的地址，用于测试或本地镜像，不会改变默认地址或自动启用在线源。
 
 ### 实验性在线源 `yahoo`（海外股票和 ETF）
 
