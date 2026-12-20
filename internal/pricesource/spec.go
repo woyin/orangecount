@@ -16,6 +16,7 @@ import (
 type Spec struct {
 	Kind     string  `json:"source"`
 	Name     string  `json:"name,omitempty"`
+	Symbol   string  `json:"symbol,omitempty"`
 	Base     string  `json:"base"`
 	Quote    string  `json:"quote"`
 	Date     string  `json:"date"`
@@ -36,7 +37,7 @@ func (s Spec) Source() (Source, Request, error) {
 	name := strings.TrimSpace(s.Name)
 	switch kind {
 	case "":
-		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, or eastmoney)", ErrInvalidSource)
+		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, eastmoney, or yahoo)", ErrInvalidSource)
 	case "fixed":
 		if name == "" {
 			name = "fixed"
@@ -67,8 +68,14 @@ func (s Spec) Source() (Source, Request, error) {
 		}
 		source, err := NewEastmoneyFund(name, s.Endpoint, nil)
 		return source, request, err
+	case "yahoo":
+		if name == "" {
+			name = "yahoo"
+		}
+		source, err := NewYahoo(name, s.Symbol, s.Endpoint, nil)
+		return source, request, err
 	default:
-		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, or eastmoney)", ErrInvalidSource, s.Kind)
+		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, eastmoney, or yahoo)", ErrInvalidSource, s.Kind)
 	}
 }
 

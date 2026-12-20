@@ -50,6 +50,7 @@ type priceOptions struct {
 	base       string
 	quote      string
 	date       string
+	symbol     string
 	rate       string
 	csvPath    string
 	quoteRows  priceQuoteRows
@@ -59,14 +60,15 @@ type priceOptions struct {
 }
 
 func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
-	fs.StringVar(&options.source, "source", "", "price source: manual, fixed, csv, ecb, or eastmoney (experimental)")
+	fs.StringVar(&options.source, "source", "", "price source: manual, fixed, csv, ecb, eastmoney, or yahoo")
 	fs.StringVar(&options.name, "name", "", "source name (optional)")
 	fs.StringVar(&options.base, "base", "", "base currency")
 	fs.StringVar(&options.quote, "quote", "", "quote currency")
 	fs.StringVar(&options.date, "date", "", "valuation date (YYYY-MM-DD)")
 	fs.StringVar(&options.rate, "rate", "", "fixed rate for the fixed source")
 	fs.StringVar(&options.csvPath, "csv", "", "CSV price file for the csv source")
-	fs.StringVar(&options.endpoint, "endpoint", "", "online price source endpoint override for ecb or eastmoney")
+	fs.StringVar(&options.endpoint, "endpoint", "", "online price source endpoint override for ecb, eastmoney, or yahoo")
+	fs.StringVar(&options.symbol, "symbol", "", "Yahoo chart symbol (for example AAPL)")
 	fs.Var(&options.quoteRows, "quote-row", "manual quote row DATE,BASE,QUOTE,RATE (repeatable)")
 }
 
@@ -97,8 +99,16 @@ func (o priceOptions) spec() (pricesource.Spec, error) {
 	if path != "" {
 		return spec, fmt.Errorf("--csv is only valid with --source csv")
 	}
-	if strings.TrimSpace(o.endpoint) != "" && kind != "ecb" && kind != "eastmoney" {
-		return spec, fmt.Errorf("--endpoint is only valid with --source ecb or --source eastmoney")
+	if strings.TrimSpace(o.endpoint) != "" && kind != "ecb" && kind != "eastmoney" && kind != "yahoo" {
+		return spec, fmt.Errorf("--endpoint is only valid with --source ecb, eastmoney, or yahoo")
+	}
+	symbol := strings.TrimSpace(o.symbol)
+	if kind == "yahoo" {
+		if symbol == "" {
+			return spec, fmt.Errorf("yahoo source requires --symbol SYMBOL")
+		}
+	} else if symbol != "" {
+		return spec, fmt.Errorf("--symbol is only valid with --source yahoo")
 	}
 	return spec, nil
 }

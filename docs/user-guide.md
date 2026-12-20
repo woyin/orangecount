@@ -296,9 +296,9 @@ curl -s http://127.0.0.1:5100/api/v1/import/commit \
 
 #### 价格接口
 
-价格源与 CLI 的 `price` 命令共享同一套 Go 实现：离线 `manual`、`fixed`、`csv`，以及显式在线源 `ecb` 和实验性 `eastmoney`。`GET /api/v1/prices` 返回离线 `sources` 列表和当前 `snapshot_id`（若有）。
+价格源与 CLI 的 `price` 命令共享同一套 Go 实现：离线 `manual`、`fixed`、`csv`，以及显式在线源 `ecb`、实验性 `eastmoney`、实验性 `yahoo`。`GET /api/v1/prices` 返回当前可用 source 列表和 `snapshot_id`（若有）。
 
-`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）、`csv` 文本（`csv`）或 `endpoint`（`ecb`/`eastmoney`，用于测试或镜像）；返回 `{"quote":{...}}`。
+`POST /api/v1/prices/fetch` 接收价格源参数：`source`、`base`、`quote`、`date`，按来源附带 `rate`（`fixed`）、`quotes` 数组（`manual`）、`csv` 文本（`csv`）、`symbol`（`yahoo`）或 `endpoint`（在线源，用于测试或镜像）；返回 `{"quote":{...}}`。
 
 ```sh
 curl -s http://127.0.0.1:5100/api/v1/prices/fetch \
@@ -500,7 +500,7 @@ orangecount plugin describe builtin.report.accounts
 | --- | --- |
 | `validator` | `builtin.validator.core`（只读校验基线，显式注册的可选能力） |
 | `report` | `builtin.report.<id>`：accounts、balance-sheet、commodities、documents、events、holdings、income-statement、journal、prices、statistics、trial-balance |
-| `pricesource` | `builtin.pricesource.csv`、`builtin.pricesource.fixed`、`builtin.pricesource.manual` |
+| `pricesource` | `builtin.pricesource.csv`、`builtin.pricesource.eastmoney`、`builtin.pricesource.ecb`、`builtin.pricesource.fixed`、`builtin.pricesource.manual`、`builtin.pricesource.yahoo` |
 | `authoring` | `builtin.authoring.balance`、`builtin.authoring.note`、`builtin.authoring.price`、`builtin.authoring.transaction` |
 | `importer` | `builtin.importer.beancount`、`builtin.importer.csv` |
 
@@ -573,6 +573,15 @@ orangecount price fetch --source eastmoney --base FUND_019305 --quote CNY --date
 - 限制：只支持单位净值型基金；货币基金/收益展示型基金（`Data.FundType=005` 或 `Data.SYType` 非空）会以无可用报价拒绝。MVP 不处理累计净值、分红拆分调整、费率、份额确认日或非 CNY 计价，也不会自动写入账本；写入仍走 `price preview/apply` 的复核流程。
 - 行为：429/5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），4xx 不重试；成功报价仅在当前 Go source 实例内缓存，CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖 `ecb` 或 `eastmoney` 的地址，用于测试或本地镜像，不会改变默认地址或自动启用在线源。
 
+### 实验性在线源 `yahoo`（海外股票和 ETF）
+
+`yahoo` 使用 Yahoo Finance chart JSON endpoint 读取指定 symbol 在请求日期的日线 `close`。`--symbol` 是 Yahoo 代码，`--base` 和 `--quote` 是写入账本的商品和报价币种标签，不从响应元数据自动推断。它是显式 experimental source，默认不会联网。接口没有在本项目中承诺 SLA，可能限流或变更。
+
+- 默认 endpoint 是 `https://query1.finance.yahoo.com/v8/finance/chart`。可用 `--endpoint` 指向测试服务或镜像。
+- MVP 使用 `interval=1d`，按 UTC 日期匹配时间戳，只取 `close`。
+- 不自动使用 adjusted close，也不自动做汇率换算。
+- 网络错误、非 2xx、缺少日期、缺少 close 或非严格正十进制会失败。
+
 ### 预览与提交
 
 `price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。`preview` 只读，不写账本、不产生备份：
@@ -607,10 +616,10 @@ orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.b
 # 核心报表
 orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] [--filter <FQL>] main.bean <report-name>
 
-# 价格：查看报价、预览和提交（eastmoney 为实验性在线源）
-orangecount price fetch --source manual|fixed|csv|ecb|eastmoney --base <币种或 FUND_XXXXXX> --quote <币种> --date <YYYY-MM-DD> [来源参数]
-orangecount price preview --source manual|fixed|csv|ecb|eastmoney ... [--target <文件>] main.bean
-orangecount price apply --source manual|fixed|csv|ecb|eastmoney ... --snapshot-id <ID> [--target <文件>] main.bean
+# 价格：查看报价、预览和提交
+orangecount price fetch --source manual|fixed|csv|ecb|eastmoney|yahoo --base <币种或商品> --quote <币种> --date <YYYY-MM-DD> [来源参数]
+orangecount price preview --source manual|fixed|csv|ecb|eastmoney|yahoo ... [--target <文件>] main.bean
+orangecount price apply --source manual|fixed|csv|ecb|eastmoney|yahoo ... --snapshot-id <ID> [--target <文件>] main.bean
 
 # 语义对比
 orangecount compare-semantics [--details] [--fail-on-change] main.bean
