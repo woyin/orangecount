@@ -550,7 +550,7 @@ orangecount report --format csv --from 2026-01-01 --to 2026-01-31 main.bean jour
 
 ## 15. 价格 CLI（离线与实验性在线源）
 
-`manual`、`fixed`、`csv` 只读本地数据，不发起网络请求。`ecb` 与 `eastmoney` 是显式选择的在线源：不传 `--source` 时不会访问网络，默认账本行为不变；其他未列出的来源（如 `http`）会被拒绝。
+`manual`、`fixed`、`csv` 只读本地数据，不发起网络请求。`ecb`、`eastmoney`、`yahoo` 和 `sge` 是显式选择的在线源：不传 `--source` 时不会访问网络，默认账本行为不变；其他未列出的来源（如 `http`）会被拒绝。
 
 ```sh
 orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
@@ -558,6 +558,8 @@ orangecount price fetch --source manual --base USD --quote EUR --date 2026-01-20
   --quote-row 2026-01-01,USD,EUR,0.90 --quote-row 2026-01-15,USD,EUR,0.91
 orangecount price fetch --source csv --base USD --quote EUR --date 2026-02-15 --csv prices.csv
 orangecount price fetch --source eastmoney --base FUND_019305 --quote CNY --date 2026-12-18
+orangecount price fetch --source yahoo --symbol AAPL --base AAPL --quote USD --date 2026-08-06
+orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY --date 2026-12-18
 ```
 
 - `fixed` 只回答配置的那一对币种，返回请求日期上的固定汇率；`manual` 和 `csv` 选择请求日期当天或之前最近的一条报价。
@@ -582,9 +584,13 @@ orangecount price fetch --source eastmoney --base FUND_019305 --quote CNY --date
 - 不自动使用 adjusted close，也不自动做汇率换算。
 - 网络错误、非 2xx、缺少日期、缺少 close 或非严格正十进制会失败。
 
+### 在线源 `sge`（上海黄金交易所）
+
+`sge` 从上海黄金交易所官方历史行情或上海金基准价页面读取 CNY/克报价。`--product` 可指定 `AU9999` 或 `SHAU`，默认使用 `--base`。页面结构变化会导致解析失败，写入仍然必须经过 preview/apply。
+
 ### 预览与提交
 
-`price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。`preview` 只读，不写账本、不产生备份：
+`price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。在线源的 apply 建议同时传入 preview 输出的 `--expected-directive`，防止 preview 与 apply 期间报价发生漂移。`preview` 只读，不写账本、不产生备份：
 
 ```sh
 orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-06 \
@@ -596,7 +602,7 @@ orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-0
 
 ```sh
 orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 \
-  --rate 1.10 --snapshot-id <snapshot_id> main.bean
+  --rate 1.10 --snapshot-id <snapshot_id> --expected-directive "2026-08-06 price EUR 1.10 USD" main.bean
 ```
 
 提交时会再次获取报价并校验当前快照 ID；不一致就退出 1，不写账本。一致时通过 `authoring` 原子追加 `price` 指令、保留备份并全量重新求值，成功后输出 `published`、`snapshot_id`、`backup`、`target`、`directive`、`quote`、`entry`。缺少 `--snapshot-id` 退出 2，来源、校验或写入失败退出 1。
