@@ -14,8 +14,8 @@ import (
 )
 
 func semanticsFlag(fs *flag.FlagSet) *snapshot.BuildOptions {
-	options := &snapshot.BuildOptions{}
-	fs.Func("semantics", "accounting semantics (legacy or v3; default legacy)", func(value string) error {
+	options := &snapshot.BuildOptions{Evaluation: ledger.EvalOptions{SemanticsProfile: ledger.V3}}
+	fs.Func("semantics", "accounting semantics (legacy or v3; default v3)", func(value string) error {
 		profile, err := ledger.ParseSemanticsProfile(value)
 		if err == nil {
 			options.Evaluation.SemanticsProfile = profile

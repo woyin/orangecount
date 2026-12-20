@@ -2,6 +2,12 @@
 
 All notable changes to OrangeCount are documented in this file.
 
+## Unreleased
+
+- `check`, `query`, `serve` and `export` default to `v3`. Review `compare-semantics --details` before upgrading. Pass `--semantics legacy` to retain previous behavior.
+- Added `serve --repair` for source-only recovery of invalid ledgers.
+- Added support for Org headings and restored BeanQuery's five default `#postings` columns. Explicit `id` queries remain available.
+
 ## [0.3.11] - 2026-10-29
 
 0.3.10 preserved the file it replaced, but the single backup slot was reused by

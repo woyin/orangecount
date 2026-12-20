@@ -360,7 +360,12 @@ func LoadGraphContext(ctx context.Context, entry string) (*Graph, error) {
 }
 
 // LoadOptions bounds filesystem work independently of accounting execution.
-type LoadOptions struct{ IncludeWorkLimit int }
+type LoadOptions struct {
+	IncludeWorkLimit int
+	// Overlay replaces source bytes by canonical path during an in-memory
+	// edit preview. Includes are rescanned from the replacement content.
+	Overlay map[string][]byte
+}
 
 // LoadGraphWithOptions loads the entry file and its transitive includes subject to cancellation and LoadOptions.
 func LoadGraphWithOptions(ctx context.Context, entry string, options LoadOptions) (*Graph, error) {
@@ -427,7 +432,11 @@ func LoadGraphWithOptions(ctx context.Context, entry string, options LoadOptions
 			return id
 		}
 		g.readStamps[path], _ = os.Stat(path)
-		data, readErr := os.ReadFile(path)
+		data, replaced := options.Overlay[path]
+		var readErr error
+		if !replaced {
+			data, readErr = os.ReadFile(path)
+		}
 		id := FileID(len(g.Files) + 1)
 		g.ByPath[path] = id
 		if readErr != nil {

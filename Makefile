@@ -116,7 +116,20 @@ visual-reference: fixturegen
 	$(NPM) --prefix web run visual:reference
 
 ## Beancount v3 reference and differential testing (ADR-0008 / Parity Plan)
-.PHONY: golden-full-regen parity-full
+.PHONY: golden-full-regen parity-full example-parity
+
+# Exercise upstream-generated source without normalizing titles or amounts.
+example-parity:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(GO) build -o "$$tmp/oc" ./cmd/orangecount; \
+	for seed in 42 73 101; do \
+	  echo "bean-example seed=$$seed"; \
+	  file="$$tmp/example-$$seed.bean"; \
+	  uv run --frozen --project tools/reference python -c 'from beancount.scripts.example import main; main()' \
+	    --date-begin 2023-01-01 --date-end 2025-12-31 --date-birth 1985-01-01 -s $$seed -o "$$file"; \
+	  "$$tmp/oc" check "$$file"; \
+	  ORANGECOUNT_PRIVATE_LEDGER="$$file" uv run --frozen --project tools/reference python tools/reference/verify_full_ledger.py; \
+	done
 
 golden-full-regen:
 	uv run --project tools/reference python tools/reference/generate_full_golden.py

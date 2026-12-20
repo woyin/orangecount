@@ -42,12 +42,15 @@ type Config struct {
 	// reports it so a reader can tell which binary is answering; a hardcoded
 	// default here would keep reporting a number the CLI no longer produces.
 	Version string
+	// RepairLocale enables the restricted initial repair page (en or zh-CN).
+	RepairLocale string
 }
 
 // Server is the Fava-parity web UI: an HTTP mux over the snapshot store
 // with in-memory preview/option state. All handlers run against immutable
 // published snapshots, so a failed edit never corrupts the served view.
 type Server struct {
+	repairLocale     string
 	mu               sync.RWMutex
 	authoring        *authoring.Writer
 	quickMu          sync.Mutex
@@ -89,7 +92,7 @@ func NewServer(config Config) (*Server, error) {
 	if version == "" {
 		version = "dev"
 	}
-	server := &Server{store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore()}
+	server := &Server{repairLocale: config.RepairLocale, store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore()}
 	server.http = &http.Server{
 		Handler:           server.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -126,7 +129,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/documents/", s.handleDocument)
 	mux.HandleFunc("/app.js", s.handleApp)
 	mux.HandleFunc("/app.css", s.handleStyle)
-	return mux
+	if s.repairLocale == "" {
+		return mux
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.store.Current() == nil {
+			s.handleRepair(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // Addr returns the bound endpoint once Serve has bound it, falling back to

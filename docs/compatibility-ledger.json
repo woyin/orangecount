@@ -8,7 +8,7 @@
       "area": "plugins",
       "reference": "Beancount may load Python plugins.",
       "orangecount": "Plugin declarations are preserved and diagnosed; Python is never executed.",
-      "rationale": "The release is a self-contained offline Go binary.",
+      "rationale": "OrangeCount is intentionally a self-contained offline Go product. Python execution would change the trust, deployment and determinism boundary.",
       "status": "intentional-boundary"
     },
     {

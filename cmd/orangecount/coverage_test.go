@@ -19,6 +19,7 @@ import (
 	"orangecount/internal/logging"
 	"orangecount/internal/snapshot"
 	"orangecount/internal/source"
+	"orangecount/internal/web"
 )
 
 // The tests in this file exercise the CLI's dispatch, help, query, and serve
@@ -217,11 +218,11 @@ func TestServeHelpersDirectly(t *testing.T) {
 func TestServeInitialSnapshotAndPortPrecheck(t *testing.T) {
 	valid := writeLedger(t, "2000-01-01 open Assets:Cash USD\n")
 	var stdout, stderr bytes.Buffer
-	if _, initial, code := serveInitialSnapshot(valid, "en", &stdout, &stderr); initial == nil || code != 0 {
+	if _, initial, code := serveInitialSnapshot(valid, "en", &stdout, &stderr, snapshot.BuildOptions{}, false); initial == nil || code != 0 {
 		t.Fatalf("valid initial code=%d stderr=%q", code, stderr.String())
 	}
 	invalid := writeLedger(t, "2000-01-01 open Assets:Cash USD\n2000-01-01 open Assets:Cash USD\n")
-	if _, initial, code := serveInitialSnapshot(invalid, "en", &stdout, &stderr); initial != nil || code != 1 {
+	if _, initial, code := serveInitialSnapshot(invalid, "en", &stdout, &stderr, snapshot.BuildOptions{}, false); initial != nil || code != 1 {
 		t.Fatalf("invalid initial code=%d initial=%v", code, initial)
 	}
 	stdout.Reset()
@@ -332,13 +333,13 @@ func TestStartServeLoopDrainsOnCancel(t *testing.T) {
 	// Pre-canceled context must drain the serve goroutine without hanging.
 	canceled, cancelNow := context.WithCancel(context.Background())
 	cancelNow()
-	if srv, done, code := startServeLoop(canceled, store, roots, "127.0.0.1:0", nil, &stderr); srv != nil || done != nil || code != 0 {
+	if srv, done, code := startServeLoop(canceled, web.Config{Store: store, DocumentRoots: roots, Addr: "127.0.0.1:0"}, nil, &stderr); srv != nil || done != nil || code != 0 {
 		t.Fatalf("canceled startServeLoop = (%v, %v, %d), want (nil, nil, 0)", srv, done, code)
 	}
 
 	// Active server must stop cleanly once ctx cancels.
 	ctx, cancel := context.WithCancel(context.Background())
-	srv, done, code := startServeLoop(ctx, store, roots, "127.0.0.1:0", nil, &stderr)
+	srv, done, code := startServeLoop(ctx, web.Config{Store: store, DocumentRoots: roots, Addr: "127.0.0.1:0"}, nil, &stderr)
 	if srv == nil || done == nil || code != 0 {
 		t.Fatalf("active startServeLoop = (%v, %v, %d), stderr=%q", srv, done, code, stderr.String())
 	}
