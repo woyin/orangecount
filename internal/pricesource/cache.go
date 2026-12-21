@@ -8,6 +8,7 @@ package pricesource
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -87,7 +88,6 @@ type QuoteCache struct {
 	now func() time.Time
 
 	mu      sync.Mutex
-	loaded  bool
 	entries map[string]quoteCacheEntry
 }
 
@@ -164,6 +164,22 @@ func (c *QuoteCache) Put(key, source string, quote Quote) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Serialize the read-modify-rename across CLI and server processes.
+	if err := os.MkdirAll(filepath.Dir(c.path), 0700); err != nil {
+		return err
+	}
+	lock := c.path + ".lock"
+	for attempt := 0; ; attempt++ {
+		err := os.Mkdir(lock, 0700)
+		if err == nil {
+			break
+		}
+		if !os.IsExist(err) || attempt >= 50 {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer os.Remove(lock)
 	c.loadLocked()
 	now := c.now()
 	c.pruneExpiredLocked(now)
@@ -181,10 +197,7 @@ func (c *QuoteCache) Put(key, source string, quote Quote) error {
 }
 
 func (c *QuoteCache) loadLocked() {
-	if c.loaded {
-		return
-	}
-	c.loaded = true
+	clear(c.entries)
 	data, err := os.ReadFile(c.path)
 	if err != nil || len(bytes.TrimSpace(data)) == 0 {
 		return
@@ -288,13 +301,8 @@ func cacheKey(sourceID string, request Request) string {
 // cacheSourceID identifies the source configuration, including any endpoint
 // override, so an official endpoint and a local mirror never share entries.
 func cacheSourceID(spec Spec, source Source) string {
-	return strings.Join([]string{
-		strings.ToLower(strings.TrimSpace(spec.Kind)),
-		source.Name(),
-		strings.TrimSpace(spec.Symbol),
-		strings.TrimSpace(spec.Product),
-		strings.TrimSpace(spec.Endpoint),
-	}, "\x00")
+	data, _ := json.Marshal([]string{strings.ToLower(strings.TrimSpace(spec.Kind)), source.Name(), spec.Symbol, spec.Product, spec.Endpoint})
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 // FetchCached resolves spec like Fetch. Network-backed source kinds consult
@@ -310,8 +318,14 @@ func FetchCached(ctx context.Context, spec Spec, cache *QuoteCache) (Quote, erro
 	if err != nil {
 		return Quote{}, err
 	}
+	if err := checkContext(ctx); err != nil {
+		return Quote{}, err
+	}
+	if err := request.Validate(); err != nil {
+		return Quote{}, err
+	}
 	key := cacheKey(cacheSourceID(spec, source), request)
-	if quote, ok := cache.Get(key); ok {
+	if quote, ok := cache.Get(key); ok && quote.Base == request.Base && quote.Quote == request.Quote && quote.Date <= request.Date && (quote.Date == request.Date || source.Name() != "" && (strings.EqualFold(strings.TrimSpace(spec.Kind), "ecb") || strings.EqualFold(strings.TrimSpace(spec.Kind), "eastmoney"))) {
 		return quote, nil
 	}
 	quote, err := source.Lookup(ctx, request)

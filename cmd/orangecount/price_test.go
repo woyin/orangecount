@@ -472,10 +472,9 @@ func writeRouteConfig(t *testing.T, dir, body string) string {
 
 func TestRunPriceFetchUsesRouteConfig(t *testing.T) {
 	server := yahooRouteServer(t, nil)
-	configPath := writeRouteConfig(t, t.TempDir(), fmt.Sprintf(
-		`{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL","endpoint":%q}]}`, server.URL))
+	configPath := writeRouteConfig(t, t.TempDir(), `{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL"}]}`)
 	code, out, errOut := runPriceCommand(t,
-		"price", "fetch", "--config", configPath, "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06")
+		"price", "fetch", "--config", configPath, "--endpoint", server.URL, "--cache-dir", t.TempDir(), "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06")
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
@@ -506,10 +505,9 @@ func TestRunPriceFetchRouteConfigRejectsUnknownSource(t *testing.T) {
 func TestRunPriceFetchRouteConfigNoMatchDoesNotNetwork(t *testing.T) {
 	var requests atomic.Int32
 	server := yahooRouteServer(t, &requests)
-	configPath := writeRouteConfig(t, t.TempDir(), fmt.Sprintf(
-		`{"routes":[{"pattern":"AAPL","source":"yahoo","endpoint":%q}]}`, server.URL))
+	configPath := writeRouteConfig(t, t.TempDir(), `{"routes":[{"pattern":"AAPL","source":"yahoo"}]}`)
 	code, out, errOut := runPriceCommand(t,
-		"price", "fetch", "--config", configPath, "--base", "MSFT", "--quote", "USD", "--date", "2026-08-06")
+		"price", "fetch", "--config", configPath, "--endpoint", server.URL, "--cache-dir", t.TempDir(), "--base", "MSFT", "--quote", "USD", "--date", "2026-08-06")
 	if code != 1 || out != "" || !strings.Contains(errOut, "no price route matches commodity") {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
@@ -536,11 +534,10 @@ func TestRunPriceFetchWithoutSourceOrConfigDoesNotNetwork(t *testing.T) {
 func TestRunPricePreviewDiscoversLedgerRouteConfig(t *testing.T) {
 	server := yahooRouteServer(t, nil)
 	entry, original := priceTestLedger(t)
-	writeRouteConfig(t, filepath.Dir(entry), fmt.Sprintf(
-		`{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL","endpoint":%q}]}`, server.URL))
+	writeRouteConfig(t, filepath.Dir(entry), `{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL"}]}`)
 
 	code, out, errOut := runPriceCommand(t,
-		"price", "preview", "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06", entry)
+		"price", "preview", "--endpoint", server.URL, "--cache-dir", t.TempDir(), "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06", entry)
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}

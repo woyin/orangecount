@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -439,6 +440,7 @@ func (e *ECB) cacheGet(key string) (ecbCacheEntry, bool) {
 	}
 	if !e.now().Before(entry.expires) {
 		delete(e.cache, key)
+		e.order = slices.DeleteFunc(e.order, func(k string) bool { return k == key })
 		return ecbCacheEntry{}, false
 	}
 	return entry, true
@@ -465,6 +467,7 @@ func (e *ECB) evictLocked() {
 			delete(e.cache, key)
 		}
 	}
+	e.order = slices.DeleteFunc(e.order, func(k string) bool { _, ok := e.cache[k]; return !ok })
 	for len(e.order) > 0 && len(e.cache) >= e.cacheCap {
 		key := e.order[0]
 		e.order = e.order[1:]

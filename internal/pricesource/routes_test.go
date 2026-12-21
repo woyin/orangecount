@@ -11,13 +11,21 @@ import (
 	"testing"
 )
 
+func TestRouteReject(t *testing.T) {
+	for _, raw := range []string{`{"routes":[{"pattern":"*","source":"ecb","endpoint":"http://localhost"}]}`, `{"routes":[{"pattern":"*","source":"ecb"}]}garbage`} {
+		if _, err := ParseRouteConfig([]byte(raw)); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+}
+
 func TestParseRouteConfigAcceptsVersionedRoutes(t *testing.T) {
 	config, err := ParseRouteConfig([]byte(`{
 		"version": 1,
 		"routes": [
 			{"pattern": "FUND_*", "source": "eastmoney"},
 			{"pattern": "AU9999", "source": "sge", "product": "SHAU"},
-			{"pattern": "AAPL", "source": "yahoo", "symbol": "AAPL", "endpoint": "https://mirror.test/chart"}
+			{"pattern": "AAPL", "source": "yahoo", "symbol": "AAPL"}
 		]
 	}`))
 	if err != nil {
@@ -123,9 +131,9 @@ func TestRouteSpecFallsBackForYahooAndSGE(t *testing.T) {
 	if spec.Product != "AU9999" {
 		t.Fatalf("sge fallback spec=%+v", spec)
 	}
-	ecb := Route{Pattern: "USD", Source: "ecb", Endpoint: "https://mirror.test"}
+	ecb := Route{Pattern: "USD", Source: "ecb"}
 	spec = ecb.Spec("USD", "JPY", "2026-08-06")
-	if spec.Endpoint != "https://mirror.test" || spec.Symbol != "" || spec.Product != "" {
+	if spec.Endpoint != "" || spec.Symbol != "" || spec.Product != "" {
 		t.Fatalf("ecb spec=%+v", spec)
 	}
 }

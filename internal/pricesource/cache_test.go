@@ -24,6 +24,19 @@ func cacheQuote(rate string) Quote {
 	return Quote{Base: "USD", Quote: "JPY", Date: "2026-12-18", Rate: rate}
 }
 
+func TestPriceCacheRefresh(t *testing.T) {
+	dir := t.TempDir()
+	a, _ := NewQuoteCache(dir, QuoteCacheOptions{})
+	b, _ := NewQuoteCache(dir, QuoteCacheOptions{})
+	a.Get("key")
+	if err := b.Put("key", "ecb", cacheQuote("22.5")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.Get("key"); !ok {
+		t.Fatal("long-lived cache missed external write")
+	}
+}
+
 func TestQuoteCachePersistsAcrossInstances(t *testing.T) {
 	dir := t.TempDir()
 	first, err := NewQuoteCache(dir, QuoteCacheOptions{})

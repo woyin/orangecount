@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -32,25 +33,15 @@ const RouteConfigFilename = "orangecount.prices.json"
 // means the field was omitted and is treated as version 1.
 const routeConfigVersion = 1
 
-// routedOnlineSources are the online source kinds a route may select. Offline
-// sources stay command-line only so routing can never hide a network call.
-var routedOnlineSources = map[string]bool{
-	"eastmoney": true,
-	"ecb":       true,
-	"sge":       true,
-	"yahoo":     true,
-}
-
 // Route maps one commodity pattern to one online price source. Routes are
 // evaluated in document order and the first matching pattern wins, so the
 // file itself is the priority list.
 type Route struct {
-	Pattern  string `json:"pattern"`
-	Source   string `json:"source"`
-	Name     string `json:"name,omitempty"`
-	Symbol   string `json:"symbol,omitempty"`
-	Product  string `json:"product,omitempty"`
-	Endpoint string `json:"endpoint,omitempty"`
+	Pattern string `json:"pattern"`
+	Source  string `json:"source"`
+	Name    string `json:"name,omitempty"`
+	Symbol  string `json:"symbol,omitempty"`
+	Product string `json:"product,omitempty"`
 }
 
 // RouteConfig is the auditable on-disk form of the price routing table.
@@ -68,7 +59,7 @@ func ParseRouteConfig(data []byte) (*RouteConfig, error) {
 	if err := decoder.Decode(&config); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
 	}
-	if err := decoder.Decode(new(struct{})); err == nil {
+	if err := decoder.Decode(new(struct{})); err != io.EOF {
 		return nil, fmt.Errorf("%w: unexpected trailing JSON content", ErrInvalidRoute)
 	}
 	if config.Version != 0 && config.Version != routeConfigVersion {
@@ -106,7 +97,7 @@ func (r Route) validate() error {
 	if source == "" {
 		return errors.New("source is required")
 	}
-	if !routedOnlineSources[source] {
+	if !IsOnlineKind(source) {
 		return fmt.Errorf("unknown source %q (allowed: eastmoney, ecb, sge, yahoo)", r.Source)
 	}
 	return nil
@@ -138,12 +129,11 @@ func (c *RouteConfig) Select(commodity string) (Route, bool, error) {
 // to the base commodity when the route omits symbol or product.
 func (r Route) Spec(base, quote, date string) Spec {
 	spec := Spec{
-		Kind:     strings.ToLower(strings.TrimSpace(r.Source)),
-		Name:     strings.TrimSpace(r.Name),
-		Base:     strings.TrimSpace(base),
-		Quote:    strings.TrimSpace(quote),
-		Date:     strings.TrimSpace(date),
-		Endpoint: strings.TrimSpace(r.Endpoint),
+		Kind:  strings.ToLower(strings.TrimSpace(r.Source)),
+		Name:  strings.TrimSpace(r.Name),
+		Base:  strings.TrimSpace(base),
+		Quote: strings.TrimSpace(quote),
+		Date:  strings.TrimSpace(date),
 	}
 	switch spec.Kind {
 	case "yahoo":

@@ -17,6 +17,20 @@ import (
 	"time"
 )
 
+func TestECBOrder(t *testing.T) {
+	e, err := NewECB("ecb", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		e.cachePut("key", ecbCacheEntry{})
+		e.cacheGet("key")
+	}
+	if len(e.order) != 0 {
+		t.Fatalf("expired keys retained: %d", len(e.order))
+	}
+}
+
 func TestECBLookupUsesEURCrossRateFromCSV(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/D.") || r.URL.Query().Get("format") != "csvdata" {

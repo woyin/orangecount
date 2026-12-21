@@ -593,13 +593,12 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 | `routes[].name` | 否 | 源实例名，省略用默认名 |
 | `routes[].symbol` | 否 | Yahoo symbol；省略回退到 `--base` |
 | `routes[].product` | 否 | SGE 合约；省略回退到 `--base` |
-| `routes[].endpoint` | 否 | 覆盖在线源地址，用于测试或本地镜像 |
 
 - **匹配优先级**：按 `routes` 数组顺序逐条匹配，首个命中的规则生效，所以文件顺序就是优先级；把更具体的 pattern 写在前面。
 - **未知 source**：加载配置时立即以 `invalid price route` 拒绝（未知字段同样拒绝），不会静默回退到别的源。
 - **无匹配**：商品没有任何 pattern 命中时报 `no price route matches commodity` 并退出 1，不发起网络请求。
 - **禁止隐式联网**：不传 `--source` 又没有配置文件时报 `source is required` 并退出 1；路由未命中同样不联网。离线源（`manual`、`fixed`、`csv`）不能写进路由，避免把网络调用隐藏在配置里。
-- **参数覆盖**：路由模式下 `--base`（用于选择 pattern）、`--quote`、`--date` 仍必填；`--endpoint`、`--symbol`、`--product` 可覆盖路由里的对应值；`--rate`、`--csv`、`--quote-row` 与路由配置互斥。
+- **参数覆盖**：路由模式下 `--base`（用于选择 pattern）、`--quote`、`--date` 仍必填；`--symbol`、`--product` 可覆盖路由里的对应值；endpoint 只能通过显式 CLI 参数提供，不能写入路由配置；`--rate`、`--csv`、`--quote-row` 与路由配置互斥。
 - 通过路由选中的在线源在 `price apply` 时同样需要 `--expected-directive` 绑定预览报价。
 
 ### 在线源 `ecb`（ECB 每日参考汇率）
