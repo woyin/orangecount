@@ -16,7 +16,7 @@ import (
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	buildOptions := semanticsFlag(fs)
+	buildOptions := buildOptionsFlag(fs)
 	locale := fs.String("locale", "en", "diagnostic display locale (en or zh-CN)")
 	jsonOutput := fs.Bool("json", false, "render diagnostics as JSON")
 	if err := fs.Parse(args); err != nil {

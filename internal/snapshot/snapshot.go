@@ -23,12 +23,17 @@ import (
 	"orangecount/internal/diagnostic"
 	"orangecount/internal/dialect"
 	"orangecount/internal/ledger"
+	"orangecount/internal/plugin"
 	"orangecount/internal/source"
 )
 
 // BuildOptions parameterizes evaluation when building a snapshot.
 type BuildOptions struct {
 	Evaluation ledger.EvalOptions
+	// Plugins is the immutable compiled-in plugin set bound into the snapshot
+	// identity and executed as read-only validators during the build. Its zero
+	// value is the empty plugin set.
+	Plugins plugin.PluginSet
 }
 
 // Snapshot is an immutable published ledger view. Its fields are read-only by
@@ -121,8 +126,40 @@ func BuildGraphWithOptions(graph *source.Graph, options BuildOptions) BuildResul
 	if bag.HasErrors() || !evaluation.Valid {
 		return BuildResult{Graph: graph, Diagnostics: diagnostics, evaluation: evaluation, documents: documents}
 	}
+	if !options.Plugins.Empty() {
+		runPluginValidators(&bag, options.Plugins, graph, parsed, evaluation, options.Evaluation)
+		diagnostics = bag.All()
+		if bag.HasErrors() {
+			return BuildResult{Graph: graph, Diagnostics: diagnostics, evaluation: evaluation, documents: documents}
+		}
+	}
 	id := snapshotIDWithOptions(graph, options)
 	return BuildResult{Snapshot: &Snapshot{ID: id, BuiltAt: time.Now().UTC(), EntryPath: graph.Path(graph.Entry), graph: graph, parsed: parsed, evaluation: evaluation, diagnostics: append([]diagnostic.Diagnostic(nil), diagnostics...), options: options, directives: buildDirectiveCatalogue(sourceDirectives, evaluation, id)}, Graph: graph, Diagnostics: diagnostics, evaluation: evaluation, documents: documents}
+}
+
+// runPluginValidators executes compiled-in read-only validators in the
+// immutable set's deterministic descriptor order. Each validator receives
+// fresh defensive copies so a mutating implementation cannot alter the
+// published snapshot, the evaluated accounting state, or a later validator's
+// view. All returned diagnostics are merged into the build bag; callers decide
+// publication from the combined severities.
+func runPluginValidators(bag *diagnostic.Bag, plugins plugin.PluginSet, graph *source.Graph, parsed map[source.FileID]*ledger.File, evaluation *ledger.Evaluation, options ledger.EvalOptions) {
+	for _, validator := range plugins.Validators() {
+		if validator == nil {
+			continue
+		}
+		input := plugin.ValidationInput{
+			Graph:      cloneGraph(graph),
+			Parsed:     cloneParsed(parsed),
+			Evaluation: cloneEvaluation(*evaluation),
+			Options:    options,
+		}
+		bag.Extend(validator.Validate(input)...)
+	}
+}
+
+func samePluginSet(a, b plugin.PluginSet) bool {
+	return reflect.DeepEqual(a.Descriptors(), b.Descriptors())
 }
 
 func snapshotID(graph *source.Graph) string {
@@ -150,7 +187,8 @@ func snapshotIDWithOptions(graph *source.Graph, options BuildOptions) string {
 		Revision       string
 		Tolerance      string
 		InferTolerance bool
-	}{options.Evaluation.SemanticsProfile, options.Evaluation.SemanticsProfile.EvaluationRevision(), options.Evaluation.DefaultTolerance.String(), options.Evaluation.InferDecimalTolerance})
+		Plugins        string `json:"plugins,omitempty"`
+	}{options.Evaluation.SemanticsProfile, options.Evaluation.SemanticsProfile.EvaluationRevision(), options.Evaluation.DefaultTolerance.String(), options.Evaluation.InferDecimalTolerance, options.Plugins.Version()})
 	hash.Write(identity)
 	return hex.EncodeToString(hash.Sum(nil))[:16]
 }
@@ -316,7 +354,7 @@ func (s *Store) Publish(candidate *Snapshot, diagnostics []diagnostic.Diagnostic
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.bound && candidate.options.Evaluation.SemanticsProfile != s.options.Evaluation.SemanticsProfile {
+	if s.bound && (candidate.options.Evaluation.SemanticsProfile != s.options.Evaluation.SemanticsProfile || !samePluginSet(candidate.options.Plugins, s.options.Plugins)) {
 		return false
 	}
 	s.options, s.bound = candidate.options, true
@@ -336,11 +374,17 @@ func (s *Store) Reload(entry string, options BuildOptions) BuildResult {
 	defer s.reloadMu.Unlock()
 	s.mu.Lock()
 	if s.bound && options.Evaluation.SemanticsProfile == "" {
-		options = s.options
+		options.Evaluation = s.options.Evaluation
+	}
+	if s.bound && options.Plugins.Empty() {
+		options.Plugins = s.options.Plugins
 	}
 	normalized, err := options.Evaluation.Normalized()
 	if err == nil && s.bound && normalized.SemanticsProfile != s.options.Evaluation.SemanticsProfile {
 		err = fmt.Errorf("changing semantics requires a new snapshot store")
+	}
+	if err == nil && s.bound && !samePluginSet(options.Plugins, s.options.Plugins) {
+		err = fmt.Errorf("changing plugins requires a new snapshot store")
 	}
 	if err != nil {
 		s.mu.Unlock()

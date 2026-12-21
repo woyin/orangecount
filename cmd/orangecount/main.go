@@ -27,18 +27,24 @@ func run(args []string, stdout, stderr io.Writer) int { return runWithInput(args
 func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || (args[0] == "help" && len(args) == 1) {
 		fmt.Fprintln(stdout, "orangecount check [--locale en|zh-CN] [--json] <entry.bean>")
-		fmt.Fprintln(stdout, "check, query, serve and export support --semantics legacy|v3 (default v3)")
+		fmt.Fprintln(stdout, "check, query, report, serve and export support --semantics legacy|v3 (default v3) and --plugins builtin|none (default none)")
 		fmt.Fprintln(stdout, "orangecount compare-semantics [--details] [--fail-on-change] <entry.bean>")
 		fmt.Fprintf(stdout, "orangecount serve [--repair] [--addr %s] [--document-root DIR] <entry.bean>\n", defaultServeAddr)
 		fmt.Fprintln(stdout, "orangecount query [--locale en|zh-CN] [--format json|csv] <entry.bean> <query>")
+		fmt.Fprintln(stdout, "orangecount report [--semantics legacy|v3] [--format json|csv|text] [--param key=value] <entry.bean> <name>")
 		fmt.Fprintln(stdout, "orangecount export -out FILE|DIR <entry.bean>")
 		fmt.Fprintln(stdout, "orangecount dialectize -out FILE|DIR <entry.bean>")
+		fmt.Fprintln(stdout, "orangecount price fetch|preview|apply|status|update|backfill [--source manual|fixed|csv|ecb|eastmoney|yahoo|sge|tencent | --config FILE] ... [--snapshot-id ID] [entry.bean]")
+		fmt.Fprintln(stdout, "orangecount plugin list|describe [name]")
 		fmt.Fprintln(stdout, "orangecount help [--locale en|zh-CN] diagnostics/<CODE>")
 		return 0
 	}
 	if args[0] == "version" || args[0] == "--version" {
 		fmt.Fprintln(stdout, version)
 		return 0
+	}
+	if args[0] == "price" {
+		return runPrice(args[1:], stdout, stderr)
 	}
 	switch args[0] {
 	case "compare-semantics":
@@ -51,6 +57,10 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return runServe(args[1:], stdin, stdout, stderr)
 	case "query":
 		return runQuery(args[1:], stdout, stderr)
+	case "report":
+		return runReport(args[1:], stdout, stderr)
+	case "plugin":
+		return runPlugin(args[1:], stdout, stderr)
 	case "export":
 		return runExport(args[1:], stdout, stderr)
 	case "dialectize":

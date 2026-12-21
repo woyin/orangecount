@@ -8,12 +8,15 @@ import (
 	"flag"
 	"fmt"
 	"io"
+
 	"orangecount/internal/ledger"
+	"orangecount/internal/plugin"
+	"orangecount/internal/plugins/builtin"
 	"orangecount/internal/snapshot"
 	"orangecount/internal/source"
 )
 
-func semanticsFlag(fs *flag.FlagSet) *snapshot.BuildOptions {
+func buildOptionsFlag(fs *flag.FlagSet) *snapshot.BuildOptions {
 	options := &snapshot.BuildOptions{Evaluation: ledger.EvalOptions{SemanticsProfile: ledger.V3}}
 	fs.Func("semantics", "accounting semantics (legacy or v3; default v3)", func(value string) error {
 		profile, err := ledger.ParseSemanticsProfile(value)
@@ -22,7 +25,25 @@ func semanticsFlag(fs *flag.FlagSet) *snapshot.BuildOptions {
 		}
 		return err
 	})
+	fs.Func("plugins", "compiled-in plugin set (builtin or none; default none)", func(value string) error {
+		set, err := parsePluginSet(value)
+		if err == nil {
+			options.Plugins = set
+		}
+		return err
+	})
 	return options
+}
+
+func parsePluginSet(value string) (plugin.PluginSet, error) {
+	switch value {
+	case "none":
+		return plugin.PluginSet{}, nil
+	case "builtin":
+		return builtin.Set()
+	default:
+		return plugin.PluginSet{}, fmt.Errorf("unsupported plugin set %q (expected builtin or none)", value)
+	}
 }
 
 func runCompareSemantics(args []string, stdout, stderr io.Writer) int {

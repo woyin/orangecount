@@ -118,16 +118,36 @@ func treeResult(e ledger.Evaluation, name string) (query.Result, []string) {
 	switch name {
 	case "income_statement":
 		roots := append(rootsInUse("Income"), "Net Profit")
-		return report.IncomeStatement(e), append(roots, rootsInUse("Expenses")...)
+		return coreTreeResult(e, "income-statement", nil), append(roots, rootsInUse("Expenses")...)
 	case "balance_sheet":
 		roots := rootsInUse("Assets")
 		roots = append(roots, rootsInUse("Liabilities")...)
-		return report.BalanceSheet(e), append(roots, rootsInUse("Equity")...)
+		return coreTreeResult(e, "balance-sheet", nil), append(roots, rootsInUse("Equity")...)
 	case "trial_balance":
-		return report.TrialBalanceTree(e), []string{""}
+		return coreTreeResult(e, "trial-balance", map[string]string{"view": "tree"}), []string{""}
 	default:
 		return query.Result{}, nil
 	}
+}
+
+// coreTreeResult builds one statement tree through the shared core Provider
+// registry so the private Fava adapter and the public report API share the
+// same report ownership. The tree compatibility view keeps trial-balance's
+// explicit ancestors.
+func coreTreeResult(e ledger.Evaluation, id string, params map[string]string) query.Result {
+	registry, err := report.NewCoreRegistry(e)
+	if err != nil {
+		return query.Result{}
+	}
+	built, err := registry.Build(report.Request{Report: id, Params: params})
+	if err != nil {
+		return query.Result{}
+	}
+	result, err := report.QueryResultFromReport(built)
+	if err != nil {
+		return query.Result{}
+	}
+	return result
 }
 
 func chartRoute(name string) string {

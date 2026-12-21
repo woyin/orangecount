@@ -1367,36 +1367,36 @@ var Batch = class _Batch {
    * @param {Effect} effect
    * @param {Effect | null} [root]
    */
-  is_blocked_by(effect2, root46 = null) {
+  is_blocked_by(effect2, root47 = null) {
     if (!async_mode_flag) return false;
     for (var e = (
       /** @type {Effect | null} */
       effect2
-    ); e !== null && e !== root46; e = e.parent) {
+    ); e !== null && e !== root47; e = e.parent) {
       if (this.#skips(e)) return false;
       if ((e.f & (BOUNDARY_EFFECT | DESTROYED)) === BOUNDARY_EFFECT && /** @type {Boundary} */
       e.b.is_pending) {
         return false;
       }
     }
-    return e === root46;
+    return e === root47;
   }
   /**
    * Whether `root` (a boundary's `#main_effect`) exists and has no blocking pending async work in this batch's view
    * @param {Effect} root
    */
-  is_boundary_ready(root46) {
+  is_boundary_ready(root47) {
     if (!async_mode_flag) return true;
     for (var e = (
       /** @type {Effect | null} */
-      root46
+      root47
     ); e !== null; e = e.parent) {
       if ((e.f & (INERT | DESTROYED)) !== 0 || this.#skips(e)) return false;
     }
     for (var b = first_batch; b !== null; b = b.next) {
       if (b !== this && !b.#committed) continue;
       for (const effect2 of b.#pending.keys()) {
-        if (this.is_blocked_by(effect2, root46)) {
+        if (this.is_blocked_by(effect2, root47)) {
           return false;
         }
       }
@@ -1523,11 +1523,11 @@ var Batch = class _Batch {
         this.#unlink();
         infinite_loop_guard();
       }
-      for (const root46 of this.#resolve()) {
+      for (const root47 of this.#resolve()) {
         try {
-          this.#traverse(root46, effects, render_effects);
+          this.#traverse(root47, effects, render_effects);
         } catch (e) {
-          reset_branch(root46, true);
+          reset_branch(root47, true);
           if (!this.#is_deferred()) this.discard();
           throw e;
         }
@@ -1676,9 +1676,9 @@ var Batch = class _Batch {
    * @param {Effect[]} effects
    * @param {Effect[]} render_effects
    */
-  #traverse(root46, effects, render_effects) {
-    root46.f ^= CLEAN;
-    var effect2 = root46.first;
+  #traverse(root47, effects, render_effects) {
+    root47.f ^= CLEAN;
+    var effect2 = root47.first;
     while (effect2 !== null) {
       var flags3 = effect2.f;
       var is_branch = (flags3 & (BRANCH_EFFECT | ROOT_EFFECT)) !== 0;
@@ -5341,22 +5341,22 @@ function from_namespace(content2, flags3, ns = "svg") {
         /** @type {DocumentFragment} */
         create_fragment_from_html(wrapped)
       );
-      var root46 = (
+      var root47 = (
         /** @type {Element} */
         get_first_child(fragment)
       );
       if (is_fragment) {
         node = create_fragment();
-        while (get_first_child(root46)) {
+        while (get_first_child(root47)) {
           append_child(
             node,
             /** @type {TemplateNode} */
-            get_first_child(root46)
+            get_first_child(root47)
           );
         }
       } else {
         node = /** @type {Element} */
-        get_first_child(root46);
+        get_first_child(root47);
       }
     }
     var clone = (
@@ -9592,7 +9592,9 @@ var ROUTES = Object.freeze([
   "diagnostics",
   "errors",
   "quick-profile",
-  "planning"
+  "planning",
+  "prices",
+  "portfolio"
 ]);
 var PATHS = Object.freeze({
   income_statement: "/income_statement",
@@ -9618,7 +9620,9 @@ var PATHS = Object.freeze({
   diagnostics: "/diagnostics",
   errors: "/errors",
   "quick-profile": "/quick-profile",
-  planning: "/planning"
+  planning: "/planning",
+  prices: "/prices",
+  portfolio: "/portfolio"
 });
 var QUERY_KEYS = Object.freeze(["time", "account", "filter", "conversion", "interval", "path", "query_string", "r"]);
 function pathWithoutTrailingSlash(pathname) {
@@ -9704,6 +9708,8 @@ function pageLabel(route) {
     errors: "Errors",
     "quick-profile": "Quick Profile",
     planning: "Planning",
+    prices: "Prices",
+    portfolio: "Portfolio",
     account: "Account"
   };
   return labels[route] || "Journal";
@@ -10221,10 +10227,10 @@ function ReportChart($$anchor, $$props) {
     if (chart2().interval === "day") return date2;
     return date2.slice(0, 7);
   }
-  function collectLeaves(nodes, root46 = "") {
+  function collectLeaves(nodes, root47 = "") {
     const out2 = [];
     for (const node of nodes) {
-      const top2 = root46 || node.name.split(":")[0];
+      const top2 = root47 || node.name.split(":")[0];
       if (node.children?.length) {
         out2.push(...collectLeaves(node.children, top2));
       } else {
@@ -10275,14 +10281,14 @@ function ReportChart($$anchor, $$props) {
   function icicleRects(nodes) {
     const rects = [];
     const rowHeight = 6;
-    function walk(list, x0, span, depth2, root46) {
+    function walk(list, x0, span, depth2, root47) {
       const total = list.reduce((sum, node) => sum + Math.abs(numberValue(node.value)), 0);
       if (!total || span <= 0) return;
       let cursor = x0;
       for (const node of list) {
         const value = Math.abs(numberValue(node.value));
         const width2 = value / total * span;
-        const top2 = root46 || node.name.split(":")[0];
+        const top2 = root47 || node.name.split(":")[0];
         if (value > 0) {
           rects.push({
             name: node.name,
@@ -10313,14 +10319,14 @@ function ReportChart($$anchor, $$props) {
   }
   function sunburstSegments(nodes) {
     const segments = [];
-    function walk(list, a0, span, depth2, root46) {
+    function walk(list, a0, span, depth2, root47) {
       const total = list.reduce((sum, node) => sum + Math.abs(numberValue(node.value)), 0);
       if (!total || span <= 0) return;
       let cursor = a0;
       for (const node of list) {
         const value = Math.abs(numberValue(node.value));
         const angle = value / total * span;
-        const top2 = root46 || node.name.split(":")[0];
+        const top2 = root47 || node.name.split(":")[0];
         if (value > 0) {
           segments.push({
             name: node.name,
@@ -16532,8 +16538,8 @@ function stackIterator(tree, pos, side) {
     } else {
       let mount2 = MountedTree.get(scan.tree);
       if (mount2 && mount2.overlay && mount2.overlay[0].from <= pos && mount2.overlay[mount2.overlay.length - 1].to >= pos) {
-        let root46 = new TreeNode(mount2.tree, mount2.overlay[0].from + scan.from, -1, scan);
-        (layers || (layers = [inner])).push(resolveNode(root46, pos, side, false));
+        let root47 = new TreeNode(mount2.tree, mount2.overlay[0].from + scan.from, -1, scan);
+        (layers || (layers = [inner])).push(resolveNode(root47, pos, side, false));
       }
     }
   }
@@ -20781,20 +20787,20 @@ var StyleModule = class {
   //
   // If a Content Security Policy nonce is provided, it is added to
   // the `<style>` tag generated by the library.
-  static mount(root46, modules, options) {
-    let set2 = root46[SET], nonce = options && options.nonce;
-    if (!set2) set2 = new StyleSet(root46, nonce);
+  static mount(root47, modules, options) {
+    let set2 = root47[SET], nonce = options && options.nonce;
+    if (!set2) set2 = new StyleSet(root47, nonce);
     else if (nonce) set2.setNonce(nonce);
-    set2.mount(Array.isArray(modules) ? modules : [modules], root46);
+    set2.mount(Array.isArray(modules) ? modules : [modules], root47);
   }
 };
 var adoptedSet = /* @__PURE__ */ new Map();
 var StyleSet = class {
-  constructor(root46, nonce) {
-    let doc2 = root46.ownerDocument || root46, win = doc2.defaultView;
-    if (!root46.head && root46.adoptedStyleSheets && win.CSSStyleSheet) {
+  constructor(root47, nonce) {
+    let doc2 = root47.ownerDocument || root47, win = doc2.defaultView;
+    if (!root47.head && root47.adoptedStyleSheets && win.CSSStyleSheet) {
       let adopted = adoptedSet.get(doc2);
-      if (adopted) return root46[SET] = adopted;
+      if (adopted) return root47[SET] = adopted;
       this.sheet = new win.CSSStyleSheet();
       adoptedSet.set(doc2, this);
     } else {
@@ -20802,9 +20808,9 @@ var StyleSet = class {
       if (nonce) this.styleTag.setAttribute("nonce", nonce);
     }
     this.modules = [];
-    root46[SET] = this;
+    root47[SET] = this;
   }
-  mount(modules, root46) {
+  mount(modules, root47) {
     let sheet = this.sheet;
     let pos = 0, j = 0;
     for (let i2 = 0; i2 < modules.length; i2++) {
@@ -20825,14 +20831,14 @@ var StyleSet = class {
       }
     }
     if (sheet) {
-      if (root46.adoptedStyleSheets.indexOf(this.sheet) < 0)
-        root46.adoptedStyleSheets = [this.sheet, ...root46.adoptedStyleSheets];
+      if (root47.adoptedStyleSheets.indexOf(this.sheet) < 0)
+        root47.adoptedStyleSheets = [this.sheet, ...root47.adoptedStyleSheets];
     } else {
       let text2 = "";
       for (let i2 = 0; i2 < this.modules.length; i2++)
         text2 += this.modules[i2].getRules() + "\n";
       this.styleTag.textContent = text2;
-      let target2 = root46.head || root46;
+      let target2 = root47.head || root47;
       if (this.styleTag.parentNode != target2)
         target2.insertBefore(this.styleTag, target2.firstChild);
     }
@@ -21348,12 +21354,12 @@ var BlockWrapper = class _BlockWrapper extends RangeValue {
   }
 };
 BlockWrapper.prototype.startSide = BlockWrapper.prototype.endSide = -1;
-function getSelection(root46) {
+function getSelection(root47) {
   let target2;
-  if (root46.nodeType == 11) {
-    target2 = root46.getSelection ? root46 : root46.ownerDocument;
+  if (root47.nodeType == 11) {
+    target2 = root47.getSelection ? root47 : root47.ownerDocument;
   } else {
-    target2 = root46;
+    target2 = root47;
   }
   return target2.getSelection();
 }
@@ -22883,11 +22889,11 @@ var WidgetTile = class _WidgetTile extends Tile {
   get overrideDOMText() {
     if (!this.length)
       return Text2.empty;
-    let { root: root46 } = this;
-    if (!root46)
+    let { root: root47 } = this;
+    if (!root47)
       return Text2.empty;
     let start2 = this.posAtStart;
-    return root46.view.state.doc.slice(start2, start2 + this.length);
+    return root47.view.state.doc.slice(start2, start2 + this.length);
   }
   destroy() {
     super.destroy();
@@ -22998,9 +23004,9 @@ var OpenWrapper = class {
   }
 };
 var TileBuilder = class {
-  constructor(cache, root46, blockWrappers2) {
+  constructor(cache, root47, blockWrappers2) {
     this.cache = cache;
-    this.root = root46;
+    this.root = root47;
     this.blockWrappers = blockWrappers2;
     this.curLine = null;
     this.lastBlock = null;
@@ -28935,10 +28941,10 @@ var EditorView = class _EditorView {
   Update the [root](https://codemirror.net/6/docs/ref/##view.EditorViewConfig.root) in which the editor lives. This is only
   necessary when moving the editor's existing DOM to a new window or shadow root.
   */
-  setRoot(root46) {
-    if (this._root != root46) {
-      this._root = root46;
-      this.observer.setWindow((root46.nodeType == 9 ? root46 : root46.ownerDocument).defaultView || window);
+  setRoot(root47) {
+    if (this._root != root47) {
+      this._root = root47;
+      this.observer.setWindow((root47.nodeType == 9 ? root47 : root47.ownerDocument).defaultView || window);
       this.mountStyles();
     }
   }
@@ -31610,7 +31616,7 @@ function styleTags(spec) {
 }
 var ruleNodeProp = new NodeProp({
   combine(a, b) {
-    let cur2, root46, take;
+    let cur2, root47, take;
     while (a || b) {
       if (!a || b && a.depth >= b.depth) {
         take = b;
@@ -31625,10 +31631,10 @@ var ruleNodeProp = new NodeProp({
       if (cur2)
         cur2.next = copy2;
       else
-        root46 = copy2;
+        root47 = copy2;
       cur2 = copy2;
     }
-    return root46;
+    return root47;
   }
 });
 var Rule = class {
@@ -44477,9 +44483,9 @@ function dirnameBasename(path2) {
 
 // src/fava/lib/tree.ts
 function stratify(data, id, init3, parent2) {
-  const root46 = { children: [], ...init3("") };
+  const root47 = { children: [], ...init3("") };
   const map2 = /* @__PURE__ */ new Map();
-  map2.set("", root46);
+  map2.set("", root47);
   function addNode(name3, datum) {
     const existing = map2.get(name3);
     if (existing) {
@@ -44496,13 +44502,13 @@ function stratify(data, id, init3, parent2) {
   [...data].forEach((datum) => {
     addNode(id(datum), datum);
   });
-  return root46;
+  return root47;
 }
-function* all_matching(root46, predicate) {
-  if (predicate(root46)) {
-    yield root46;
+function* all_matching(root47, predicate) {
+  if (predicate(root47)) {
+    yield root47;
   }
-  for (const child2 of root46.children) {
+  for (const child2 of root47.children) {
     for (const match of all_matching(child2, predicate)) {
       yield match;
     }
@@ -44514,13 +44520,13 @@ function is_directory(node) {
   return node.children.length > 0;
 }
 function build_compressed_sources_tree(sources) {
-  const root46 = stratify(
+  const root47 = stratify(
     sources,
     (path2) => path2,
     (path2) => ({ name: basename(path2), path: path2 }),
     (path2) => parent(path2)
   );
-  return compress_tree(root46);
+  return compress_tree(root47);
 }
 function basename(path2) {
   const [_, basename2] = dirnameBasename(path2);
@@ -45556,8 +45562,8 @@ function DocumentsReport($$anchor, $$props) {
   function buildTree2(rows) {
     const counts = /* @__PURE__ */ new Map();
     for (const row of rows) counts.set(row.account, (counts.get(row.account) ?? 0) + 1);
-    const root46 = { name: "", count: 0, children: [] };
-    const map2 = /* @__PURE__ */ new Map([["", root46]]);
+    const root47 = { name: "", count: 0, children: [] };
+    const map2 = /* @__PURE__ */ new Map([["", root47]]);
     const addNode = (name3) => {
       const existing = map2.get(name3);
       if (existing) return existing;
@@ -45569,7 +45575,7 @@ function DocumentsReport($$anchor, $$props) {
       return node;
     };
     [...counts.keys()].sort((a, b) => a.localeCompare(b)).forEach(addNode);
-    return root46;
+    return root47;
   }
   let selected = mutable_source(null);
   let accountFilter = mutable_source("");
@@ -49321,10 +49327,745 @@ function PlanningReport($$anchor, $$props) {
 }
 delegate(["change", "click"]);
 
+// src/fava/reports/PricesReport.svelte
+var root39 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
+var root_149 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading\u2026</section>`);
+var root_234 = from_html(`<p class="muted svelte-ma1c6s"> <!><!></p>`);
+var root_326 = from_html(`<tr><td> </td><td> </td><td> </td><td class="num svelte-ma1c6s"> </td><td> </td><td class="num svelte-ma1c6s"> </td><td> </td></tr>`);
+var root_423 = from_html(`<tr><td colspan="7">No price status rows.</td></tr>`);
+var root_519 = from_html(`<div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Rate <input type="text" inputmode="decimal" placeholder="1.10"/></label></div>`);
+var root_615 = from_html(`<div class="form-row svelte-ma1c6s"><label class="wide svelte-ma1c6s">CSV <textarea rows="3" placeholder="date,base,quote,rate" class="svelte-ma1c6s"></textarea></label></div>`);
+var root_712 = from_html(`<div class="form-row svelte-ma1c6s"><label class="wide svelte-ma1c6s">Quotes (JSON) <textarea rows="3" placeholder="JSON array of quotes" class="svelte-ma1c6s"></textarea></label></div>`);
+var root_811 = from_html(`<div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Symbol <input type="text"/></label></div>`);
+var root_98 = from_html(`<div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Product <input type="text"/></label></div>`);
+var root_106 = from_html(`<p class="error-panel" role="alert"> </p>`);
+var root_1112 = from_html(`<p class="muted svelte-ma1c6s" role="status"> </p>`);
+var root_1212 = from_html(`<pre class="svelte-ma1c6s"> </pre>`);
+var root_1312 = from_html(`<div class="preview-panel svelte-ma1c6s"><p><strong>Preview</strong> </p> <!></div>`);
+var root_1410 = from_html(`<!> <div class="table-scroll svelte-ma1c6s"><table class="report-table prices-status-table svelte-ma1c6s"><thead><tr><th scope="col">Commodity</th><th scope="col">Quote</th><th scope="col">Source</th><th scope="col" class="num svelte-ma1c6s">Last Price</th><th scope="col">Last Date</th><th scope="col" class="num svelte-ma1c6s">Age</th><th scope="col">Status</th></tr></thead><tbody></tbody></table></div> <h3>Fetch / Preview / Commit</h3> <div class="state-panel price-form"><div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Source <select><option>manual</option><option>fixed</option><option>csv</option><option>ecb</option><option>eastmoney</option><option>sge</option><option>tencent</option><option>yahoo</option></select></label> <label class="svelte-ma1c6s">Base <input type="text" placeholder="EUR"/></label> <label class="svelte-ma1c6s">Quote <input type="text" placeholder="USD"/></label> <label class="svelte-ma1c6s">Target <input type="text" placeholder="main.bean"/></label></div> <!> <div class="form-actions svelte-ma1c6s"><button type="button">Fetch</button> <button type="button">Preview</button> <button type="button">Commit</button></div> <!> <!> <!></div>`, 1);
+var root_155 = from_html(`<section class="prices-report"><div class="headerline"><h2>Prices</h2> <label>Date <input type="date"/></label> <button type="button">Refresh</button></div> <!></section>`);
+function PricesReport($$anchor, $$props) {
+  push($$props, false);
+  let date2 = mutable_source("");
+  let status = mutable_source(null);
+  let loading = mutable_source(false);
+  let error2 = mutable_source("");
+  let source2 = mutable_source("fixed");
+  let base2 = mutable_source("");
+  let quote = mutable_source("");
+  let rate = mutable_source("");
+  let symbol = mutable_source("");
+  let product = mutable_source("");
+  let csv = mutable_source("");
+  let manualQuotes = mutable_source("");
+  let target2 = mutable_source("");
+  let actionError = mutable_source("");
+  let actionMessage = mutable_source("");
+  let busy = mutable_source("");
+  let stagedPreview = mutable_source(null);
+  function today() {
+    return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  }
+  async function readPayload(response) {
+    const raw = await response.text();
+    let payload = {};
+    if (raw.trim() !== "") {
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        throw new Error("Expected a JSON response");
+      }
+    }
+    if (!response.ok) {
+      const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string" ? payload.error : `Request failed (${response.status}${response.statusText ? " " + response.statusText : ""})`;
+      throw new Error(message);
+    }
+    return payload;
+  }
+  async function loadStatus() {
+    set(loading, true);
+    set(error2, "");
+    try {
+      const trimmed = get(date2).trim();
+      const init3 = { headers: { Accept: "application/json" } };
+      const response = trimmed ? await fetch(`/api/v1/prices/status?date=${encodeURIComponent(trimmed)}`, init3) : await fetch("/api/v1/prices/status", init3);
+      const payload = await readPayload(response);
+      if (!Array.isArray(payload.items)) throw new Error("Invalid price status response");
+      set(status, payload);
+    } catch (e) {
+      set(error2, e instanceof Error ? e.message : "Price status could not load");
+    } finally {
+      set(loading, false);
+    }
+  }
+  function buildSpec() {
+    const spec = {
+      source: get(source2).trim(),
+      base: get(base2).trim(),
+      quote: get(quote).trim(),
+      date: get(date2).trim() || today()
+    };
+    if (get(source2) === "fixed") spec.rate = get(rate).trim();
+    if (get(source2) === "csv") spec.csv = get(csv);
+    if (get(source2) === "yahoo") spec.symbol = get(symbol).trim();
+    if (get(source2) === "sge") spec.product = get(product).trim();
+    if (get(source2) === "manual") {
+      const raw = get(manualQuotes).trim();
+      if (raw === "") {
+        spec.quotes = [];
+      } else {
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          throw new Error("Manual quotes must be a JSON array");
+        }
+        if (!Array.isArray(parsed)) throw new Error("Manual quotes must be a JSON array");
+        spec.quotes = parsed;
+      }
+    }
+    return spec;
+  }
+  async function fetchPrice() {
+    if (get(busy)) return;
+    set(busy, "fetch");
+    set(actionError, "");
+    set(actionMessage, "");
+    try {
+      const response = await fetch("/api/v1/prices/fetch", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(buildSpec())
+      });
+      const payload = await readPayload(response);
+      const fetched = payload.quote;
+      set(actionMessage, fetched && fetched.rate ? `Fetched 1 ${fetched.base ?? get(base2)} = ${fetched.rate} ${fetched.quote ?? get(quote)}` : "Price fetched");
+      await loadStatus();
+    } catch (e) {
+      set(actionError, e instanceof Error ? e.message : "Price fetch failed");
+    } finally {
+      set(busy, "");
+    }
+  }
+  async function previewPrice() {
+    if (get(busy)) return;
+    set(busy, "preview");
+    set(actionError, "");
+    set(actionMessage, "");
+    try {
+      const payload = buildSpec();
+      if (get(target2).trim() !== "") payload.target = get(target2).trim();
+      if (get(status)?.snapshot_id) payload.expected_snapshot_id = get(status).snapshot_id;
+      const response = await fetch("/api/v1/prices/preview", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+      const result = await readPayload(response);
+      const previewID = result.preview_id || result.token || "";
+      const snapshotID = result.snapshot_id || get(status)?.snapshot_id || "";
+      if (!previewID || !snapshotID) throw new Error("Preview response is missing preview_id or snapshot_id");
+      set(stagedPreview, {
+        preview_id: previewID,
+        snapshot_id: snapshotID,
+        directive: result.directive || ""
+      });
+      set(actionMessage, "Preview ready. Review the directive before committing.");
+      await loadStatus();
+    } catch (e) {
+      set(actionError, e instanceof Error ? e.message : "Price preview failed");
+    } finally {
+      set(busy, "");
+    }
+  }
+  async function commitPrice() {
+    if (get(busy)) return;
+    if (!get(stagedPreview)) {
+      set(actionError, "Preview a price before committing");
+      return;
+    }
+    set(busy, "commit");
+    set(actionError, "");
+    set(actionMessage, "");
+    try {
+      const response = await fetch("/api/v1/prices/commit", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          preview_id: get(stagedPreview).preview_id,
+          snapshot_id: get(stagedPreview).snapshot_id
+        })
+      });
+      const result = await readPayload(response);
+      if (!result.published) throw new Error("Price could not be committed");
+      set(stagedPreview, null);
+      set(actionMessage, "Price committed");
+      await loadStatus();
+    } catch (e) {
+      set(actionError, e instanceof Error ? e.message : "Price commit failed");
+    } finally {
+      set(busy, "");
+    }
+  }
+  onMount(() => {
+    void loadStatus();
+  });
+  init2();
+  var section = root_155();
+  var div = child(section);
+  var label = sibling(child(div), 2);
+  var input = sibling(child(label));
+  remove_input_defaults(input);
+  reset(label);
+  var button = sibling(label, 2);
+  reset(div);
+  var node = sibling(div, 2);
+  {
+    var consequent = ($$anchor2) => {
+      var section_1 = root39();
+      var text2 = only_child(section_1, true);
+      template_effect(() => set_text(text2, get(error2)));
+      append($$anchor2, section_1);
+    };
+    var consequent_1 = ($$anchor2) => {
+      var section_2 = root_149();
+      append($$anchor2, section_2);
+    };
+    var alternate = ($$anchor2) => {
+      var fragment = root_1410();
+      var node_1 = first_child(fragment);
+      {
+        var consequent_4 = ($$anchor3) => {
+          var p = root_234();
+          var text_1 = child(p);
+          var node_2 = sibling(text_1);
+          {
+            var consequent_2 = ($$anchor4) => {
+              var text_2 = text();
+              template_effect(() => set_text(text_2, `\xB7 Quote ${get(status).default_quote ?? ""}`));
+              append($$anchor4, text_2);
+            };
+            if_block(node_2, ($$render) => {
+              if (get(status).default_quote) $$render(consequent_2);
+            });
+          }
+          var node_3 = sibling(node_2);
+          {
+            var consequent_3 = ($$anchor4) => {
+              var text_3 = text();
+              template_effect(() => set_text(text_3, `\xB7 Snapshot ${get(status).snapshot_id ?? ""}`));
+              append($$anchor4, text_3);
+            };
+            if_block(node_3, ($$render) => {
+              if (get(status).snapshot_id) $$render(consequent_3);
+            });
+          }
+          reset(p);
+          template_effect(($0) => set_text(text_1, `As of ${$0 ?? ""}`), [() => get(status).date || get(date2) || today()]);
+          append($$anchor3, p);
+        };
+        if_block(node_1, ($$render) => {
+          if (get(status)) $$render(consequent_4);
+        });
+      }
+      var div_1 = sibling(node_1, 2);
+      var table = child(div_1);
+      var tbody = sibling(child(table));
+      each(
+        tbody,
+        5,
+        () => get(status)?.items ?? [],
+        (item) => item.commodity + ":" + (item.quote_currency ?? ""),
+        ($$anchor3, item) => {
+          var tr = root_326();
+          var td = child(tr);
+          var text_4 = only_child(td, true);
+          var td_1 = sibling(td);
+          var text_5 = only_child(td_1, true);
+          var td_2 = sibling(td_1);
+          var text_6 = only_child(td_2, true);
+          var td_3 = sibling(td_2);
+          var text_7 = only_child(td_3, true);
+          var td_4 = sibling(td_3);
+          var text_8 = only_child(td_4, true);
+          var td_5 = sibling(td_4);
+          var text_9 = only_child(td_5, true);
+          var td_6 = sibling(td_5);
+          var text_10 = only_child(td_6, true);
+          reset(tr);
+          template_effect(() => {
+            set_text(text_4, get(item).commodity);
+            set_text(text_5, get(item).quote_currency ?? "");
+            set_text(text_6, get(item).source ?? "");
+            set_text(text_7, get(item).last_price ?? "");
+            set_text(text_8, get(item).last_date ?? "");
+            set_text(text_9, get(item).age_days ?? "");
+            set_text(text_10, get(item).status);
+          });
+          append($$anchor3, tr);
+        },
+        ($$anchor3) => {
+          var tr_1 = root_423();
+          append($$anchor3, tr_1);
+        }
+      );
+      reset(tbody);
+      reset(table);
+      reset(div_1);
+      var div_2 = sibling(div_1, 4);
+      var div_3 = child(div_2);
+      var label_1 = child(div_3);
+      var select = sibling(child(label_1));
+      var option = child(select);
+      option.value = option.__value = "manual";
+      var option_1 = sibling(option);
+      option_1.value = option_1.__value = "fixed";
+      var option_2 = sibling(option_1);
+      option_2.value = option_2.__value = "csv";
+      var option_3 = sibling(option_2);
+      option_3.value = option_3.__value = "ecb";
+      var option_4 = sibling(option_3);
+      option_4.value = option_4.__value = "eastmoney";
+      var option_5 = sibling(option_4);
+      option_5.value = option_5.__value = "sge";
+      var option_6 = sibling(option_5);
+      option_6.value = option_6.__value = "tencent";
+      var option_7 = sibling(option_6);
+      option_7.value = option_7.__value = "yahoo";
+      reset(select);
+      init_select(select);
+      reset(label_1);
+      var label_2 = sibling(label_1, 2);
+      var input_1 = sibling(child(label_2));
+      remove_input_defaults(input_1);
+      reset(label_2);
+      var label_3 = sibling(label_2, 2);
+      var input_2 = sibling(child(label_3));
+      remove_input_defaults(input_2);
+      reset(label_3);
+      var label_4 = sibling(label_3, 2);
+      var input_3 = sibling(child(label_4));
+      remove_input_defaults(input_3);
+      reset(label_4);
+      reset(div_3);
+      var node_4 = sibling(div_3, 2);
+      {
+        var consequent_5 = ($$anchor3) => {
+          var div_4 = root_519();
+          var label_5 = child(div_4);
+          var input_4 = sibling(child(label_5));
+          remove_input_defaults(input_4);
+          reset(label_5);
+          reset(div_4);
+          bind_value(input_4, () => get(rate), ($$value) => set(rate, $$value));
+          append($$anchor3, div_4);
+        };
+        var consequent_6 = ($$anchor3) => {
+          var div_5 = root_615();
+          var label_6 = child(div_5);
+          var textarea = sibling(child(label_6));
+          remove_textarea_child(textarea);
+          reset(label_6);
+          reset(div_5);
+          bind_value(textarea, () => get(csv), ($$value) => set(csv, $$value));
+          append($$anchor3, div_5);
+        };
+        var consequent_7 = ($$anchor3) => {
+          var div_6 = root_712();
+          var label_7 = child(div_6);
+          var textarea_1 = sibling(child(label_7));
+          remove_textarea_child(textarea_1);
+          reset(label_7);
+          reset(div_6);
+          bind_value(textarea_1, () => get(manualQuotes), ($$value) => set(manualQuotes, $$value));
+          append($$anchor3, div_6);
+        };
+        var consequent_8 = ($$anchor3) => {
+          var div_7 = root_811();
+          var label_8 = child(div_7);
+          var input_5 = sibling(child(label_8));
+          remove_input_defaults(input_5);
+          reset(label_8);
+          reset(div_7);
+          bind_value(input_5, () => get(symbol), ($$value) => set(symbol, $$value));
+          append($$anchor3, div_7);
+        };
+        var consequent_9 = ($$anchor3) => {
+          var div_8 = root_98();
+          var label_9 = child(div_8);
+          var input_6 = sibling(child(label_9));
+          remove_input_defaults(input_6);
+          reset(label_9);
+          reset(div_8);
+          bind_value(input_6, () => get(product), ($$value) => set(product, $$value));
+          append($$anchor3, div_8);
+        };
+        if_block(node_4, ($$render) => {
+          if (get(source2) === "fixed") $$render(consequent_5);
+          else if (get(source2) === "csv") $$render(consequent_6, 1);
+          else if (get(source2) === "manual") $$render(consequent_7, 2);
+          else if (get(source2) === "yahoo") $$render(consequent_8, 3);
+          else if (get(source2) === "sge") $$render(consequent_9, 4);
+        });
+      }
+      var div_9 = sibling(node_4, 2);
+      var button_1 = child(div_9);
+      var button_2 = sibling(button_1, 2);
+      var button_3 = sibling(button_2, 2);
+      reset(div_9);
+      var node_5 = sibling(div_9, 2);
+      {
+        var consequent_10 = ($$anchor3) => {
+          var p_1 = root_106();
+          var text_11 = only_child(p_1, true);
+          template_effect(() => set_text(text_11, get(actionError)));
+          append($$anchor3, p_1);
+        };
+        if_block(node_5, ($$render) => {
+          if (get(actionError)) $$render(consequent_10);
+        });
+      }
+      var node_6 = sibling(node_5, 2);
+      {
+        var consequent_11 = ($$anchor3) => {
+          var p_2 = root_1112();
+          var text_12 = only_child(p_2, true);
+          template_effect(() => set_text(text_12, get(actionMessage)));
+          append($$anchor3, p_2);
+        };
+        if_block(node_6, ($$render) => {
+          if (get(actionMessage)) $$render(consequent_11);
+        });
+      }
+      var node_7 = sibling(node_6, 2);
+      {
+        var consequent_13 = ($$anchor3) => {
+          var div_10 = root_1312();
+          var p_3 = child(div_10);
+          var text_13 = sibling(child(p_3));
+          reset(p_3);
+          var node_8 = sibling(p_3, 2);
+          {
+            var consequent_12 = ($$anchor4) => {
+              var pre = root_1212();
+              var text_14 = only_child(pre, true);
+              template_effect(() => set_text(text_14, get(stagedPreview).directive));
+              append($$anchor4, pre);
+            };
+            if_block(node_8, ($$render) => {
+              if (get(stagedPreview).directive) $$render(consequent_12);
+            });
+          }
+          reset(div_10);
+          template_effect(() => set_text(text_13, ` ${get(stagedPreview).preview_id ?? ""}`));
+          append($$anchor3, div_10);
+        };
+        if_block(node_7, ($$render) => {
+          if (get(stagedPreview)) $$render(consequent_13);
+        });
+      }
+      reset(div_2);
+      template_effect(() => {
+        button_1.disabled = get(busy) !== "";
+        button_2.disabled = get(busy) !== "";
+        button_3.disabled = get(busy) !== "" || !get(stagedPreview);
+      });
+      bind_select_value(select, () => get(source2), ($$value) => set(source2, $$value));
+      bind_value(input_1, () => get(base2), ($$value) => set(base2, $$value));
+      bind_value(input_2, () => get(quote), ($$value) => set(quote, $$value));
+      bind_value(input_3, () => get(target2), ($$value) => set(target2, $$value));
+      delegated("click", button_1, fetchPrice);
+      delegated("click", button_2, previewPrice);
+      delegated("click", button_3, commitPrice);
+      append($$anchor2, fragment);
+    };
+    if_block(node, ($$render) => {
+      if (get(error2)) $$render(consequent);
+      else if (get(loading) && !get(status)) $$render(consequent_1, 1);
+      else $$render(alternate, -1);
+    });
+  }
+  reset(section);
+  template_effect(() => button.disabled = get(loading));
+  delegated("change", input, loadStatus);
+  bind_value(input, () => get(date2), ($$value) => set(date2, $$value));
+  delegated("click", button, loadStatus);
+  append($$anchor, section);
+  pop();
+}
+delegate(["change", "click"]);
+
+// src/fava/reports/PortfolioReport.svelte
+var root_150 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
+var root_235 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading\u2026</section>`);
+var root_327 = from_html(`<tr><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td> </td><td class="num svelte-hdv5pa"> </td><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td> </td></tr>`);
+var root_424 = from_html(`<tr><td colspan="11" class="empty-state svelte-hdv5pa">No positions.</td></tr>`);
+var root_520 = from_html(`<h3>Summary</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-summary-table svelte-hdv5pa"><thead><tr><th scope="col">Currency</th><th scope="col" class="num svelte-hdv5pa">Total Cost</th><th scope="col" class="num svelte-hdv5pa">Total Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized Gain</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col" class="num svelte-hdv5pa">Positions</th><th scope="col" class="num svelte-hdv5pa">Missing Prices</th></tr></thead><tbody><tr><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td></tr></tbody></table></div> <h3>Positions</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-positions-table svelte-hdv5pa"><thead><tr><th scope="col">Commodity</th><th scope="col" class="num svelte-hdv5pa">Quantity</th><th scope="col" class="num svelte-hdv5pa">Cost Basis</th><th scope="col">Cost Currency</th><th scope="col" class="num svelte-hdv5pa">Market Price</th><th scope="col">Price Date</th><th scope="col" class="num svelte-hdv5pa">Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized Gain</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col" class="num svelte-hdv5pa">Allocation %</th><th scope="col">Price Status</th></tr></thead><tbody></tbody></table></div>`, 1);
+var root_616 = from_html(`<section class="portfolio-report"><div class="headerline"><h2>Portfolio</h2> <label>Date <input type="date"/></label> <label>Currency <input type="text" placeholder="USD"/></label> <label>Account <input type="text" placeholder="Assets:Broker"/></label> <button type="button">Refresh</button></div> <!></section>`);
+function PortfolioReport($$anchor, $$props) {
+  push($$props, false);
+  let date2 = mutable_source("");
+  let currency = mutable_source("");
+  let account = mutable_source("");
+  let summary = mutable_source({});
+  let positions = mutable_source([]);
+  let loading = mutable_source(false);
+  let loaded = mutable_source(false);
+  let error2 = mutable_source("");
+  function isRecord3(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function rowsFrom(value) {
+    if (Array.isArray(value)) return value.filter(isRecord3);
+    if (isRecord3(value)) {
+      if (Array.isArray(value.rows)) return value.rows.filter(isRecord3);
+      if (Array.isArray(value.tables)) {
+        for (const table of value.tables) {
+          if (isRecord3(table) && Array.isArray(table.rows)) return table.rows.filter(isRecord3);
+        }
+      }
+    }
+    return [];
+  }
+  function normalize2(payload) {
+    if (!isRecord3(payload)) throw new Error("Invalid portfolio response");
+    const root47 = isRecord3(payload.data) ? payload.data : payload;
+    let summaryRows = rowsFrom(root47.summary);
+    let positionRows = rowsFrom(root47.positions);
+    if (Array.isArray(root47.tables)) {
+      for (const table of root47.tables) {
+        if (!isRecord3(table)) continue;
+        const id = typeof table.id === "string" ? table.id : "";
+        if (id === "summary" && summaryRows.length === 0) summaryRows = rowsFrom(table);
+        if (id === "positions" && positionRows.length === 0) positionRows = rowsFrom(table);
+      }
+    }
+    return { summary: summaryRows[0] ?? {}, positions: positionRows };
+  }
+  async function readPayload(response) {
+    const raw = await response.text();
+    let payload = {};
+    if (raw.trim() !== "") {
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        throw new Error("Expected a JSON response");
+      }
+    }
+    if (!response.ok) {
+      const message = isRecord3(payload) && typeof payload.error === "string" ? payload.error : `Request failed (${response.status}${response.statusText ? " " + response.statusText : ""})`;
+      throw new Error(message);
+    }
+    return payload;
+  }
+  async function loadPortfolio() {
+    set(loading, true);
+    set(error2, "");
+    try {
+      const params = new URLSearchParams();
+      if (get(date2).trim() !== "") params.set("date", get(date2).trim());
+      if (get(currency).trim() !== "") params.set("currency", get(currency).trim());
+      if (get(account).trim() !== "") params.set("account", get(account).trim());
+      const query = params.toString();
+      const init3 = { headers: { Accept: "application/json" } };
+      const response = query === "" ? await fetch("/api/v1/reports/portfolio", init3) : await fetch(`/api/v1/reports/portfolio?${query}`, init3);
+      const payload = await readPayload(response);
+      const parsed = normalize2(payload);
+      set(summary, parsed.summary);
+      set(positions, parsed.positions);
+      set(loaded, true);
+    } catch (e) {
+      set(error2, e instanceof Error ? e.message : "Portfolio could not load");
+    } finally {
+      set(loading, false);
+    }
+  }
+  function display(value) {
+    if (value === null || value === void 0) return "";
+    if (isRecord3(value) && typeof value.display === "string" && typeof value.exact === "string" && typeof value.approximate === "boolean") {
+      return formatAmount(value, true);
+    }
+    return String(value);
+  }
+  function numberDisplay(value) {
+    if (value === null || value === void 0) return "";
+    if (isRecord3(value) && typeof value.display === "string") return formatAmount(value, true);
+    return String(value);
+  }
+  onMount(() => {
+    void loadPortfolio();
+  });
+  init2();
+  var section = root_616();
+  var div = child(section);
+  var label = sibling(child(div), 2);
+  var input = sibling(child(label));
+  remove_input_defaults(input);
+  reset(label);
+  var label_1 = sibling(label, 2);
+  var input_1 = sibling(child(label_1));
+  remove_input_defaults(input_1);
+  reset(label_1);
+  var label_2 = sibling(label_1, 2);
+  var input_2 = sibling(child(label_2));
+  remove_input_defaults(input_2);
+  reset(label_2);
+  var button = sibling(label_2, 2);
+  reset(div);
+  var node = sibling(div, 2);
+  {
+    var consequent = ($$anchor2) => {
+      var section_1 = root_150();
+      var text2 = only_child(section_1, true);
+      template_effect(() => set_text(text2, get(error2)));
+      append($$anchor2, section_1);
+    };
+    var consequent_1 = ($$anchor2) => {
+      var section_2 = root_235();
+      append($$anchor2, section_2);
+    };
+    var alternate = ($$anchor2) => {
+      var fragment = root_520();
+      var div_1 = sibling(first_child(fragment), 2);
+      var table_1 = child(div_1);
+      var tbody = sibling(child(table_1));
+      var tr = child(tbody);
+      var td = child(tr);
+      var text_1 = only_child(td, true);
+      var td_1 = sibling(td);
+      var text_2 = only_child(td_1, true);
+      var td_2 = sibling(td_1);
+      var text_3 = only_child(td_2, true);
+      var td_3 = sibling(td_2);
+      var text_4 = only_child(td_3, true);
+      var td_4 = sibling(td_3);
+      var text_5 = only_child(td_4, true);
+      var td_5 = sibling(td_4);
+      var text_6 = only_child(td_5, true);
+      var td_6 = sibling(td_5);
+      var text_7 = only_child(td_6, true);
+      reset(tr);
+      reset(tbody);
+      reset(table_1);
+      reset(div_1);
+      var div_2 = sibling(div_1, 4);
+      var table_2 = child(div_2);
+      var tbody_1 = sibling(child(table_2));
+      each(
+        tbody_1,
+        7,
+        () => get(positions),
+        (position, index2) => position.commodity ?? index2,
+        ($$anchor3, position) => {
+          var tr_1 = root_327();
+          var td_7 = child(tr_1);
+          var text_8 = only_child(td_7, true);
+          var td_8 = sibling(td_7);
+          var text_9 = only_child(td_8, true);
+          var td_9 = sibling(td_8);
+          var text_10 = only_child(td_9, true);
+          var td_10 = sibling(td_9);
+          var text_11 = only_child(td_10, true);
+          var td_11 = sibling(td_10);
+          var text_12 = only_child(td_11, true);
+          var td_12 = sibling(td_11);
+          var text_13 = only_child(td_12, true);
+          var td_13 = sibling(td_12);
+          var text_14 = only_child(td_13, true);
+          var td_14 = sibling(td_13);
+          var text_15 = only_child(td_14, true);
+          var td_15 = sibling(td_14);
+          var text_16 = only_child(td_15, true);
+          var td_16 = sibling(td_15);
+          var text_17 = only_child(td_16, true);
+          var td_17 = sibling(td_16);
+          var text_18 = only_child(td_17, true);
+          reset(tr_1);
+          template_effect(
+            ($0, $1, $2, $3, $4, $5, $6) => {
+              set_text(text_8, get(position).commodity ?? "");
+              set_text(text_9, $0);
+              set_text(text_10, $1);
+              set_text(text_11, get(position).cost_currency ?? "");
+              set_text(text_12, $2);
+              set_text(text_13, get(position).price_date ?? "");
+              set_text(text_14, $3);
+              set_text(text_15, $4);
+              set_text(text_16, $5);
+              set_text(text_17, $6);
+              set_text(text_18, get(position).price_status ?? "");
+            },
+            [
+              () => display(get(position).quantity),
+              () => display(get(position).cost_basis),
+              () => display(get(position).market_price),
+              () => display(get(position).market_value),
+              () => display(get(position).unrealized_gain),
+              () => display(get(position).return_pct),
+              () => display(get(position).allocation_pct)
+            ]
+          );
+          append($$anchor3, tr_1);
+        },
+        ($$anchor3) => {
+          var tr_2 = root_424();
+          append($$anchor3, tr_2);
+        }
+      );
+      reset(tbody_1);
+      reset(table_2);
+      reset(div_2);
+      template_effect(
+        ($0, $1, $2, $3) => {
+          set_text(text_1, get(summary).currency ?? "");
+          set_text(text_2, $0);
+          set_text(text_3, $1);
+          set_text(text_4, $2);
+          set_text(text_5, $3);
+          set_text(text_6, get(summary).positions_count ?? "");
+          set_text(text_7, get(summary).missing_prices ?? "");
+        },
+        [
+          () => numberDisplay(get(summary).total_cost),
+          () => numberDisplay(get(summary).total_market_value),
+          () => numberDisplay(get(summary).unrealized_gain),
+          () => numberDisplay(get(summary).return_pct)
+        ]
+      );
+      append($$anchor2, fragment);
+    };
+    if_block(node, ($$render) => {
+      if (get(error2)) $$render(consequent);
+      else if (get(loading) && !get(loaded)) $$render(consequent_1, 1);
+      else $$render(alternate, -1);
+    });
+  }
+  reset(section);
+  template_effect(() => button.disabled = get(loading));
+  bind_value(input, () => get(date2), ($$value) => set(date2, $$value));
+  bind_value(input_1, () => get(currency), ($$value) => set(currency, $$value));
+  bind_value(input_2, () => get(account), ($$value) => set(account, $$value));
+  delegated("click", button, loadPortfolio);
+  append($$anchor, section);
+  pop();
+}
+delegate(["click"]);
+
 // src/fava/components/ReportOutlet.svelte
-var root39 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading report\u2026</section>`);
-var root_149 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
-var root_234 = from_html(`<section class="route-placeholder"><p class="headerline"><strong>Fava-aligned shell</strong></p> <h2> </h2> <p>This route is staged until its OrangeCount adapter contract is implemented.</p></section>`);
+var root40 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading report\u2026</section>`);
+var root_151 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
+var root_236 = from_html(`<section class="route-placeholder"><p class="headerline"><strong>Fava-aligned shell</strong></p> <h2> </h2> <p>This route is staged until its OrangeCount adapter contract is implemented.</p></section>`);
 function ReportOutlet($$anchor, $$props) {
   push($$props, false);
   const requestKey = mutable_source();
@@ -49391,7 +50132,9 @@ function ReportOutlet($$anchor, $$props) {
       "editor",
       "import",
       "quick-profile",
-      "planning"
+      "planning",
+      "prices",
+      "portfolio"
     ].includes(route()) || ![
       "income_statement",
       "balance_sheet",
@@ -49459,11 +50202,11 @@ function ReportOutlet($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent = ($$anchor2) => {
-      var section = root39();
+      var section = root40();
       append($$anchor2, section);
     };
     var consequent_1 = ($$anchor2) => {
-      var section_1 = root_149();
+      var section_1 = root_151();
       var text2 = only_child(section_1, true);
       template_effect(() => set_text(text2, get(error2)));
       append($$anchor2, section_1);
@@ -49563,6 +50306,12 @@ function ReportOutlet($$anchor, $$props) {
       });
     };
     var consequent_9 = ($$anchor2) => {
+      PricesReport($$anchor2, {});
+    };
+    var consequent_10 = ($$anchor2) => {
+      PortfolioReport($$anchor2, {});
+    };
+    var consequent_11 = ($$anchor2) => {
       {
         let $0 = derived_safe_equal(() => route() === "trial_balance");
         TreeReport($$anchor2, {
@@ -49596,7 +50345,7 @@ function ReportOutlet($$anchor, $$props) {
         });
       }
     };
-    var consequent_10 = ($$anchor2) => {
+    var consequent_12 = ($$anchor2) => {
       JournalReport($$anchor2, {
         get report() {
           return get(journal);
@@ -49606,7 +50355,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_11 = ($$anchor2) => {
+    var consequent_13 = ($$anchor2) => {
       StatisticsReport($$anchor2, {
         get entriesByType() {
           return get(statistics), untrack(() => get(statistics).entriesByType);
@@ -49625,7 +50374,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_12 = ($$anchor2) => {
+    var consequent_14 = ($$anchor2) => {
       HoldingsReport($$anchor2, {
         get report() {
           return get(table);
@@ -49642,7 +50391,7 @@ function ReportOutlet($$anchor, $$props) {
       });
     };
     var d_1 = user_derived(() => (get(table), deep_read_state(route()), untrack(() => get(table) && (route() === "holdings" || route().startsWith("holdings_by_")))));
-    var consequent_13 = ($$anchor2) => {
+    var consequent_15 = ($$anchor2) => {
       CommoditiesReport($$anchor2, {
         get report() {
           return get(table);
@@ -49658,7 +50407,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_14 = ($$anchor2) => {
+    var consequent_16 = ($$anchor2) => {
       EventsReport($$anchor2, {
         get report() {
           return get(table);
@@ -49668,7 +50417,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_15 = ($$anchor2) => {
+    var consequent_17 = ($$anchor2) => {
       {
         let $0 = derived_safe_equal(() => (deep_read_state(route()), deep_read_state(query()), untrack(() => reportQuery(route(), query()))));
         DocumentsReport($$anchor2, {
@@ -49690,7 +50439,7 @@ function ReportOutlet($$anchor, $$props) {
         });
       }
     };
-    var consequent_16 = ($$anchor2) => {
+    var consequent_18 = ($$anchor2) => {
       ErrorsReport($$anchor2, {
         get report() {
           return get(table);
@@ -49700,7 +50449,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_17 = ($$anchor2) => {
+    var consequent_19 = ($$anchor2) => {
       {
         let $0 = derived_safe_equal(() => (deep_read_state(pageLabel), deep_read_state(route()), untrack(() => pageLabel(route()))));
         GenericReport($$anchor2, {
@@ -49723,7 +50472,7 @@ function ReportOutlet($$anchor, $$props) {
       }
     };
     var alternate = ($$anchor2) => {
-      var section_2 = root_234();
+      var section_2 = root_236();
       var h2 = sibling(child(section_2), 2);
       var text_1 = only_child(h2, true);
       next(2);
@@ -49741,15 +50490,17 @@ function ReportOutlet($$anchor, $$props) {
       else if (get(d)) $$render(consequent_6, 6);
       else if (route() === "quick-profile") $$render(consequent_7, 7);
       else if (route() === "planning") $$render(consequent_8, 8);
-      else if (get(report)) $$render(consequent_9, 9);
-      else if (get(journal)) $$render(consequent_10, 10);
-      else if (get(statistics)) $$render(consequent_11, 11);
-      else if (get(d_1)) $$render(consequent_12, 12);
-      else if (get(table) && route() === "commodities") $$render(consequent_13, 13);
-      else if (get(table) && route() === "events") $$render(consequent_14, 14);
-      else if (get(table) && route() === "documents") $$render(consequent_15, 15);
-      else if (get(table) && route() === "errors") $$render(consequent_16, 16);
-      else if (get(table)) $$render(consequent_17, 17);
+      else if (route() === "prices") $$render(consequent_9, 9);
+      else if (route() === "portfolio") $$render(consequent_10, 10);
+      else if (get(report)) $$render(consequent_11, 11);
+      else if (get(journal)) $$render(consequent_12, 12);
+      else if (get(statistics)) $$render(consequent_13, 13);
+      else if (get(d_1)) $$render(consequent_14, 14);
+      else if (get(table) && route() === "commodities") $$render(consequent_15, 15);
+      else if (get(table) && route() === "events") $$render(consequent_16, 16);
+      else if (get(table) && route() === "documents") $$render(consequent_17, 17);
+      else if (get(table) && route() === "errors") $$render(consequent_18, 18);
+      else if (get(table)) $$render(consequent_19, 19);
       else $$render(alternate, -1);
     });
   }
@@ -49758,16 +50509,16 @@ function ReportOutlet($$anchor, $$props) {
 }
 
 // src/fava/components/Sidebar.svelte
-var root40 = from_html(`<div class="overlay svelte-1kxucrp" aria-hidden="true"></div>`);
-var root_150 = from_html(`<li class="navigation-heading svelte-1kxucrp" aria-hidden="true"> </li>`);
-var root_235 = from_html(`<a href="#export" class="secondary svelte-1kxucrp">&#11015;</a>`);
-var root_326 = from_html(`<li class="svelte-1kxucrp"><a class="svelte-1kxucrp"> </a></li>`);
-var root_423 = from_html(`<ul class="submenu svelte-1kxucrp"></ul>`);
-var root_519 = from_html(`<li class="svelte-1kxucrp"><a> </a> <!> <!></li>`);
-var root_615 = from_html(`<li class="account-selector svelte-1kxucrp"><!></li>`);
-var root_712 = from_html(`<ul class="navigation svelte-1kxucrp"><li class="svelte-1kxucrp"><a> </a></li> <li class="svelte-1kxucrp"><a> </a></li></ul>`);
-var root_811 = from_html(`<ul class="navigation svelte-1kxucrp"><!> <!> <!></ul> <!>`, 1);
-var root_98 = from_html(`<!> <div><button id="menu-toggle" type="button" aria-controls="sidebar" aria-label="Menu" class="svelte-1kxucrp">\u2630</button> <a class="button svelte-1kxucrp" href="#add-transaction" aria-label="Add transaction">+</a> <a class="button quick-btn svelte-1kxucrp" href="#add-quick" aria-label="Quick entry" title="Quick entry (a q)">\u26A1</a></div> <aside id="sidebar" aria-label="Primary navigation"></aside>`, 1);
+var root41 = from_html(`<div class="overlay svelte-1kxucrp" aria-hidden="true"></div>`);
+var root_156 = from_html(`<li class="navigation-heading svelte-1kxucrp" aria-hidden="true"> </li>`);
+var root_237 = from_html(`<a href="#export" class="secondary svelte-1kxucrp">&#11015;</a>`);
+var root_328 = from_html(`<li class="svelte-1kxucrp"><a class="svelte-1kxucrp"> </a></li>`);
+var root_425 = from_html(`<ul class="submenu svelte-1kxucrp"></ul>`);
+var root_521 = from_html(`<li class="svelte-1kxucrp"><a> </a> <!> <!></li>`);
+var root_617 = from_html(`<li class="account-selector svelte-1kxucrp"><!></li>`);
+var root_713 = from_html(`<ul class="navigation svelte-1kxucrp"><li class="svelte-1kxucrp"><a> </a></li> <li class="svelte-1kxucrp"><a> </a></li></ul>`);
+var root_812 = from_html(`<ul class="navigation svelte-1kxucrp"><!> <!> <!></ul> <!>`, 1);
+var root_99 = from_html(`<!> <div><button id="menu-toggle" type="button" aria-controls="sidebar" aria-label="Menu" class="svelte-1kxucrp">\u2630</button> <a class="button svelte-1kxucrp" href="#add-transaction" aria-label="Add transaction">+</a> <a class="button quick-btn svelte-1kxucrp" href="#add-quick" aria-label="Quick entry" title="Quick entry (a q)">\u26A1</a></div> <aside id="sidebar" aria-label="Primary navigation"></aside>`, 1);
 function Sidebar($$anchor, $$props) {
   push($$props, false);
   const label = mutable_source();
@@ -49862,11 +50613,11 @@ function Sidebar($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var fragment = root_98();
+  var fragment = root_99();
   var node = first_child(fragment);
   {
     var consequent = ($$anchor2) => {
-      var div = root40();
+      var div = root41();
       delegated("click", div, function(...$$args) {
         onMenu()?.apply(this, $$args);
       });
@@ -49888,12 +50639,12 @@ function Sidebar($$anchor, $$props) {
     var $$array = user_derived(() => to_array(get($$item), 2));
     let heading2 = () => get($$array)[0];
     let items = () => get($$array)[1];
-    var fragment_1 = root_811();
+    var fragment_1 = root_812();
     var ul = first_child(fragment_1);
     var node_1 = child(ul);
     {
       var consequent_1 = ($$anchor3) => {
-        var li = root_150();
+        var li = root_156();
         var text2 = only_child(li, true);
         template_effect(() => set_text(text2, heading2()));
         append($$anchor3, li);
@@ -49908,7 +50659,7 @@ function Sidebar($$anchor, $$props) {
       var node_3 = first_child(fragment_2);
       {
         var consequent_4 = ($$anchor4) => {
-          var li_1 = root_519();
+          var li_1 = root_521();
           var a_1 = child(li_1);
           let classes_2;
           var text_1 = only_child(a_1, true);
@@ -49916,7 +50667,7 @@ function Sidebar($$anchor, $$props) {
           var node_4 = sibling(a_1, 2);
           {
             var consequent_2 = ($$anchor5) => {
-              var a_2 = root_235();
+              var a_2 = root_237();
               template_effect(
                 ($0, $1) => {
                   set_attribute2(a_2, "title", $0);
@@ -49936,9 +50687,9 @@ function Sidebar($$anchor, $$props) {
           var node_5 = sibling(node_4, 2);
           {
             var consequent_3 = ($$anchor5) => {
-              var ul_1 = root_423();
+              var ul_1 = root_425();
               each(ul_1, 5, userQueries, (saved) => saved.query_string, ($$anchor6, saved) => {
-                var li_2 = root_326();
+                var li_2 = root_328();
                 var a_3 = child(li_2);
                 var text_2 = only_child(a_3, true);
                 reset(li_2);
@@ -49995,7 +50746,7 @@ function Sidebar($$anchor, $$props) {
     var node_6 = sibling(node_2, 2);
     {
       var consequent_5 = ($$anchor3) => {
-        var li_3 = root_615();
+        var li_3 = root_617();
         var node_7 = child(li_3);
         {
           let $0 = derived_safe_equal(() => (get(t4), untrack(() => get(t4)("goToAccount"))));
@@ -50029,7 +50780,7 @@ function Sidebar($$anchor, $$props) {
     var node_8 = sibling(ul, 2);
     {
       var consequent_6 = ($$anchor3) => {
-        var ul_2 = root_712();
+        var ul_2 = root_713();
         var li_4 = child(ul_2);
         var a_4 = child(li_4);
         let classes_3;
@@ -50090,15 +50841,15 @@ function Sidebar($$anchor, $$props) {
 delegate(["click"]);
 
 // src/fava/modals/QuickEntryPanel.svelte
-var root41 = from_html(`<p class="error" role="alert"> </p>`);
-var root_151 = from_html(`<button type="button" class="undo-btn svelte-1q3rco"> </button>`);
-var root_236 = from_html(`<span class="duplicate-badge svelte-1q3rco">\u26A0</span>`);
-var root_327 = from_html(`<li> </li>`);
-var root_424 = from_html(`<ul class="line-errors svelte-1q3rco"></ul>`);
-var root_520 = from_html(`<pre class="line-preview svelte-1q3rco"> </pre>`);
-var root_616 = from_html(`<div><div class="line-source svelte-1q3rco"><span class="line-number svelte-1q3rco"> </span> <code class="svelte-1q3rco"> </code> <!></div> <!> <!></div>`);
-var root_713 = from_html(`<div class="preview-area svelte-1q3rco"><h4 class="svelte-1q3rco"> </h4> <!></div>`);
-var root_812 = from_html(`<div class="quick-entry-panel svelte-1q3rco"><!> <div class="field-row svelte-1q3rco"><label class="field svelte-1q3rco"><span class="svelte-1q3rco"> </span> <input type="date"/></label> <label class="field narrow svelte-1q3rco"><span class="svelte-1q3rco"> </span> <select><option>*</option><option>!</option></select></label> <!></div> <textarea spellcheck="false" rows="5" class="svelte-1q3rco"></textarea> <div class="actions svelte-1q3rco"><button type="button"> </button> <button type="button" class="primary svelte-1q3rco"> </button> <span class="hint svelte-1q3rco"> </span></div> <!></div>`);
+var root42 = from_html(`<p class="error" role="alert"> </p>`);
+var root_157 = from_html(`<button type="button" class="undo-btn svelte-1q3rco"> </button>`);
+var root_238 = from_html(`<span class="duplicate-badge svelte-1q3rco">\u26A0</span>`);
+var root_329 = from_html(`<li> </li>`);
+var root_426 = from_html(`<ul class="line-errors svelte-1q3rco"></ul>`);
+var root_522 = from_html(`<pre class="line-preview svelte-1q3rco"> </pre>`);
+var root_618 = from_html(`<div><div class="line-source svelte-1q3rco"><span class="line-number svelte-1q3rco"> </span> <code class="svelte-1q3rco"> </code> <!></div> <!> <!></div>`);
+var root_714 = from_html(`<div class="preview-area svelte-1q3rco"><h4 class="svelte-1q3rco"> </h4> <!></div>`);
+var root_813 = from_html(`<div class="quick-entry-panel svelte-1q3rco"><!> <div class="field-row svelte-1q3rco"><label class="field svelte-1q3rco"><span class="svelte-1q3rco"> </span> <input type="date"/></label> <label class="field narrow svelte-1q3rco"><span class="svelte-1q3rco"> </span> <select><option>*</option><option>!</option></select></label> <!></div> <textarea spellcheck="false" rows="5" class="svelte-1q3rco"></textarea> <div class="actions svelte-1q3rco"><button type="button"> </button> <button type="button" class="primary svelte-1q3rco"> </button> <span class="hint svelte-1q3rco"> </span></div> <!></div>`);
 function QuickEntryPanel($$anchor, $$props) {
   push($$props, false);
   const t4 = mutable_source();
@@ -50186,11 +50937,11 @@ function QuickEntryPanel($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var div = root_812();
+  var div = root_813();
   var node = child(div);
   {
     var consequent = ($$anchor2) => {
-      var p = root41();
+      var p = root42();
       var text_1 = only_child(p, true);
       template_effect(() => set_text(text_1, get(error2)));
       append($$anchor2, p);
@@ -50220,7 +50971,7 @@ function QuickEntryPanel($$anchor, $$props) {
   var node_1 = sibling(label_1, 2);
   {
     var consequent_1 = ($$anchor2) => {
-      var button = root_151();
+      var button = root_157();
       var text_4 = only_child(button, true);
       template_effect(
         ($0) => {
@@ -50253,12 +51004,12 @@ function QuickEntryPanel($$anchor, $$props) {
   var node_2 = sibling(div_2, 2);
   {
     var consequent_5 = ($$anchor2) => {
-      var div_3 = root_713();
+      var div_3 = root_714();
       var h4 = child(div_3);
       var text_8 = only_child(h4);
       var node_3 = sibling(h4, 2);
       each(node_3, 1, () => (get(preview), untrack(() => get(preview).lines)), index, ($$anchor3, line) => {
-        var div_4 = root_616();
+        var div_4 = root_618();
         let classes;
         var div_5 = child(div_4);
         var span_3 = child(div_5);
@@ -50268,7 +51019,7 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_4 = sibling(code, 2);
         {
           var consequent_2 = ($$anchor4) => {
-            var span_4 = root_236();
+            var span_4 = root_238();
             template_effect(($0) => set_attribute2(span_4, "title", $0), [
               () => (get(t4), untrack(() => get(t4)("quickEntryDuplicate")))
             ]);
@@ -50282,9 +51033,9 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_5 = sibling(div_5, 2);
         {
           var consequent_3 = ($$anchor4) => {
-            var ul = root_424();
+            var ul = root_426();
             each(ul, 5, () => (get(line), untrack(() => get(line).errors)), index, ($$anchor5, err2) => {
-              var li = root_327();
+              var li = root_329();
               var text_11 = only_child(li, true);
               template_effect(() => set_text(text_11, (get(err2), untrack(() => get(err2).message))));
               append($$anchor5, li);
@@ -50299,7 +51050,7 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_6 = sibling(node_5, 2);
         {
           var consequent_4 = ($$anchor4) => {
-            var pre = root_520();
+            var pre = root_522();
             var text_12 = only_child(pre, true);
             template_effect(() => set_text(text_12, (get(line), untrack(() => get(line).preview))));
             append($$anchor4, pre);
@@ -50357,12 +51108,12 @@ function QuickEntryPanel($$anchor, $$props) {
 }
 
 // src/fava/modals/AddEntryModal.svelte
-var root42 = from_html(`<p class="error svelte-15qf565" role="alert"> </p>`);
-var root_155 = from_html(`<tr><td class="svelte-15qf565"><input type="text" placeholder="Assets:Cash" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="10.00" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="USD" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><button type="button" class="remove svelte-15qf565" aria-label="Remove posting">\xD7</button></td></tr>`);
-var root_237 = from_html(`<div class="row svelte-15qf565"><div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <select class="svelte-15qf565"><option>*</option><option>!</option></select></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <!></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" autocomplete="off" class="svelte-15qf565"/></div></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="tag1 tag2" autocomplete="off" class="svelte-15qf565"/></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="link1 link2" autocomplete="off" class="svelte-15qf565"/></div></div> <table class="postings svelte-15qf565"><thead><tr><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"></th></tr></thead><tbody></tbody></table> <button type="button" class="add-posting svelte-15qf565"> </button>`, 1);
-var root_328 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="100.00" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="USD" required="" autocomplete="off" class="svelte-15qf565"/></div></div>`, 1);
-var root_425 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" required="" autocomplete="off" class="svelte-15qf565"/></div>`, 1);
-var root_521 = from_html(`<div class="add-backdrop svelte-15qf565" role="presentation"><form class="add-modal svelte-15qf565" role="dialog" aria-modal="true"><h3 class="svelte-15qf565"> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button></h3> <!> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="date" required="" class="svelte-15qf565"/></div> <!> <!> <div class="actions svelte-15qf565"><span class="spacer svelte-15qf565"></span> <label class="continue svelte-15qf565"><input type="checkbox"/> <span> </span></label> <button type="submit" class="svelte-15qf565"> </button></div></form></div>`);
+var root43 = from_html(`<p class="error svelte-15qf565" role="alert"> </p>`);
+var root_158 = from_html(`<tr><td class="svelte-15qf565"><input type="text" placeholder="Assets:Cash" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="10.00" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="USD" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><button type="button" class="remove svelte-15qf565" aria-label="Remove posting">\xD7</button></td></tr>`);
+var root_239 = from_html(`<div class="row svelte-15qf565"><div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <select class="svelte-15qf565"><option>*</option><option>!</option></select></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <!></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" autocomplete="off" class="svelte-15qf565"/></div></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="tag1 tag2" autocomplete="off" class="svelte-15qf565"/></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="link1 link2" autocomplete="off" class="svelte-15qf565"/></div></div> <table class="postings svelte-15qf565"><thead><tr><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"></th></tr></thead><tbody></tbody></table> <button type="button" class="add-posting svelte-15qf565"> </button>`, 1);
+var root_330 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="100.00" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="USD" required="" autocomplete="off" class="svelte-15qf565"/></div></div>`, 1);
+var root_427 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" required="" autocomplete="off" class="svelte-15qf565"/></div>`, 1);
+var root_523 = from_html(`<div class="add-backdrop svelte-15qf565" role="presentation"><form class="add-modal svelte-15qf565" role="dialog" aria-modal="true"><h3 class="svelte-15qf565"> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button></h3> <!> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="date" required="" class="svelte-15qf565"/></div> <!> <!> <div class="actions svelte-15qf565"><span class="spacer svelte-15qf565"></span> <label class="continue svelte-15qf565"><input type="checkbox"/> <span> </span></label> <button type="submit" class="svelte-15qf565"> </button></div></form></div>`);
 function AddEntryModal($$anchor, $$props) {
   push($$props, false);
   const t4 = mutable_source();
@@ -50516,7 +51267,7 @@ function AddEntryModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent_4 = ($$anchor2) => {
-      var div = root_521();
+      var div = root_523();
       var form = child(div);
       var h3 = child(form);
       var text2 = child(h3);
@@ -50536,7 +51287,7 @@ function AddEntryModal($$anchor, $$props) {
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root42();
+          var p = root43();
           var text_5 = only_child(p, true);
           template_effect(() => set_text(text_5, get(error2)));
           append($$anchor3, p);
@@ -50555,7 +51306,7 @@ function AddEntryModal($$anchor, $$props) {
       var node_2 = sibling(div_1, 2);
       {
         var consequent_1 = ($$anchor3) => {
-          var fragment_1 = root_237();
+          var fragment_1 = root_239();
           var div_2 = first_child(fragment_1);
           var div_3 = child(div_2);
           var span_1 = child(div_3);
@@ -50623,7 +51374,7 @@ function AddEntryModal($$anchor, $$props) {
           reset(thead);
           var tbody = sibling(thead);
           each(tbody, 5, () => get(postings), index, ($$anchor4, posting, index2) => {
-            var tr_1 = root_155();
+            var tr_1 = root_158();
             var td = child(tr_1);
             var input_4 = child(td);
             remove_input_defaults(input_4);
@@ -50682,7 +51433,7 @@ function AddEntryModal($$anchor, $$props) {
           append($$anchor3, fragment_1);
         };
         var consequent_2 = ($$anchor3) => {
-          var fragment_2 = root_328();
+          var fragment_2 = root_330();
           var div_9 = first_child(fragment_2);
           var span_6 = child(div_9);
           var text_16 = only_child(span_6, true);
@@ -50721,7 +51472,7 @@ function AddEntryModal($$anchor, $$props) {
           append($$anchor3, fragment_2);
         };
         var alternate = ($$anchor3) => {
-          var fragment_3 = root_425();
+          var fragment_3 = root_427();
           var div_13 = first_child(fragment_3);
           var span_9 = child(div_13);
           var text_19 = only_child(span_9, true);
@@ -50834,16 +51585,16 @@ function AddEntryModal($$anchor, $$props) {
 }
 
 // src/fava/modals/ContextModal.svelte
-var root43 = from_html(`<p class="error svelte-1b7vw3j" role="alert"> </p>`);
-var root_156 = from_html(`<a class="svelte-1b7vw3j"> </a>`);
-var root_238 = from_html(`<span class="span svelte-1b7vw3j"> </span>`);
-var root_329 = from_html(`<dd class="svelte-1b7vw3j"> </dd>`);
-var root_426 = from_html(`<dt class="svelte-1b7vw3j">Balances before</dt> <!>`, 1);
-var root_522 = from_html(`<dt class="svelte-1b7vw3j">Balances after</dt> <!>`, 1);
-var root_617 = from_html(`<dl class="balances svelte-1b7vw3j"><!> <!></dl>`);
-var root_714 = from_html(`<p class="location svelte-1b7vw3j"><!> <!></p> <p class="summary svelte-1b7vw3j"> <!> <!> <!> <!></p> <!> <pre class="source svelte-1b7vw3j"> </pre>`, 1);
-var root_813 = from_html(`<p class="loading svelte-1b7vw3j"> </p>`);
-var root_99 = from_html(`<div class="context-backdrop svelte-1b7vw3j" role="presentation"><div class="context-modal svelte-1b7vw3j" role="dialog" aria-modal="true"><h3 class="svelte-1b7vw3j"> </h3> <!></div></div>`);
+var root44 = from_html(`<p class="error svelte-1b7vw3j" role="alert"> </p>`);
+var root_159 = from_html(`<a class="svelte-1b7vw3j"> </a>`);
+var root_240 = from_html(`<span class="span svelte-1b7vw3j"> </span>`);
+var root_331 = from_html(`<dd class="svelte-1b7vw3j"> </dd>`);
+var root_428 = from_html(`<dt class="svelte-1b7vw3j">Balances before</dt> <!>`, 1);
+var root_524 = from_html(`<dt class="svelte-1b7vw3j">Balances after</dt> <!>`, 1);
+var root_619 = from_html(`<dl class="balances svelte-1b7vw3j"><!> <!></dl>`);
+var root_715 = from_html(`<p class="location svelte-1b7vw3j"><!> <!></p> <p class="summary svelte-1b7vw3j"> <!> <!> <!> <!></p> <!> <pre class="source svelte-1b7vw3j"> </pre>`, 1);
+var root_814 = from_html(`<p class="loading svelte-1b7vw3j"> </p>`);
+var root_910 = from_html(`<div class="context-backdrop svelte-1b7vw3j" role="presentation"><div class="context-modal svelte-1b7vw3j" role="dialog" aria-modal="true"><h3 class="svelte-1b7vw3j"> </h3> <!></div></div>`);
 function ContextModal($$anchor, $$props) {
   push($$props, false);
   const t4 = mutable_source();
@@ -50916,25 +51667,25 @@ function ContextModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent_11 = ($$anchor2) => {
-      var div = root_99();
+      var div = root_910();
       var div_1 = child(div);
       var h3 = child(div_1);
       var text2 = only_child(h3, true);
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root43();
+          var p = root44();
           var text_1 = only_child(p, true);
           template_effect(() => set_text(text_1, get(error2)));
           append($$anchor3, p);
         };
         var consequent_10 = ($$anchor3) => {
-          var fragment_1 = root_714();
+          var fragment_1 = root_715();
           var p_1 = first_child(fragment_1);
           var node_2 = child(p_1);
           {
             var consequent_1 = ($$anchor4) => {
-              var a = root_156();
+              var a = root_159();
               var text_2 = only_child(a, true);
               template_effect(
                 ($0) => {
@@ -50954,7 +51705,7 @@ function ContextModal($$anchor, $$props) {
           var node_3 = sibling(node_2, 2);
           {
             var consequent_2 = ($$anchor4) => {
-              var span = root_238();
+              var span = root_240();
               var text_3 = only_child(span, true);
               template_effect(() => set_text(text_3, (get(context), untrack(() => get(context).entry.span))));
               append($$anchor4, span);
@@ -51014,11 +51765,11 @@ function ContextModal($$anchor, $$props) {
           var node_8 = sibling(p_2, 2);
           {
             var consequent_9 = ($$anchor4) => {
-              var dl = root_617();
+              var dl = root_619();
               var node_9 = child(dl);
               {
                 var consequent_7 = ($$anchor5) => {
-                  var fragment_6 = root_426();
+                  var fragment_6 = root_428();
                   var node_10 = sibling(first_child(fragment_6), 2);
                   each(
                     node_10,
@@ -51026,7 +51777,7 @@ function ContextModal($$anchor, $$props) {
                     () => (get(context), untrack(() => balanceLines(get(context).balances_before))),
                     (line) => line,
                     ($$anchor6, line) => {
-                      var dd = root_329();
+                      var dd = root_331();
                       var text_9 = only_child(dd, true);
                       template_effect(() => set_text(text_9, get(line)));
                       append($$anchor6, dd);
@@ -51042,7 +51793,7 @@ function ContextModal($$anchor, $$props) {
               var node_11 = sibling(node_9, 2);
               {
                 var consequent_8 = ($$anchor5) => {
-                  var fragment_7 = root_522();
+                  var fragment_7 = root_524();
                   var node_12 = sibling(first_child(fragment_7), 2);
                   each(
                     node_12,
@@ -51050,7 +51801,7 @@ function ContextModal($$anchor, $$props) {
                     () => (get(context), untrack(() => balanceLines(get(context).balances_after))),
                     (line) => line,
                     ($$anchor6, line) => {
-                      var dd_1 = root_329();
+                      var dd_1 = root_331();
                       var text_10 = only_child(dd_1, true);
                       template_effect(() => set_text(text_10, get(line)));
                       append($$anchor6, dd_1);
@@ -51080,7 +51831,7 @@ function ContextModal($$anchor, $$props) {
           append($$anchor3, fragment_1);
         };
         var alternate = ($$anchor3) => {
-          var p_3 = root_813();
+          var p_3 = root_814();
           var text_12 = only_child(p_3, true);
           template_effect(($0) => set_text(text_12, $0), [() => (get(t4), untrack(() => get(t4)("loading")))]);
           append($$anchor3, p_3);
@@ -51118,13 +51869,13 @@ function ContextModal($$anchor, $$props) {
 }
 
 // src/fava/modals/DocumentUploadModal.svelte
-var root_157 = from_html(`<p class="error svelte-s2d9cw" role="alert"> </p>`);
-var root_239 = from_html(`<input class="file svelte-s2d9cw" type="text"/>`);
-var root_330 = from_html(`<option> </option>`);
-var root_427 = from_html(`<div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <select class="svelte-s2d9cw"></select></div>`);
-var root_523 = from_html(`<p class="hint svelte-s2d9cw"> </p>`);
-var root_618 = from_html(`<option></option>`);
-var root_715 = from_html(`<div class="upload-backdrop svelte-s2d9cw" role="presentation"><form class="upload-modal svelte-s2d9cw" role="dialog" aria-modal="true"><h3 class="svelte-s2d9cw"> </h3> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="file" multiple=""/></div> <!> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="text" list="upload-accounts" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-s2d9cw"/> <datalist id="upload-accounts"></datalist></div> <div class="actions svelte-s2d9cw"><span class="spacer svelte-s2d9cw"></span> <button type="submit" class="svelte-s2d9cw"> </button></div></form></div>`);
+var root_160 = from_html(`<p class="error svelte-s2d9cw" role="alert"> </p>`);
+var root_241 = from_html(`<input class="file svelte-s2d9cw" type="text"/>`);
+var root_332 = from_html(`<option> </option>`);
+var root_429 = from_html(`<div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <select class="svelte-s2d9cw"></select></div>`);
+var root_525 = from_html(`<p class="hint svelte-s2d9cw"> </p>`);
+var root_620 = from_html(`<option></option>`);
+var root_716 = from_html(`<div class="upload-backdrop svelte-s2d9cw" role="presentation"><form class="upload-modal svelte-s2d9cw" role="dialog" aria-modal="true"><h3 class="svelte-s2d9cw"> </h3> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="file" multiple=""/></div> <!> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="text" list="upload-accounts" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-s2d9cw"/> <datalist id="upload-accounts"></datalist></div> <div class="actions svelte-s2d9cw"><span class="spacer svelte-s2d9cw"></span> <button type="submit" class="svelte-s2d9cw"> </button></div></form></div>`);
 function DocumentUploadModal($$anchor, $$props) {
   push($$props, false);
   const shown = mutable_source();
@@ -51244,14 +51995,14 @@ function DocumentUploadModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent_3 = ($$anchor2) => {
-      var div = root_715();
+      var div = root_716();
       var form = child(div);
       var h3 = child(form);
       var text2 = only_child(h3, true);
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root_157();
+          var p = root_160();
           var text_1 = only_child(p, true);
           template_effect(() => set_text(text_1, get(error2)));
           append($$anchor3, p);
@@ -51271,7 +52022,7 @@ function DocumentUploadModal($$anchor, $$props) {
           var fragment_1 = comment();
           var node_3 = first_child(fragment_1);
           each(node_3, 1, () => (get(files), untrack(() => Array.from(get(files)))), index, ($$anchor4, file, index2) => {
-            var input_1 = root_239();
+            var input_1 = root_241();
             remove_input_defaults(input_1);
             template_effect(($0) => set_value(input_1, $0), [
               () => (get(file), index2, untrack(() => getName(get(file), index2)))
@@ -51288,17 +52039,17 @@ function DocumentUploadModal($$anchor, $$props) {
       var node_4 = sibling(node_2, 2);
       {
         var consequent_2 = ($$anchor3) => {
-          var div_2 = root_427();
+          var div_2 = root_429();
           var span_1 = child(div_2);
           var text_3 = only_child(span_1, true);
           var select = sibling(span_1, 2);
-          each(select, 5, documentRoots, (root46) => root46, ($$anchor4, root46) => {
-            var option = root_330();
+          each(select, 5, documentRoots, (root47) => root47, ($$anchor4, root47) => {
+            var option = root_332();
             var text_4 = only_child(option, true);
             var option_value = {};
             template_effect(() => {
-              set_text(text_4, get(root46));
-              if (option_value !== (option_value = get(root46))) {
+              set_text(text_4, get(root47));
+              if (option_value !== (option_value = get(root47))) {
                 option.value = (option.__value = option_value) ?? "";
               }
             });
@@ -51314,7 +52065,7 @@ function DocumentUploadModal($$anchor, $$props) {
           append($$anchor3, div_2);
         };
         var alternate = ($$anchor3) => {
-          var p_1 = root_523();
+          var p_1 = root_525();
           var text_5 = only_child(p_1, true);
           template_effect(($0) => set_text(text_5, $0), [
             () => (get(t4), untrack(() => get(t4)("noDocumentRoot")))
@@ -51333,7 +52084,7 @@ function DocumentUploadModal($$anchor, $$props) {
       remove_input_defaults(input_2);
       var datalist = sibling(input_2, 2);
       each(datalist, 5, accounts, (name3) => name3, ($$anchor3, name3) => {
-        var option_1 = root_618();
+        var option_1 = root_620();
         var option_1_value = {};
         template_effect(() => {
           if (option_1_value !== (option_1_value = get(name3))) {
@@ -51385,7 +52136,7 @@ function DocumentUploadModal($$anchor, $$props) {
 }
 
 // src/fava/modals/ExportModal.svelte
-var root44 = from_html(`<div class="export-backdrop svelte-bseuam" role="presentation"><div class="export-modal svelte-bseuam" role="dialog" aria-modal="true"><h3 class="svelte-bseuam"> </h3> <a download="journal.bean" class="svelte-bseuam"> </a></div></div>`);
+var root45 = from_html(`<div class="export-backdrop svelte-bseuam" role="presentation"><div class="export-modal svelte-bseuam" role="dialog" aria-modal="true"><h3 class="svelte-bseuam"> </h3> <a download="journal.bean" class="svelte-bseuam"> </a></div></div>`);
 function ExportModal($$anchor, $$props) {
   push($$props, false);
   const t4 = mutable_source();
@@ -51426,7 +52177,7 @@ function ExportModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent = ($$anchor2) => {
-      var div = root44();
+      var div = root45();
       var div_1 = child(div);
       var h3 = child(div_1);
       var text2 = only_child(h3);
@@ -51553,8 +52304,8 @@ function createShellStore(initial) {
 }
 
 // src/fava/App.svelte
-var root45 = from_html(`<meta name="description" content="OrangeCount local ledger interface"/>`);
-var root_158 = from_html(`<!> <!> <article id="main-content" tabindex="-1"><!></article> <!> <!> <!> <!>`, 1);
+var root46 = from_html(`<meta name="description" content="OrangeCount local ledger interface"/>`);
+var root_161 = from_html(`<!> <!> <article id="main-content" tabindex="-1"><!></article> <!> <!> <!> <!>`, 1);
 function App($$anchor, $$props) {
   push($$props, false);
   const $shell = () => store_get(shell, "$shell", $$stores);
@@ -51709,9 +52460,9 @@ function App($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var fragment = root_158();
+  var fragment = root_161();
   head("13vhqf7", ($$anchor2) => {
-    var meta2 = root45();
+    var meta2 = root46();
     deferred_template_effect(() => {
       $document.title = `${(get(current), untrack(() => get(current).ledgerTitle)) ?? ""} \u203A ${(get(current), untrack(() => get(current).account || get(current).route)) ?? ""}`;
     });

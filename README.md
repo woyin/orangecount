@@ -200,6 +200,94 @@ make query-oracle-check  # fixed local Python oracle, read-only comparison
 The web UI has an English/Simplified Chinese selector (or `?locale=zh-CN`),
 and the CLI accepts `--locale en|zh-CN` for rendered diagnostics.
 
+## Reports, prices, plugins, and Web API
+
+### Core report CLI
+
+`orangecount report` builds the same native report IR that the web workbench uses:
+
+```sh
+./bin/orangecount report --semantics v3 --format text --account Assets:Bank ledger/main.bean balance-sheet
+./bin/orangecount report --format csv --from 2026-01-01 --to 2026-01-31 ledger/main.bean journal
+```
+
+Report names are `accounts`, `balance-sheet`, `commodities`, `documents`, `events`, `holdings`, `income-statement`, `journal`, `prices`, `statistics`, and `trial-balance`. `--format` accepts `json` (default), `csv`, or `text`; `--json`, `--csv`, and `--text` are aliases and cannot be combined. Shared filters are `--account`, `--filter` (FQL), `--period` (`all|year|quarter|month`), and `--time` (`all|YYYY|YYYY-MM|YYYY-Qn`). `journal` adds `--from`/`--to`; `holdings` adds `--as-of`/`--as_of`, `--valuation` (`at-cost|market-value`), `--currency`, and `--aggregation` (`all|by_account|by_currency|by_root_account|by_cost_currency|by_commodity`); `--param key=value` may be repeated for provider parameters such as `--param view=tree`. JSON output is a `Report` object (`id`, `title`, `tables`) with ordered fields and exact cell values; CSV and text render each table with a blank line between tables. Invalid ledgers or parameters exit non-zero with diagnostics on stderr.
+
+### Price CLI (offline and experimental online sources)
+
+Offline sources `manual`, `fixed`, and `csv` read local data only and never make network requests. Online sources `ecb`, `eastmoney`, `yahoo`, and `sge` are explicit opt-in; omitting `--source` or using any other source such as `http` is rejected without network access.
+
+```sh
+./bin/orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
+./bin/orangecount price fetch --source manual --base USD --quote EUR --date 2026-01-20 \
+  --quote-row 2026-01-01,USD,EUR,0.90
+./bin/orangecount price fetch --source csv --base USD --quote EUR --date 2026-02-15 --csv prices.csv
+./bin/orangecount price fetch --source eastmoney --base FUND_019305 --quote CNY --date 2026-12-18
+```
+
+`fixed` answers only its configured pair at the requested date; `manual` and `csv` select the latest quote on or before the requested date. CSV files use the exact header `date,base,quote,rate`; rates are strict positive decimal strings. `price fetch` prints `{"quote":{...},"cache":{...}}` and needs no ledger; `cache` is additive diagnostics and the `quote` object itself is unchanged.
+
+Online `fetch` and `preview` (CLI and Web API) keep a persistent JSON cache of resolved quotes outside the ledger, under the OS user cache directory by default (`--cache-dir <dir>` on the CLI, `--price-cache-dir <dir>` on `serve`; an empty value disables caching). Entries are keyed by source identity and request, expire after six hours, are capped at 1024, and are written atomically. CLI and Web `fetch`/`preview` responses include an explicit `cache` object (`status` = `hit`/`miss`/`bypass`, `hit`, `source`, `kind`, optional `reason`, `stored`/`store_failed`, and hit timestamps) without changing the `quote` JSON or the `FetchCached` API. `price apply` never reads the cache: it re-fetches and rejects a quote that drifts from the preview. Web `commit` neither reads the cache nor re-fetches; it writes the quote bound to the preview token, so a later upstream change cannot drift into the ledger.
+
+`eastmoney` is an **experimental** online source for Chinese fund historical unit NAV via the undocumented Eastmoney F10 JSON endpoint `https://api.fund.eastmoney.com/f10/lsjz` (request fields `fundCode`, `pageIndex=1`, `pageSize=20`, `startDate=`, `endDate=<date>`, plus `Referer: https://fundf10.eastmoney.com/`; response `ErrCode=0` and `Data.LSJZList[].FSRQ`/`DWJZ`). It requires `--base FUND_XXXXXX` and `--quote CNY`, returns the latest `DWJZ` on or before the requested date, rejects money-market/income-display funds, and does not model accumulated NAV, distributions, or fees. The endpoint has no stable contract and may rate-limit or change; it stays explicitly selected and never affects default ledger behavior. `--endpoint` overrides `ecb`/`eastmoney`/`yahoo`/`sge` endpoints for tests or mirrors. See the [user guide](docs/user-guide.md#15-价格-cli离线与实验性在线源) for limits and retry/cache behavior.
+
+`price preview` and `price apply` take an entry ledger and optional `--target <file>` (must be a display path in the include graph; default is the entry). Preview is read-only and prints `valid`, `snapshot_id`, `target`, `quote`, `entry`, and `directive`:
+
+```sh
+./bin/orangecount price preview --source fixed --base EUR --quote USD --date 2026-08-06 \
+  --rate 1.10 ledger/main.bean
+./bin/orangecount price apply --source fixed --base EUR --quote USD --date 2026-08-06 \
+  --rate 1.10 --snapshot-id <snapshot-id> \
+  --expected-directive "2026-08-06 price EUR 1.10 USD" ledger/main.bean
+```
+
+Apply re-fetches the source, requires `--snapshot-id` matching the current snapshot, and appends the `price` directive through the reviewed writer (atomic write, backup, full revalidation).
+
+The experimental `tencent` online source fetches unadjusted daily close prices for China A-shares/ETFs (`sh`/`sz`/`bj`, including `STOCKA_XXXXXX`) and Hong Kong stocks (`hk`, including `STOCKHK_XXXXX`) via Tencent's public fqkline JSON endpoint with weekend/holiday fallback.
+
+For whole-ledger workflows, `orangecount price status [--json] entry.bean` (and `GET /api/v1/prices/status`) inspects non-zero Assets/Liabilities holdings locally without network access, `orangecount report <entry.bean> portfolio` renders per-commodity cost, market value, unrealized gain, return percentage, and allocation percentage, (`OK`, `STALE`, `MISSING`, `UNROUTED`), `orangecount price update [--dry-run | --apply] entry.bean` and `orangecount price backfill --from YYYY-MM-DD --to YYYY-MM-DD [--step daily|weekly|monthly] entry.bean` use an explicit `orangecount.prices.json` (version 1 or 2) to batch-fetch routed holdings with bounded concurrency (`1..16`), skipping unchanged quotes and requiring `--snapshot-id` plus `--expected-directive` on `--apply`. The previewed `directive` is the quote-binding token: online sources (`ecb`, `eastmoney`, `yahoo`, `sge`) require it via `--expected-directive`, so a quote that changes between preview and apply is rejected instead of written silently; offline sources (`manual`, `fixed`, `csv`) keep the snapshot-id-only flow and validate the directive only when supplied. It prints `published`, `snapshot_id`, `backup`, `target`, `directive`, `quote`, and `entry`. A stale snapshot or failed validation exits non-zero without publishing.
+
+### Go-only plugins
+
+Plugins are compiled into the Go binary: nothing is loaded at runtime, no external interpreter runs, and there is no network plugin discovery. Every descriptor declares `name`, `version`, `kind` (`validator`, `report`, `pricesource`, `authoring`, `importer`), and `capabilities` (`read-only`, `source-write`). Built-ins register explicitly, while default ledger builds keep an empty plugin set so existing results do not change.
+
+```sh
+./bin/orangecount plugin list
+./bin/orangecount plugin describe builtin.report.accounts
+./bin/orangecount plugin describe builtin.importer.csv
+```
+
+`plugin list` prints the sorted JSON manifest `{"plugins":[...]}`; `plugin describe <name>` prints one descriptor JSON and exits 1 for an unknown name (exit 2 for usage errors). The manifest covers `builtin.validator.core`, every core report (`builtin.report.<id>`), price sources (`builtin.pricesource.csv|eastmoney|ecb|fixed|manual|sge|yahoo`), authoring entries (`builtin.authoring.balance|note|price|transaction`), and importers (`builtin.importer.beancount|csv`).
+
+### Importer registry
+
+Go importers live in `internal/importer`. `Registry` maps normalized adapter IDs (lowercase, trimmed) to compiled-in implementations: an empty `Registry` is usable, `NewRegistry` registers implementations and rejects nil, invalid, or duplicate IDs, and `NewCoreRegistry` registers `beancount` and `csv`. `Lookup`/`Resolve` fetch one adapter, `IDs`/`Descriptors` return sorted views, `Detect` asks adapters in sorted ID order and returns the first match, and `Convert` requires each result to carry either standard Beancount source (`Source`) or structured authoring entries (`Entries`), never both. Importers are deterministic and side-effect free; they never write ledger files, because publication stays with the reviewed preview/commit writer.
+
+Core adapters are `beancount` (`.bean`, `.beancount`, pass-through source; directive-shape detection when the name has no extension) and `csv` (`.csv`; required header columns `date`, `account`, `amount`; optional `payee`, `currency`, `narration`; `mapping.offset_account` defaults to `Equity:Imported`, `mapping.currency` to `USD`; optional `date_layout` strftime layout, blank means `%Y-%m-%d`; output is named `.bean`). `GET /api/v1/import/adapters` is a direct projection of this registry, and import previews auto-detect through it when `adapter` is omitted.
+
+### Web API
+
+`orangecount serve` binds loopback only. Read-only endpoints include:
+
+```text
+GET /api/v1/status
+GET /api/v1/diagnostics
+GET /api/v1/source
+GET /api/v1/options
+GET /api/v1/reports/<name>?format=json|csv
+GET /api/v1/query?q=<query>&format=json|csv|xlsx|ods
+GET /api/v1/import/targets
+GET /api/v1/import/adapters
+GET /api/v1/prices
+```
+
+Report names accept hyphen, underscore, or compact aliases (for example `balance-sheet`, `balance_sheet`, `balancesheet`), plus the extra web reports `pivot` and `errors`. See the [user guide](docs/user-guide.md#8-报表与工作台) for report parameters and curl examples.
+
+Reviewed write endpoints enforce same-origin when `Origin` or `Referer` is present and stage a single-use preview before commit:
+
+- Imports: `POST /api/v1/import/preview` accepts `path` (a single file name matching the adapter extension), `content`, optional `adapter`, `mapping`, and `date_layout` (CSV only); it returns `preview_id`, `valid`, `diagnostics`, `rows`, and `diff`. `POST /api/v1/import/commit` accepts `preview_id`, optional `target` (default entry), and `expected_snapshot_id`; expired previews or snapshot changes are rejected.
+- Prices: `POST /api/v1/prices/fetch` accepts a source spec (`source`, `base`, `quote`, `date`, plus `rate`, `quotes`, or `csv` as appropriate) and returns `{"quote":{...}}`. `POST /api/v1/prices/preview` also accepts `target` and `expected_snapshot_id`, returning `valid`, `preview_id`/`token`, `snapshot_id`, `target`, `quote`, `entry`, and `directive` without writing. `POST /api/v1/prices/commit` accepts `preview_id` (or `token`) and `expected_snapshot_id` (or `snapshot_id`), then appends the price directive with backup and full revalidation.
+
 ## Quick Entry
 
 Quick Entry is a fast capture path for the most common daily bookkeeping:

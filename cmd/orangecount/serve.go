@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"orangecount/internal/logging"
+	"orangecount/internal/pricesource"
 	"orangecount/internal/snapshot"
 	"orangecount/internal/source"
 	"orangecount/internal/web"
@@ -23,11 +24,12 @@ import (
 func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	buildOptions := semanticsFlag(fs)
+	buildOptions := buildOptionsFlag(fs)
 	repair := fs.Bool("repair", false, "open a restricted editor if initial validation fails")
 	locale := fs.String("locale", "en", "display locale (en or zh-CN)")
 	addr := fs.String("addr", defaultServeAddr, "loopback listen address")
 	sensitiveLogs := fs.Bool("sensitive-logs", false, "temporarily include sensitive diagnostic fields in local logs")
+	priceCacheDir := fs.String("price-cache-dir", pricesource.DefaultCacheDir(), "persistent online price cache directory (empty disables caching)")
 	pollInterval := fs.Duration("poll", 250*time.Millisecond, "include graph polling interval")
 	debounce := fs.Duration("debounce", 150*time.Millisecond, "reload debounce duration")
 	var documentRoots []string
@@ -57,7 +59,7 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	config := web.Config{Store: store, DocumentRoots: roots, Addr: *addr, Version: version}
+	config := web.Config{Store: store, DocumentRoots: roots, Addr: *addr, Version: version, PriceCacheDir: *priceCacheDir}
 	if store.Current() == nil {
 		config.RepairLocale = *locale
 	}

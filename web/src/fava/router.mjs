@@ -23,6 +23,8 @@ export const ROUTES = Object.freeze([
   "errors",
   "quick-profile",
   "planning",
+  "prices",
+  "portfolio",
 ]);
 
 const PATHS = Object.freeze({
@@ -50,6 +52,8 @@ const PATHS = Object.freeze({
   errors: "/errors",
   "quick-profile": "/quick-profile",
   planning: "/planning",
+  prices: "/prices",
+  portfolio: "/portfolio",
 });
 
 const QUERY_KEYS = Object.freeze(["time", "account", "filter", "conversion", "interval", "path", "query_string", "r"]);
@@ -142,6 +146,8 @@ export function pageLabel(route) {
     errors: "Errors",
     "quick-profile": "Quick Profile",
     planning: "Planning",
+    prices: "Prices",
+    portfolio: "Portfolio",
     account: "Account",
   };
   return labels[route] || "Journal";

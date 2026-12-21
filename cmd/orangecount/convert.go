@@ -16,7 +16,7 @@ import (
 func runExport(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	buildOptions := semanticsFlag(fs)
+	buildOptions := buildOptionsFlag(fs)
 	out := fs.String("out", "", "atomic output outside source directory; existing parent required; include graph requires a new directory")
 	if err := fs.Parse(args); err != nil {
 		return 2
