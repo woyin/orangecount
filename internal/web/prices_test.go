@@ -438,6 +438,47 @@ func TestPriceFetchUsesDefaultOnlineSourceEndpoints(t *testing.T) {
 	}
 }
 
+// TestPriceWebUsesPersistentCache proves the fetch endpoint consults the
+// configured on-disk cache: two identical requests trigger one upstream call.
+func TestPriceWebUsesPersistentCache(t *testing.T) {
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	const content = "2000-01-01 open Assets:Cash USD\n2000-01-01 open Equity:Opening USD\n"
+	if err := os.WriteFile(entry, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	built := snapshot.Build(entry)
+	if built.Snapshot == nil {
+		t.Fatalf("build diagnostics=%+v", built.Diagnostics)
+	}
+	cacheDir := t.TempDir()
+	server, err := NewServer(Config{Store: snapshot.NewStore(built.Snapshot), Addr: "127.0.0.1:0", PriceCacheDir: cacheDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
+		calls++
+		return priceHTTPResponse(http.StatusOK, "application/json", yahooChartBody(t, "2026-08-06", "123.45")), nil
+	})
+	for run := 0; run < 2; run++ {
+		recorder := postPriceJSON(t, server, "/api/v1/prices/fetch", onlineYahooPayload())
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("run %d status=%d body=%s", run, recorder.Code, recorder.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("upstream calls=%d, want 1", calls)
+	}
+	cacheData, err := os.ReadFile(filepath.Join(cacheDir, "quotes.json"))
+	if err != nil {
+		t.Fatalf("read cache file: %v", err)
+	}
+	if !json.Valid(cacheData) {
+		t.Fatalf("cache file is not valid JSON: %s", cacheData)
+	}
+}
+
 func TestPriceWebRejectsCustomSourceEndpoints(t *testing.T) {
 	server, entry, original := setupPriceServer(t)
 	calls := 0

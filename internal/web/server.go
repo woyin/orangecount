@@ -20,6 +20,7 @@ import (
 
 	"orangecount/internal/authoring"
 	"orangecount/internal/diagnostic"
+	"orangecount/internal/pricesource"
 	"orangecount/internal/snapshot"
 	"orangecount/internal/source"
 )
@@ -44,6 +45,10 @@ type Config struct {
 	Version string
 	// RepairLocale enables the restricted initial repair page (en or zh-CN).
 	RepairLocale string
+	// PriceCacheDir, when non-empty, enables a persistent on-disk cache of
+	// online price quotes for the fetch and preview endpoints. The cache lives
+	// entirely outside the ledger; serve passes the OS user cache directory.
+	PriceCacheDir string
 }
 
 // Server is the Fava-parity web UI: an HTTP mux over the snapshot store
@@ -70,6 +75,7 @@ type Server struct {
 	quickLastBatch   *quickBatchRecord
 	planningPreviews *planningPreviewStore
 	pricePreviews    *pricePreviewStore
+	priceCache       *pricesource.QuoteCache
 }
 
 // NewServer validates the loopback address and store, then builds the
@@ -93,7 +99,14 @@ func NewServer(config Config) (*Server, error) {
 	if version == "" {
 		version = "dev"
 	}
-	server := &Server{repairLocale: config.RepairLocale, store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore(), pricePreviews: newPricePreviewStore()}
+	var priceCache *pricesource.QuoteCache
+	if dir := strings.TrimSpace(config.PriceCacheDir); dir != "" {
+		priceCache, err = pricesource.NewQuoteCache(dir, pricesource.QuoteCacheOptions{})
+		if err != nil {
+			return nil, err
+		}
+	}
+	server := &Server{repairLocale: config.RepairLocale, store: config.Store, authoring: writer, roots: config.DocumentRoots, addr: addr, version: version, ready: make(chan struct{}), options: make(map[string]string), previews: newImportPreviewStore(), quickPreviews: newQuickPreviewStore(), planningPreviews: newPlanningPreviewStore(), pricePreviews: newPricePreviewStore(), priceCache: priceCache}
 	server.http = &http.Server{
 		Handler:           server.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,

@@ -154,7 +154,7 @@ func (s *Server) handlePriceFetch(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	quote, err := pricesource.Fetch(r.Context(), request.Spec)
+	quote, err := pricesource.FetchCached(r.Context(), request.Spec, s.priceCache)
 	if err != nil {
 		writePriceSourceError(w, err)
 		return
@@ -181,7 +181,7 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	quote, err := pricesource.Fetch(r.Context(), request.Spec)
+	quote, err := pricesource.FetchCached(r.Context(), request.Spec, s.priceCache)
 	if err != nil {
 		writePriceSourceError(w, err)
 		return

@@ -106,7 +106,7 @@ func TestRunPriceFetchSupportsECBEndpoint(t *testing.T) {
 		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
 	}))
 	defer server.Close()
-	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18")
+	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18", "--cache-dir", t.TempDir())
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
@@ -123,6 +123,44 @@ func TestRunPriceFetchSupportsECBEndpoint(t *testing.T) {
 	}
 }
 
+// TestRunPriceFetchReusesPersistentCache proves the CLI writes a persistent
+// cache and a second invocation is served entirely from it: the first ECB run
+// performs one upstream request per leg (USD and JPY), the second performs none.
+func TestRunPriceFetchReusesPersistentCache(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "text/csv")
+		if strings.Contains(r.URL.Path, "USD") {
+			_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18,7.2000\n"))
+			return
+		}
+		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
+	}))
+	defer server.Close()
+	cacheDir := t.TempDir()
+	args := []string{"price", "fetch", "--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18", "--cache-dir", cacheDir}
+	for run := 0; run < 2; run++ {
+		code, out, errOut := runPriceCommand(t, args...)
+		if code != 0 || errOut != "" {
+			t.Fatalf("run %d code=%d out=%q err=%q", run, code, out, errOut)
+		}
+		if !strings.Contains(out, "\"rate\":\"22.5\"") {
+			t.Fatalf("run %d payload=%s", run, out)
+		}
+	}
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("upstream requests=%d, want 2 (first run only)", got)
+	}
+	cacheData, err := os.ReadFile(filepath.Join(cacheDir, "quotes.json"))
+	if err != nil {
+		t.Fatalf("read cache file: %v", err)
+	}
+	if !json.Valid(cacheData) {
+		t.Fatalf("cache file is not valid JSON: %s", cacheData)
+	}
+}
+
 func TestRunPriceFetchSupportsEastmoneyEndpoint(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("fundCode") != "019305" || r.URL.Query().Get("endDate") != "2026-12-18" {
@@ -134,7 +172,7 @@ func TestRunPriceFetchSupportsEastmoneyEndpoint(t *testing.T) {
 		_, _ = w.Write([]byte("{\"Data\":{\"LSJZList\":[{\"FSRQ\":\"2026-12-17\",\"DWJZ\":\"1.5770\"}],\"FundType\":\"007\",\"SYType\":null},\"ErrCode\":0}"))
 	}))
 	defer server.Close()
-	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "eastmoney", "--endpoint", server.URL+"/f10/lsjz", "--base", "FUND_019305", "--quote", "CNY", "--date", "2026-12-18")
+	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "eastmoney", "--endpoint", server.URL+"/f10/lsjz", "--base", "FUND_019305", "--quote", "CNY", "--date", "2026-12-18", "--cache-dir", t.TempDir())
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
@@ -262,7 +300,7 @@ func ecbOnlineServer(t *testing.T, usdRate func() string) *httptest.Server {
 func TestRunPriceApplyRequiresExpectedDirectiveForOnlineSource(t *testing.T) {
 	entry, _ := priceTestLedger(t)
 	server := ecbOnlineServer(t, func() string { return "7.2000" })
-	sourceArgs := []string{"--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18"}
+	sourceArgs := []string{"--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18", "--cache-dir", t.TempDir()}
 
 	previewArgs := append([]string{"price", "preview"}, append(sourceArgs, entry)...)
 	code, out, errOut := runPriceCommand(t, previewArgs...)
@@ -310,7 +348,7 @@ func TestRunPriceApplyRejectsOnlineQuoteDrift(t *testing.T) {
 	var usdRate atomic.Value
 	usdRate.Store("7.2000")
 	server := ecbOnlineServer(t, func() string { return usdRate.Load().(string) })
-	sourceArgs := []string{"--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18"}
+	sourceArgs := []string{"--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18", "--cache-dir", t.TempDir()}
 
 	previewArgs := append([]string{"price", "preview"}, append(sourceArgs, entry)...)
 	code, out, errOut := runPriceCommand(t, previewArgs...)

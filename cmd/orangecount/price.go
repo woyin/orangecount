@@ -61,6 +61,7 @@ type priceOptions struct {
 	expectedDirective string
 	buildOptions      *snapshot.BuildOptions
 	endpoint          string
+	cacheDir          string
 }
 
 func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
@@ -74,6 +75,7 @@ func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
 	fs.StringVar(&options.endpoint, "endpoint", "", "online price source endpoint override")
 	fs.StringVar(&options.product, "product", "", "SGE product code (for example AU9999 or SHAU)")
 	fs.StringVar(&options.symbol, "symbol", "", "Yahoo chart symbol (for example AAPL)")
+	fs.StringVar(&options.cacheDir, "cache-dir", pricesource.DefaultCacheDir(), "persistent cache directory for online fetch/preview (empty disables caching)")
 	fs.Var(&options.quoteRows, "quote-row", "manual quote row DATE,BASE,QUOTE,RATE (repeatable)")
 }
 
@@ -123,20 +125,14 @@ func (o priceOptions) spec() (pricesource.Spec, error) {
 	return spec, nil
 }
 
-// onlinePriceSources are the source kinds that fetch live quotes over the
-// network. Apply requires an explicit --expected-directive for them so a quote
-// that changed between preview and apply can never be written silently. The
-// offline sources (manual, fixed, csv) stay deterministic and keep the
-// snapshot-id-only workflow.
-var onlinePriceSources = map[string]bool{
-	"ecb":       true,
-	"eastmoney": true,
-	"yahoo":     true,
-	"sge":       true,
-}
-
-func isOnlinePriceSource(kind string) bool {
-	return onlinePriceSources[strings.ToLower(strings.TrimSpace(kind))]
+// openPriceCache builds the persistent online price cache for a directory. An
+// empty directory disables caching, and the returned cache is nil in that case.
+func openPriceCache(dir string) (*pricesource.QuoteCache, error) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return nil, nil
+	}
+	return pricesource.NewQuoteCache(dir, pricesource.QuoteCacheOptions{})
 }
 
 func runPrice(args []string, stdout, stderr io.Writer) int {
@@ -190,7 +186,12 @@ func runPriceFetch(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
 		return 1
 	}
-	quote, err := pricesource.Fetch(context.Background(), spec)
+	cache, err := openPriceCache(options.cacheDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
+		return 1
+	}
+	quote, err := pricesource.FetchCached(context.Background(), spec, cache)
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
 		return 1
@@ -219,11 +220,16 @@ func runPricePreview(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
 		return 1
 	}
+	cache, err := openPriceCache(options.cacheDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
+		return 1
+	}
 	_, built, code := loadPriceStore(fs.Arg(0), stderr, options.buildOptions)
 	if code != 0 {
 		return code
 	}
-	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target)
+	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target, cache)
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
 		return 1
@@ -263,7 +269,7 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	expectedDirective := strings.TrimSpace(options.expectedDirective)
-	if isOnlinePriceSource(spec.Kind) && expectedDirective == "" {
+	if pricesource.IsOnlineKind(spec.Kind) && expectedDirective == "" {
 		fmt.Fprintf(stderr, "orangecount price apply: --expected-directive is required for online source %q to bind the previewed quote\n", spec.Kind)
 		return 2
 	}
@@ -275,7 +281,9 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price apply: snapshot changed: expected %s, current %s\n", snapshotID, built.Snapshot.ID)
 		return 1
 	}
-	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target)
+	// Apply deliberately re-fetches from the upstream without consulting the
+	// cache, so a quote that changed after preview is still detected.
+	proposal, err := buildPriceProposal(context.Background(), spec, built.Snapshot, options.target, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
 		return 1
@@ -324,8 +332,8 @@ type priceProposal struct {
 	Directive string
 }
 
-func buildPriceProposal(ctx context.Context, spec pricesource.Spec, current *snapshot.Snapshot, requestedTarget string) (priceProposal, error) {
-	quote, err := pricesource.Fetch(ctx, spec)
+func buildPriceProposal(ctx context.Context, spec pricesource.Spec, current *snapshot.Snapshot, requestedTarget string, cache *pricesource.QuoteCache) (priceProposal, error) {
+	quote, err := pricesource.FetchCached(ctx, spec, cache)
 	if err != nil {
 		return priceProposal{}, err
 	}

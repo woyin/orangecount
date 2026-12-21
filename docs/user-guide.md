@@ -599,6 +599,17 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 
 `sge` 从上海黄金交易所官方历史行情或上海金基准价页面读取 CNY/克报价。`--product` 可指定 `AU9999` 或 `SHAU`，默认使用 `--base`。页面结构变化会导致解析失败，写入仍然必须经过 preview/apply。
 
+### 持久价格缓存
+
+`price fetch`、`price preview` 以及 Web 的 `/api/v1/prices/fetch`、`/api/v1/prices/preview` 对在线源（`ecb`、`eastmoney`、`yahoo`、`sge`）使用一个持久化 JSON 缓存，减少对上游的重复请求。缓存完全位于账本之外，只读写缓存目录，绝不会修改账本源文件。
+
+- 位置：默认 `<用户缓存目录>/orangecount/prices/quotes.json`（Linux 通常为 `~/.cache/orangecount/prices`，macOS 为 `~/Library/Caches/orangecount/prices`）。CLI 用 `--cache-dir <目录>` 覆盖，传空串关闭缓存；`serve` 用 `--price-cache-dir <目录>`（同样传空串关闭）。操作系统无法报告用户缓存目录时缓存自动禁用。
+- 键隔离：缓存键由来源标识（类型、名称、symbol/product、endpoint 覆盖）和请求（base、quote、date）共同决定，不同来源或不同请求不会互相命中。
+- TTL 与容量：条目默认 6 小时后过期，缓存默认最多 1024 条；写满时先清理过期条目，再按写入时间淘汰最旧条目。
+- 原子与并发：写入采用临时文件加 `rename` 的原子替换，进程内并发安全；缺失、损坏或版本不匹配的缓存文件按空缓存处理并在下次写入时替换，不会阻塞报价获取。
+- `price apply` 与 Web `commit` 不读取缓存，仍会重新获取报价并校验快照与 `--expected-directive`，因此报价漂移仍会被拒绝。
+- 离线源（`manual`、`fixed`、`csv`）不写入缓存。
+
 ### 预览与提交
 
 `price preview` 和 `price apply` 接收入口账本路径，可选 `--target <文件>` 指定 include 图中的目标文件（默认入口文件）。preview 输出的 `directive` 就是报价绑定令牌：apply 时会重新读取同一价格源，并把该指令与 `--expected-directive` 逐字比对，防止 preview 与 apply 期间报价发生漂移。
@@ -639,8 +650,8 @@ orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.b
 orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] [--filter <FQL>] main.bean <report-name>
 
 # 价格：查看报价、预览和提交
-orangecount price fetch --source manual|fixed|csv|ecb|eastmoney|yahoo --base <币种或商品> --quote <币种> --date <YYYY-MM-DD> [来源参数]
-orangecount price preview --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... [--target <文件>] main.bean
+orangecount price fetch --source manual|fixed|csv|ecb|eastmoney|yahoo --base <币种或商品> --quote <币种> --date <YYYY-MM-DD> [--cache-dir <目录>] [来源参数]
+orangecount price preview --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... [--cache-dir <目录>] [--target <文件>] main.bean
 orangecount price apply --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... --snapshot-id <ID> [--expected-directive <D>] [--target <文件>] main.bean
 
 # 语义对比
@@ -648,7 +659,7 @@ orangecount compare-semantics [--details] [--fail-on-change] main.bean
 
 # 工作台
 orangecount serve [--repair] [--semantics v3|legacy] [--locale zh-CN] [--addr 127.0.0.1:5100] \
-  [--document-root DIR] [--sensitive-logs] main.bean
+  [--document-root DIR] [--price-cache-dir <目录>] [--sensitive-logs] main.bean
 
 # 导出纯 v3 快照 / 还原方言
 orangecount export --semantics v3 -out <目标> main.bean
