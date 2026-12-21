@@ -181,6 +181,13 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Resolve the target before touching an upstream source so an invalid or
+	// out-of-graph target fails fast instead of spending a network request.
+	target, err := resolvePriceTarget(current.Graph(), request.Target)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	quote, err := pricesource.FetchCached(r.Context(), request.Spec, s.priceCache)
 	if err != nil {
 		writePriceSourceError(w, err)
@@ -188,11 +195,6 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 	}
 	entry := authoring.PriceEntry(quote.Date, quote.Base, quote.Rate, quote.Quote)
 	directive, err := authoring.SerializeEntries([]authoring.Entry{entry})
-	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	target, err := resolvePriceTarget(current.Graph(), request.Target)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
@@ -306,9 +308,11 @@ var upstreamHTTPStatusPattern = regexp.MustCompile(`HTTP ([45][0-9]{2})\b`)
 
 // writePriceSourceError maps provider failures onto Web API statuses. Upstream
 // rate limiting stays 429 so callers can back off; other upstream HTTP
-// failures become 502 instead of leaking upstream 4xx/5xx semantics.
+// failures become 502 instead of leaking upstream 4xx/5xx semantics. Anything
+// unclassified here is still a provider-side failure (transport, decode, or
+// read error), so the default is 502 rather than 500.
 func writePriceSourceError(w http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
+	status := http.StatusBadGateway
 	switch {
 	case errors.Is(err, pricesource.ErrNoQuote), errors.Is(err, pricesource.ErrSourceNotFound):
 		status = http.StatusNotFound

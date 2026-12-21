@@ -28,6 +28,14 @@ const (
 	defaultQuoteCacheCapacity = 1024
 	defaultQuoteCacheFileName = "quotes.json"
 	quoteCacheVersion         = 1
+
+	// A cache lock directory older than quoteCacheLockStaleAfter is treated as
+	// abandoned by a crashed writer and reclaimed, so a single crash cannot
+	// disable cache writes permanently. Writes are short, so a live holder
+	// never reaches this age.
+	quoteCacheLockStaleAfter = 30 * time.Second
+	quoteCacheLockAttempts   = 50
+	quoteCacheLockWait       = 10 * time.Millisecond
 )
 
 // onlineKinds are the source kinds that fetch live quotes over the network.
@@ -169,15 +177,8 @@ func (c *QuoteCache) Put(key, source string, quote Quote) error {
 		return err
 	}
 	lock := c.path + ".lock"
-	for attempt := 0; ; attempt++ {
-		err := os.Mkdir(lock, 0700)
-		if err == nil {
-			break
-		}
-		if !os.IsExist(err) || attempt >= 50 {
-			return err
-		}
-		time.Sleep(10 * time.Millisecond)
+	if err := acquireCacheLock(lock); err != nil {
+		return err
 	}
 	defer os.Remove(lock)
 	c.loadLocked()
@@ -194,6 +195,31 @@ func (c *QuoteCache) Put(key, source string, quote Quote) error {
 		ExpiresAt: now.Add(c.ttl),
 	}
 	return c.persistLocked(now)
+}
+
+// acquireCacheLock creates the cross-process lock directory, waiting out a
+// live concurrent holder. A lock directory whose modification time predates
+// quoteCacheLockStaleAfter is treated as abandoned by a crashed process and is
+// reclaimed, so a crash can never permanently disable cache writes.
+func acquireCacheLock(lock string) error {
+	for attempt := 0; ; attempt++ {
+		err := os.Mkdir(lock, 0700)
+		if err == nil {
+			return nil
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		if info, statErr := os.Stat(lock); statErr == nil && time.Since(info.ModTime()) > quoteCacheLockStaleAfter {
+			if removeErr := os.Remove(lock); removeErr == nil || os.IsNotExist(removeErr) {
+				continue
+			}
+		}
+		if attempt >= quoteCacheLockAttempts {
+			return err
+		}
+		time.Sleep(quoteCacheLockWait)
+	}
 }
 
 func (c *QuoteCache) loadLocked() {

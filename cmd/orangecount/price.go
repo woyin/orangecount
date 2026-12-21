@@ -188,6 +188,9 @@ func (o priceOptions) resolveSpec(entryDir string) (pricesource.Spec, error) {
 		return pricesource.Spec{}, fmt.Errorf("%w: %q in %s", pricesource.ErrNoRoute, base, configPath)
 	}
 	spec := route.Spec(base, o.quote, o.date)
+	if name := strings.TrimSpace(o.name); name != "" {
+		spec.Name = name
+	}
 	if symbol := strings.TrimSpace(o.symbol); symbol != "" {
 		spec.Symbol = symbol
 	}

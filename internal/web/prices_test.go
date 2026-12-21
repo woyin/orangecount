@@ -8,6 +8,7 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -536,6 +537,51 @@ func TestPriceWebRejectsCustomSourceEndpoints(t *testing.T) {
 	}
 	if _, err := os.Stat(entry + ".orangecount.bak"); !os.IsNotExist(err) {
 		t.Fatalf("rejected endpoints created backup: %v", err)
+	}
+}
+
+func TestPricePreviewRejectsInvalidTargetBeforeFetchingUpstream(t *testing.T) {
+	server, entry, original := setupPriceServer(t)
+	calls := 0
+	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
+		calls++
+		return priceHTTPResponse(http.StatusOK, "application/json", yahooChartBody(t, "2026-08-06", "123.45")), nil
+	})
+	payload := onlineYahooPayload()
+	payload["target"] = "../escape.bean"
+	recorder := postPriceJSON(t, server, "/api/v1/prices/preview", payload)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	if calls != 0 {
+		t.Fatalf("invalid target reached upstream %d times", calls)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != original {
+		t.Fatalf("rejected target changed ledger: %q err=%v", got, err)
+	}
+	if server.pricePreviews.len() != 0 {
+		t.Fatalf("rejected target staged %d previews", server.pricePreviews.len())
+	}
+}
+
+func TestPriceWebMapsUpstreamTransportFailureToBadGateway(t *testing.T) {
+	server, entry, original := setupPriceServer(t)
+	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
+		return nil, errors.New("dial tcp: connection refused")
+	})
+	for _, path := range []string{"/api/v1/prices/fetch", "/api/v1/prices/preview"} {
+		payload := onlineYahooPayload()
+		if path == "/api/v1/prices/preview" {
+			payload["target"] = "main.bean"
+		}
+		recorder := postPriceJSON(t, server, path, payload)
+		if recorder.Code != http.StatusBadGateway {
+			t.Fatalf("%s status=%d body=%s", path, recorder.Code, recorder.Body.String())
+		}
+	}
+	got, err := os.ReadFile(entry)
+	if err != nil || string(got) != original {
+		t.Fatalf("transport failure changed ledger: %q err=%v", got, err)
 	}
 }
 

@@ -493,6 +493,18 @@ func TestRunPriceFetchUsesRouteConfig(t *testing.T) {
 	}
 }
 
+func TestRunPriceRouteConfigNameOverride(t *testing.T) {
+	configPath := writeRouteConfig(t, t.TempDir(), `{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL"}]}`)
+	options := priceOptions{config: configPath, base: "AAPL", quote: "USD", date: "2026-08-06", name: "custom-feed"}
+	spec, err := options.resolveSpec("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Kind != "yahoo" || spec.Name != "custom-feed" || spec.Symbol != "AAPL" {
+		t.Fatalf("spec=%+v", spec)
+	}
+}
+
 func TestRunPriceFetchRouteConfigRejectsUnknownSource(t *testing.T) {
 	configPath := writeRouteConfig(t, t.TempDir(), `{"routes":[{"pattern":"AAPL","source":"http"}]}`)
 	code, out, errOut := runPriceCommand(t,

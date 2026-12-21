@@ -192,6 +192,52 @@ func TestQuoteCacheIsConcurrencySafe(t *testing.T) {
 	}
 }
 
+func TestQuoteCacheReclaimsStaleLock(t *testing.T) {
+	dir := t.TempDir()
+	cache, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A crashed writer leaves its lock directory behind.
+	lock := filepath.Join(dir, "quotes.json.lock")
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stale := time.Now().Add(-2 * quoteCacheLockStaleAfter)
+	if err := os.Chtimes(lock, stale, stale); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Put("key", "ecb", cacheQuote("22.5")); err != nil {
+		t.Fatalf("Put with stale lock: %v", err)
+	}
+	if _, ok := cache.Get("key"); !ok {
+		t.Fatal("entry was not written after reclaiming the stale lock")
+	}
+	if _, err := os.Stat(lock); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock was not released: %v", err)
+	}
+}
+
+func TestQuoteCacheRespectsFreshLock(t *testing.T) {
+	dir := t.TempDir()
+	cache, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(dir, "quotes.json.lock")
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh lock is a live holder, not a crash: Put must fail rather than
+	// steal it and race the holder's write.
+	if err := cache.Put("key", "ecb", cacheQuote("22.5")); err == nil {
+		t.Fatal("a fresh lock must not be reclaimed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "quotes.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cache was written while a live lock was held: %v", err)
+	}
+}
+
 func TestFetchCachedServesOnlineQuotesFromDisk(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
