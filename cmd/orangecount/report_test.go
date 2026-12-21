@@ -47,13 +47,21 @@ func TestRunReportAllCoreReportsEndToEnd(t *testing.T) {
 			if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
 				t.Fatalf("json=%q err=%v", stdout.String(), err)
 			}
-			if doc.ID != id || len(doc.Tables) != 1 {
+			wantTables := 1
+			if id == "portfolio" {
+				wantTables = 2
+			}
+			if doc.ID != id || len(doc.Tables) != wantTables {
 				t.Fatalf("report=%+v", doc)
 			}
 			if err := doc.Validate(); err != nil {
 				t.Fatalf("invalid report IR: %v", err)
 			}
-			if doc.Tables[0].ID != "main" || len(doc.Tables[0].Fields) == 0 {
+			wantFirstID := "main"
+			if id == "portfolio" {
+				wantFirstID = "positions"
+			}
+			if doc.Tables[0].ID != wantFirstID || len(doc.Tables[0].Fields) == 0 {
 				t.Fatalf("table=%+v", doc.Tables[0])
 			}
 			if stderr.Len() != 0 {

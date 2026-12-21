@@ -314,7 +314,12 @@ func portfolioAccountMatches(types ledger.AccountTypes, name, account string) bo
 
 func portfolioPercent(part, whole ledger.Decimal) ledger.Decimal {
 	hundred, _ := ledger.ParseDecimal("100")
-	return part.Quo(whole).Mul(hundred)
+	exact := part.Quo(whole).Mul(hundred)
+	rounded, err := ledger.ParseDecimal(exact.Rat().FloatString(2))
+	if err != nil {
+		return exact
+	}
+	return rounded
 }
 
 func portfolioDecimalCell(present bool, value ledger.Decimal) any {

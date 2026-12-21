@@ -593,7 +593,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 | `max_age_days` | 否（仅 v2） | `price status` 过期天数阈值，默认 `3`（允许 `0`） |
 | `concurrency` | 否（仅 v2） | 批量取价并发上限（`1..16`，默认 `4`） |
 | `routes[].pattern` | 是 | 商品名 glob，支持 `*` 和 `?`，大小写不敏感 |
-| `routes[].source` | 是 | 只允许 `eastmoney`、`ecb`、`sge`、`yahoo` |
+| `routes[].source` | 是 | 只允许 `eastmoney`、`ecb`、`sge`、`tencent`、`yahoo` |
 | `routes[].quote` | 否（仅 v2） | 单条路由的报价币种覆盖（如 `AAPL` 用 `USD`） |
 | `routes[].name` | 否 | 源实例名，省略用默认名 |
 | `routes[].symbol` | 否 | Yahoo symbol；省略回退到 `--base` |
@@ -605,6 +605,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - **禁止隐式联网**：不传 `--source` 又没有配置文件时报 `source is required` 并退出 1；路由未命中同样不联网。离线源（`manual`、`fixed`、`csv`）不能写进路由，避免把网络调用隐藏在配置里。
 - **参数覆盖**：路由模式下 `--base`（用于选择 pattern）、`--quote`、`--date` 仍必填；`--name`、`--symbol`、`--product` 可覆盖路由里的对应值；endpoint 只能通过显式 CLI 参数提供，不能写入路由配置；`--rate`、`--csv`、`--quote-row` 与路由配置互斥。
 - 通过路由选中的在线源在 `price apply` 时同样需要 `--expected-directive` 绑定预览报价。
+- `tencent`（实验性）：通过腾讯公开日线接口 `web.ifzq.gtimg.cn/appstock/app/fqkline/get` 读取 A 股/ETF（`sh`/`sz`/`bj`）与港股（`hk`）不复权收盘价；未传 `--symbol` 时自动识别 `STOCKA_XXXXXX`、`STOCKHK_XXXXX` / `HK_XXXXX` 或带市场前缀的代码；非交易日自动在 15 个日历日内回退至最近交易日。
 
 ### 批量检查与更新（`price status` / `price update`）
 

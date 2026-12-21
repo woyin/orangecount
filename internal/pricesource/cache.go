@@ -87,6 +87,7 @@ var onlineKinds = map[string]bool{
 	"eastmoney": true,
 	"yahoo":     true,
 	"sge":       true,
+	"tencent":   true,
 }
 
 // IsOnlineKind reports whether kind names a network-backed price source.
@@ -552,5 +553,5 @@ func cachedQuoteMatches(quote Quote, request Request, source Source, kind string
 	if strings.TrimSpace(source.Name()) == "" {
 		return false
 	}
-	return kind == "ecb" || kind == "eastmoney"
+	return kind == "ecb" || kind == "eastmoney" || kind == "tencent"
 }

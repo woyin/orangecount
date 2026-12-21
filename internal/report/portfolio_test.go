@@ -213,7 +213,7 @@ func TestPortfolioDateAndAccountFilters(t *testing.T) {
 	if values["positions_count"] != 3 || values["missing_prices"] != 0 {
 		t.Fatalf("summary=%+v", values)
 	}
-	portfolioTestAssertDecimal(t, "AAPL allocation", aapl["allocation_pct"], "375/26")
+	portfolioTestAssertDecimal(t, "AAPL allocation", aapl["allocation_pct"], "14.42")
 
 	// The account filter is a colon-delimited prefix, so Assets:Broker must not
 	// pull in Assets:Brokerage.

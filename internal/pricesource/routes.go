@@ -253,7 +253,7 @@ func (r Route) validate() error {
 		return errors.New("source is required")
 	}
 	if !IsOnlineKind(source) {
-		return fmt.Errorf("unknown source %q (allowed: eastmoney, ecb, sge, yahoo)", r.Source)
+		return fmt.Errorf("unknown source %q (allowed: eastmoney, ecb, sge, tencent, yahoo)", r.Source)
 	}
 	if quote := strings.TrimSpace(r.Quote); quote != "" {
 		if err := validateCurrency(quote); err != nil {
@@ -310,6 +310,8 @@ func (r Route) Spec(base, quote, date string) Spec {
 		if spec.Product == "" {
 			spec.Product = spec.Base
 		}
+	case "tencent":
+		spec.Symbol = strings.TrimSpace(r.Symbol)
 	}
 	return spec
 }

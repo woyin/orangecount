@@ -38,7 +38,7 @@ func (s Spec) Source() (Source, Request, error) {
 	name := strings.TrimSpace(s.Name)
 	switch kind {
 	case "":
-		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, eastmoney, yahoo, or sge)", ErrInvalidSource)
+		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, eastmoney, yahoo, sge, or tencent)", ErrInvalidSource)
 	case "fixed":
 		if name == "" {
 			name = "fixed"
@@ -81,8 +81,14 @@ func (s Spec) Source() (Source, Request, error) {
 		}
 		source, err := NewSGEWithOptions(name, SGEOptions{Endpoint: s.Endpoint, Product: s.Product})
 		return source, request, err
+	case "tencent":
+		if name == "" {
+			name = "tencent"
+		}
+		source, err := NewTencentWithOptions(name, TencentOptions{Symbol: s.Symbol, Endpoint: s.Endpoint})
+		return source, request, err
 	default:
-		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, eastmoney, yahoo, or sge)", ErrInvalidSource, s.Kind)
+		return nil, Request{}, fmt.Errorf("%w: unsupported source %q (manual, fixed, csv, ecb, eastmoney, yahoo, sge, or tencent)", ErrInvalidSource, s.Kind)
 	}
 }
 

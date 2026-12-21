@@ -42,7 +42,7 @@ func TestNewCoreRegistryRegistersEveryCoreReportDeterministically(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantIDs := []string{"accounts", "balance-sheet", "commodities", "documents", "events", "holdings", "income-statement", "journal", "prices", "statistics", "trial-balance"}
+	wantIDs := []string{"accounts", "balance-sheet", "commodities", "documents", "events", "holdings", "income-statement", "journal", "portfolio", "prices", "statistics", "trial-balance"}
 	if got := CoreReportIDs(); !reflect.DeepEqual(got, wantIDs) {
 		t.Fatalf("CoreReportIDs=%v want=%v", got, wantIDs)
 	}
@@ -55,10 +55,14 @@ func TestNewCoreRegistryRegistersEveryCoreReportDeterministically(t *testing.T) 
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)
 		}
-		if first.ID != id || len(first.Tables) != 1 {
+		if first.ID != id || len(first.Tables) == 0 {
 			t.Fatalf("%s report=%+v", id, first)
 		}
-		if first.Tables[0].ID != "main" || first.Tables[0].Title == "" {
+		wantFirstID := "main"
+		if id == "portfolio" {
+			wantFirstID = "positions"
+		}
+		if first.Tables[0].ID != wantFirstID || first.Tables[0].Title == "" {
 			t.Fatalf("%s table metadata=%+v", id, first.Tables[0])
 		}
 		second, err := registry.Build(request)

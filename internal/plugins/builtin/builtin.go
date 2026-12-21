@@ -24,7 +24,7 @@ const Version = "1.0.0"
 const validatorName = "builtin.validator.core"
 
 var (
-	priceSourceKinds    = []string{"csv", "eastmoney", "ecb", "fixed", "manual", "sge", "yahoo"}
+	priceSourceKinds    = []string{"csv", "eastmoney", "ecb", "fixed", "manual", "sge", "tencent", "yahoo"}
 	authoringEntryTypes = []string{"balance", "note", "price", "transaction"}
 	importerAdapters    = []string{"beancount", "csv"}
 )

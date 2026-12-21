@@ -41,9 +41,12 @@ var coreReportSpecs = []coreReportSpec{
 // CoreReportIDs returns the stable IDs of the built-in core report providers
 // in sorted order.
 func CoreReportIDs() []string {
-	ids := make([]string, len(coreReportSpecs))
-	for index, spec := range coreReportSpecs {
-		ids[index] = spec.id
+	ids := make([]string, 0, len(coreReportSpecs)+1)
+	for _, spec := range coreReportSpecs {
+		ids = append(ids, spec.id)
+		if spec.id == "journal" {
+			ids = append(ids, "portfolio")
+		}
 	}
 	return ids
 }
@@ -52,7 +55,7 @@ func CoreReportIDs() []string {
 // immutable evaluation. Each provider adapts an existing query.Result report
 // into the native Report IR without changing the underlying report values.
 func NewCoreRegistry(evaluation ledger.Evaluation) (*Registry, error) {
-	providers := make([]Provider, 0, len(coreReportSpecs))
+	providers := make([]Provider, 0, len(coreReportSpecs)+1)
 	for _, spec := range coreReportSpecs {
 		providers = append(providers, coreQueryProvider{
 			id:         spec.id,
@@ -60,8 +63,21 @@ func NewCoreRegistry(evaluation ledger.Evaluation) (*Registry, error) {
 			evaluation: evaluation,
 			build:      spec.build,
 		})
+		if spec.id == "journal" {
+			providers = append(providers, portfolioReportProvider{evaluation: evaluation})
+		}
 	}
 	return NewRegistry(providers...)
+}
+
+type portfolioReportProvider struct {
+	evaluation ledger.Evaluation
+}
+
+func (p portfolioReportProvider) ID() string { return "portfolio" }
+
+func (p portfolioReportProvider) Build(request Request) (Report, error) {
+	return Portfolio(p.evaluation, request)
 }
 
 // coreQueryProvider is a thin Provider around one existing report builder. The

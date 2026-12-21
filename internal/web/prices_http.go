@@ -106,11 +106,20 @@ func (s *Server) handlePrices(w http.ResponseWriter, r *http.Request) {
 		response := struct {
 			Sources    []string `json:"sources"`
 			SnapshotID string   `json:"snapshot_id,omitempty"`
-		}{Sources: []string{"manual", "fixed", "csv", "ecb", "eastmoney", "sge", "yahoo"}}
+		}{Sources: []string{"manual", "fixed", "csv", "ecb", "eastmoney", "sge", "tencent", "yahoo"}}
 		if current := s.store.Current(); current != nil {
 			response.SnapshotID = current.ID
 		}
 		writeJSON(w, response)
+		return
+	}
+	if suffix == "status" {
+		current := s.store.Current()
+		if current == nil || current.Graph() == nil {
+			writeAPIError(w, http.StatusServiceUnavailable, "no valid snapshot")
+			return
+		}
+		s.handlePriceStatus(w, r, current)
 		return
 	}
 	if r.Method != http.MethodPost {
