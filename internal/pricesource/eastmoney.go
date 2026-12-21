@@ -70,7 +70,7 @@ func NewEastmoneyFundWithOptions(name string, options EastmoneyOptions) (*Eastmo
 	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return nil, fmt.Errorf("%w: invalid eastmoney endpoint %q", ErrInvalidSource, endpoint)
+		return nil, fmt.Errorf("%w: invalid eastmoney endpoint", ErrInvalidSource)
 	}
 	if options.Client == nil {
 		options.Client = &http.Client{Timeout: 15 * time.Second}
@@ -184,12 +184,12 @@ func (e *EastmoneyFund) fetchQuote(ctx context.Context, requestURL, code string,
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; OrangeCount)")
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return Quote{}, true, fmt.Errorf("eastmoney request %s: %w", code, err)
+		return Quote{}, true, upstreamRequestError(fmt.Sprintf("eastmoney request %s", code), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
-		return Quote{}, retry, fmt.Errorf("eastmoney request %s: HTTP %s", code, resp.Status)
+		return Quote{}, retry, &UpstreamHTTPError{Operation: fmt.Sprintf("eastmoney request %s", code), Code: resp.StatusCode, Status: resp.Status}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
@@ -219,7 +219,7 @@ type eastmoneyNAV struct {
 func parseEastmoneyQuote(body []byte, code string, request Request) (Quote, error) {
 	var payload eastmoneyPayload
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return Quote{}, fmt.Errorf("eastmoney response %s: decode JSON: %w", code, err)
+		return Quote{}, upstreamResponseError(fmt.Errorf("eastmoney response %s: decode JSON: %w", code, err))
 	}
 	if payload.ErrCode != 0 {
 		message := ""
@@ -233,11 +233,11 @@ func parseEastmoneyQuote(body []byte, code string, request Request) (Quote, erro
 		return Quote{}, fmt.Errorf("%w: eastmoney returned no data for fund %s", ErrNoQuote, code)
 	}
 	if !strings.HasPrefix(rawData, "{") {
-		return Quote{}, fmt.Errorf("eastmoney response %s: unexpected Data payload", code)
+		return Quote{}, upstreamResponseError(fmt.Errorf("eastmoney response %s: unexpected Data payload", code))
 	}
 	var data eastmoneyData
 	if err := json.Unmarshal(payload.Data, &data); err != nil {
-		return Quote{}, fmt.Errorf("eastmoney response %s: decode Data: %w", code, err)
+		return Quote{}, upstreamResponseError(fmt.Errorf("eastmoney response %s: decode Data: %w", code, err))
 	}
 	if data.FundType == "005" || (data.SYType != nil && strings.TrimSpace(*data.SYType) != "") {
 		return Quote{}, fmt.Errorf("%w: eastmoney fund %s is a money-market/income-display fund without unit NAV", ErrNoQuote, code)
@@ -249,7 +249,7 @@ func parseEastmoneyQuote(body []byte, code string, request Request) (Quote, erro
 			continue
 		}
 		if err := validateDate(navDate); err != nil {
-			return Quote{}, fmt.Errorf("eastmoney response %s: row %d: %w", code, index+1, err)
+			return Quote{}, upstreamResponseError(fmt.Errorf("eastmoney response %s: row %d: %w", code, index+1, err))
 		}
 		if navDate > request.Date {
 			continue
@@ -263,11 +263,11 @@ func parseEastmoneyQuote(body []byte, code string, request Request) (Quote, erro
 		return Quote{}, fmt.Errorf("%w: eastmoney fund %s has no NAV on or before %s", ErrNoQuote, code, request.Date)
 	}
 	if err := validateRate(bestRaw); err != nil {
-		return Quote{}, fmt.Errorf("eastmoney response %s: invalid DWJZ %q on %s: %w", code, bestRaw, bestDate, err)
+		return Quote{}, upstreamResponseError(fmt.Errorf("eastmoney response %s: invalid DWJZ %q on %s: %w", code, bestRaw, bestDate, err))
 	}
 	quote := Quote{Base: request.Base, Quote: request.Quote, Date: bestDate, Rate: bestRaw}
 	if err := quote.Validate(); err != nil {
-		return Quote{}, fmt.Errorf("eastmoney response %s: %w", code, err)
+		return Quote{}, upstreamResponseError(fmt.Errorf("eastmoney response %s: %w", code, err))
 	}
 	return quote, nil
 }

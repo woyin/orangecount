@@ -67,7 +67,7 @@ type priceOptions struct {
 }
 
 func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
-	fs.StringVar(&options.source, "source", "", "price source: manual, fixed, csv, ecb, eastmoney, or yahoo")
+	fs.StringVar(&options.source, "source", "", "price source: manual, fixed, csv, ecb, eastmoney, yahoo, or sge")
 	fs.StringVar(&options.name, "name", "", "source name (optional)")
 	fs.StringVar(&options.base, "base", "", "base currency")
 	fs.StringVar(&options.quote, "quote", "", "quote currency")

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -27,6 +28,11 @@ var (
 	ErrSourceNotFound  = errors.New("price source not found")
 	ErrDuplicateSource = errors.New("price source already registered")
 )
+
+// ErrUpstreamResponse marks a malformed or unparseable response from an online
+// price provider. Web callers map it to 502 even when the parse failure also
+// wraps a request-shaped sentinel such as ErrInvalidQuote or ErrInvalidRate.
+var ErrUpstreamResponse = errors.New("invalid upstream price response")
 
 var (
 	decimalPattern  = regexp.MustCompile(`\A-?[0-9]+(?:\.[0-9]+)?\z`)
@@ -49,6 +55,24 @@ type Quote struct {
 	Quote string `json:"quote"`
 	Date  string `json:"date"`
 	Rate  string `json:"rate"`
+}
+
+// UpstreamHTTPError records a non-2xx HTTP response from an online price
+// provider. Keeping the status typed lets Web callers map rate limiting
+// deterministically instead of scanning free-form error text that may include
+// upstream-controlled strings.
+type UpstreamHTTPError struct {
+	Operation string
+	Code      int
+	Status    string
+}
+
+func (e *UpstreamHTTPError) Error() string {
+	status := strings.TrimSpace(e.Status)
+	if status == "" {
+		status = fmt.Sprintf("%d", e.Code)
+	}
+	return fmt.Sprintf("%s: HTTP %s", e.Operation, status)
 }
 
 // Source supplies offline price quotes by configured name.
@@ -140,4 +164,28 @@ func checkContext(ctx context.Context) error {
 		return nil
 	}
 	return ctx.Err()
+}
+
+func upstreamResponseError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrUpstreamResponse, err)
+}
+
+// upstreamRequestError wraps a transport failure without echoing the request
+// URL, since an endpoint override may embed credentials or access tokens and
+// *url.Error includes the full URL in its message.
+func upstreamRequestError(operation string, err error) error {
+	if err == nil {
+		return fmt.Errorf("%s failed", operation)
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		if urlErr.Err == nil {
+			return fmt.Errorf("%s failed", operation)
+		}
+		err = urlErr.Err
+	}
+	return fmt.Errorf("%s: %w", operation, err)
 }

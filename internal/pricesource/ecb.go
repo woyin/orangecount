@@ -101,7 +101,7 @@ func NewECBWithOptions(name string, options ECBOptions) (*ECB, error) {
 	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return nil, fmt.Errorf("%w: invalid ECB endpoint %q", ErrInvalidSource, endpoint)
+		return nil, fmt.Errorf("%w: invalid ECB endpoint", ErrInvalidSource)
 	}
 	if options.Client == nil {
 		options.Client = &http.Client{Timeout: defaultECBTimeout}
@@ -342,7 +342,7 @@ func (e *ECB) fetchObservations(ctx context.Context, requestURL, currency string
 	}
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return nil, 0, true, fmt.Errorf("ECB request %s: %w", currency, err)
+		return nil, 0, true, upstreamRequestError(fmt.Sprintf("ECB request %s", currency), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -351,11 +351,11 @@ func (e *ECB) fetchObservations(ctx context.Context, requestURL, currency string
 		if retry {
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), e.now())
 		}
-		return nil, retryAfter, retry, fmt.Errorf("ECB request %s: HTTP %s", currency, resp.Status)
+		return nil, retryAfter, retry, &UpstreamHTTPError{Operation: fmt.Sprintf("ECB request %s", currency), Code: resp.StatusCode, Status: resp.Status}
 	}
 	rates, err := parseECBObservations(resp.Body, currency)
 	if err != nil {
-		return nil, 0, false, err
+		return nil, 0, false, upstreamResponseError(err)
 	}
 	return rates, 0, false, nil
 }

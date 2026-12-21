@@ -106,7 +106,7 @@ func NewSGEWithOptions(name string, options SGEOptions) (*SGE, error) {
 	if endpoint != "" {
 		parsed, err := url.Parse(endpoint)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return nil, fmt.Errorf("%w: invalid SGE endpoint %q", ErrInvalidSource, endpoint)
+			return nil, fmt.Errorf("%w: invalid SGE endpoint", ErrInvalidSource)
 		}
 	}
 	if options.Client == nil {
@@ -222,7 +222,7 @@ func sgeEndpointLooksBenchmark(endpoint string) bool {
 func sgeRequestURL(endpoint, date, product string, benchmark bool) (string, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil {
-		return "", fmt.Errorf("%w: invalid SGE endpoint %q", ErrInvalidSource, endpoint)
+		return "", fmt.Errorf("%w: invalid SGE endpoint", ErrInvalidSource)
 	}
 	query := parsed.Query()
 	query.Set("start_date", date)
@@ -244,11 +244,11 @@ func (s *SGE) fetchRecords(ctx context.Context, requestURL string) ([]sgeRecord,
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; OrangeCount/1.0)")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("SGE request: %w", err)
+		return nil, upstreamRequestError("SGE request", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("SGE request: HTTP %s", resp.Status)
+		return nil, &UpstreamHTTPError{Operation: "SGE request", Code: resp.StatusCode, Status: resp.Status}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
@@ -259,16 +259,21 @@ func (s *SGE) fetchRecords(ctx context.Context, requestURL string) ([]sgeRecord,
 
 func parseSGEHTML(document string) ([]sgeRecord, error) {
 	var records []sgeRecord
+	recognized := false
 	for _, table := range extractHTMLTables(document) {
 		parsed, ok, err := parseSGETable(table)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
+			recognized = true
 			records = append(records, parsed...)
 		}
 	}
 	if len(records) == 0 {
+		if !recognized {
+			return nil, upstreamResponseError(fmt.Errorf("%w: SGE response has no recognized quote table", ErrNoQuote))
+		}
 		return nil, fmt.Errorf("%w: SGE response has no quote rows", ErrNoQuote)
 	}
 	return records, nil
@@ -365,10 +370,10 @@ func parseSGERecordRow(layout sgeColumnLayout, row []string) (sgeRecord, bool, e
 		return sgeRecord{}, true, nil
 	}
 	if err := validateDate(date); err != nil {
-		return sgeRecord{}, false, fmt.Errorf("%w: SGE row date %q: %v", ErrInvalidQuote, date, err)
+		return sgeRecord{}, false, upstreamResponseError(fmt.Errorf("%w: SGE row date %q: %v", ErrInvalidQuote, date, err))
 	}
 	if err := validateRate(price); err != nil {
-		return sgeRecord{}, false, fmt.Errorf("%w: %w", ErrInvalidQuote, err)
+		return sgeRecord{}, false, upstreamResponseError(fmt.Errorf("%w: %w", ErrInvalidQuote, err))
 	}
 	record := sgeRecord{Date: date, Product: product, Price: price, Benchmark: layout.benchmark}
 	if layout.benchmark {
@@ -380,7 +385,7 @@ func parseSGERecordRow(layout sgeColumnLayout, row []string) (sgeRecord, bool, e
 			if rawRound != "" && rawRound != "-" {
 				round, err := strconv.Atoi(rawRound)
 				if err != nil {
-					return sgeRecord{}, false, fmt.Errorf("%w: SGE row round %q is not an integer", ErrInvalidQuote, rawRound)
+					return sgeRecord{}, false, upstreamResponseError(fmt.Errorf("%w: SGE row round %q is not an integer", ErrInvalidQuote, rawRound))
 				}
 				record.Round = round
 			}

@@ -500,7 +500,7 @@ orangecount plugin describe builtin.report.accounts
 | --- | --- |
 | `validator` | `builtin.validator.core`（只读校验基线，显式注册的可选能力） |
 | `report` | `builtin.report.<id>`：accounts、balance-sheet、commodities、documents、events、holdings、income-statement、journal、prices、statistics、trial-balance |
-| `pricesource` | `builtin.pricesource.csv`、`builtin.pricesource.eastmoney`、`builtin.pricesource.ecb`、`builtin.pricesource.fixed`、`builtin.pricesource.manual`、`builtin.pricesource.yahoo` |
+| `pricesource` | `builtin.pricesource.csv`、`builtin.pricesource.eastmoney`、`builtin.pricesource.ecb`、`builtin.pricesource.fixed`、`builtin.pricesource.manual`、`builtin.pricesource.sge`、`builtin.pricesource.yahoo` |
 | `authoring` | `builtin.authoring.balance`、`builtin.authoring.note`、`builtin.authoring.price`、`builtin.authoring.transaction` |
 | `importer` | `builtin.importer.beancount`、`builtin.importer.csv` |
 
@@ -608,7 +608,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - 交叉汇率：ECB 只发布对欧元的汇率，非 EUR 币种对通过 EUR 用精确有理数换算，输出截断到 12 位小数；`--base` 与 `--quote` 相同或均为 `EUR` 时返回 1。
 - 周末与节假日：请求日期不是 ECB 发布日时，会在有限历史窗口内查询（默认向前 10 个日历日），使用不晚于请求日的最近观察日；返回的 `quote.date` 始终是真实观察日而非请求日。若两条腿观察到不同日期，会对齐到窗口内二者共有的最近日期。
 - 重试：429、5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），并尊重 `Retry-After`（秒数或 HTTP 日期，封顶 30 秒）；4xx 不重试；重试等待期间会响应 `context` 取消。
-- 缓存：成功观察结果在当前 Go source 实例内缓存，带 TTL（默认 6 小时）与容量上限（默认 256 条，满时先清理过期再按插入顺序淘汰），并发安全；CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖默认地址用于测试或本地镜像。
+- 缓存：成功观察结果在当前 Go source 实例内缓存，带 TTL（默认 6 小时）与容量上限（默认 256 条，满时先清理过期再按插入顺序淘汰），并发安全；CLI 的 fetch/preview 还会使用持久价格缓存（见下文），因此跨进程的重复调用也可能不再联网。`--endpoint` 可覆盖默认地址用于测试或本地镜像。
 
 ### 实验性在线源 `eastmoney`（中国基金历史净值）
 
@@ -617,7 +617,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - 请求约定：`--base` 必须是 `FUND_` 加 6 位基金代码的 Beancount 商品名（如 `FUND_110022`、`FUND_019305`），`--quote` 必须是 `CNY`。返回的 `quote.date` 是不晚于请求日期的最近净值日期（`FSRQ`），`quote.rate` 是该日单位净值 `DWJZ`。
 - 上游字段：请求 `fundCode`（6 位代码）、`pageIndex=1`、`pageSize=20`、`startDate=`、`endDate=<请求日期>`，并发送 `Referer: https://fundf10.eastmoney.com/`（缺少该请求头时上游返回 `ErrCode=-999`）。响应要求 `ErrCode=0`，净值取 `Data.LSJZList[].FSRQ` 与 `Data.LSJZList[].DWJZ`。
 - 限制：只支持单位净值型基金；货币基金/收益展示型基金（`Data.FundType=005` 或 `Data.SYType` 非空）会以无可用报价拒绝。MVP 不处理累计净值、分红拆分调整、费率、份额确认日或非 CNY 计价，也不会自动写入账本；写入仍走 `price preview/apply` 的复核流程。
-- 行为：429/5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），4xx 不重试；成功报价仅在当前 Go source 实例内缓存，CLI 每次进程调用仍会重新联网。`--endpoint` 可覆盖 `ecb`、`eastmoney`、`yahoo` 或 `sge` 的地址，用于测试或本地镜像，不会改变默认地址或自动启用在线源。
+- 行为：429/5xx 和网络错误按有界指数退避重试（默认最多 3 次、初始 100ms），4xx 不重试；成功报价在当前 Go source 实例内缓存，并可通过持久价格缓存跨进程复用（见下文）。`--endpoint` 可覆盖 `ecb`、`eastmoney`、`yahoo` 或 `sge` 的地址，用于测试或本地镜像，不会改变默认地址或自动启用在线源。
 
 ### 实验性在线源 `yahoo`（海外股票和 ETF）
 
@@ -627,7 +627,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - MVP 使用 `interval=1d`，按 UTC 日期匹配时间戳，只取 `close`。
 - 不自动使用 adjusted close，也不自动做汇率换算。
 - 行为：网络/读取错误、429 和 5xx 按有界指数退避重试（默认最多 3 次、初始 100ms、单次等待上限 2s），可通过 `YahooOptions.MaxAttempts`、`RetryDelay`、`MaxRetryDelay` 调整；429/5xx 响应带 `Retry-After`（秒数或 HTTP 日期）时按其等待并限制在上限内，其他 4xx 不重试，重试耗尽后返回错误。
-- 成功收盘价仅在当前 Go source 实例内按 symbol+日期缓存，默认 TTL 5 分钟、容量 128 条（LRU 淘汰），可通过 `YahooOptions.CacheTTL`、`CacheCapacity` 控制；CLI 每次进程调用仍会重新联网。响应体沿用默认 1 MiB 上限和严格正十进制校验；请求与重试等待均响应 context 取消。
+- 成功收盘价仅在当前 Go source 实例内按 symbol+日期缓存，默认 TTL 5 分钟、容量 128 条（LRU 淘汰），可通过 `YahooOptions.CacheTTL`、`CacheCapacity` 控制；CLI 的 fetch/preview 还会使用持久价格缓存（见下文）。响应体沿用默认 1 MiB 上限和严格正十进制校验；请求与重试等待均响应 context 取消。
 - 缺少日期、缺少 close 或非严格正十进制仍会失败。
 
 ### 在线源 `sge`（上海黄金交易所）
@@ -685,7 +685,7 @@ orangecount query --semantics v3 [--format json|csv|typed-json|typed-csv] main.b
 orangecount report --semantics v3 [--format json|csv|text] [--account <账户>] [--filter <FQL>] main.bean <report-name>
 
 # 价格：查看报价、预览和提交
-orangecount price fetch --source manual|fixed|csv|ecb|eastmoney|yahoo --base <币种或商品> --quote <币种> --date <YYYY-MM-DD> [--cache-dir <目录>] [来源参数]
+orangecount price fetch --source manual|fixed|csv|ecb|eastmoney|yahoo|sge --base <币种或商品> --quote <币种> --date <YYYY-MM-DD> [--cache-dir <目录>] [来源参数]
 orangecount price preview --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... [--cache-dir <目录>] [--target <文件>] main.bean
 orangecount price apply --source manual|fixed|csv|ecb|eastmoney|yahoo|sge ... --snapshot-id <ID> [--expected-directive <D>] [--target <文件>] main.bean
 

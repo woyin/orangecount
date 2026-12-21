@@ -88,7 +88,7 @@ func NewYahooWithOptions(name string, options YahooOptions) (*Yahoo, error) {
 	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return nil, fmt.Errorf("%w: invalid Yahoo endpoint %q", ErrInvalidSource, endpoint)
+		return nil, fmt.Errorf("%w: invalid Yahoo endpoint", ErrInvalidSource)
 	}
 	timeout := options.Timeout
 	if timeout == 0 {
@@ -252,7 +252,7 @@ func (y *Yahoo) fetchCloseOnce(ctx context.Context, symbol, requestURL, dateText
 	}
 	resp, err := y.client.Do(req)
 	if err != nil {
-		return yahooFetchResult{retry: true}, fmt.Errorf("yahoo request %s: %w", symbol, err)
+		return yahooFetchResult{retry: true}, upstreamRequestError(fmt.Sprintf("yahoo request %s", symbol), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -261,7 +261,7 @@ func (y *Yahoo) fetchCloseOnce(ctx context.Context, symbol, requestURL, dateText
 		if retry {
 			result.retryAfter, result.hasRetryAfter = yahooRetryAfter(resp.Header.Get("Retry-After"), time.Now(), y.maxRetryDelay)
 		}
-		return result, fmt.Errorf("yahoo request %s: HTTP %s", symbol, resp.Status)
+		return result, &UpstreamHTTPError{Operation: fmt.Sprintf("yahoo request %s", symbol), Code: resp.StatusCode, Status: resp.Status}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, y.maxResponseBytes+1))
 	if err != nil {
@@ -275,7 +275,7 @@ func (y *Yahoo) fetchCloseOnce(ctx context.Context, symbol, requestURL, dateText
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	if err := decoder.Decode(&payload); err != nil {
-		return yahooFetchResult{}, fmt.Errorf("%w: yahoo response %s: %v", ErrInvalidQuote, symbol, err)
+		return yahooFetchResult{}, upstreamResponseError(fmt.Errorf("%w: yahoo response %s: %v", ErrInvalidQuote, symbol, err))
 	}
 	if payload.Chart.Error != nil {
 		message := strings.TrimSpace(payload.Chart.Error.Description)
@@ -301,7 +301,7 @@ func (y *Yahoo) fetchCloseOnce(ctx context.Context, symbol, requestURL, dateText
 			}
 			raw := strings.TrimSpace(closes[index].String())
 			if err := validateRate(raw); err != nil {
-				return yahooFetchResult{}, fmt.Errorf("%w: yahoo close %q: %w", ErrInvalidQuote, raw, err)
+				return yahooFetchResult{}, upstreamResponseError(fmt.Errorf("%w: yahoo close %q: %w", ErrInvalidQuote, raw, err))
 			}
 			return yahooFetchResult{closeRaw: raw}, nil
 		}

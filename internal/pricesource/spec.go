@@ -38,7 +38,7 @@ func (s Spec) Source() (Source, Request, error) {
 	name := strings.TrimSpace(s.Name)
 	switch kind {
 	case "":
-		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, eastmoney, or yahoo)", ErrInvalidSource)
+		return nil, Request{}, fmt.Errorf("%w: source is required (manual, fixed, csv, ecb, eastmoney, yahoo, or sge)", ErrInvalidSource)
 	case "fixed":
 		if name == "" {
 			name = "fixed"

@@ -487,9 +487,11 @@ func TestPriceWebRejectsCustomSourceEndpoints(t *testing.T) {
 		calls++
 		return nil, fmt.Errorf("unexpected upstream request %s", request.URL.String())
 	})
+	const endpointSecret = "mirror-access-token-do-not-leak"
 	cases := []struct {
 		name    string
 		path    string
+		secret  string
 		payload map[string]any
 	}{
 		{
@@ -501,11 +503,12 @@ func TestPriceWebRejectsCustomSourceEndpoints(t *testing.T) {
 			},
 		},
 		{
-			name: "preview sge custom endpoint",
-			path: "/api/v1/prices/preview",
+			name:   "preview sge custom endpoint",
+			path:   "/api/v1/prices/preview",
+			secret: endpointSecret,
 			payload: map[string]any{
 				"source": "sge", "base": "AU9999", "quote": "CNY", "date": "2026-12-18",
-				"endpoint": "https://evil.example/sge",
+				"endpoint": "https://evil.example/sge?token=" + endpointSecret,
 			},
 		},
 		{
@@ -522,6 +525,9 @@ func TestPriceWebRejectsCustomSourceEndpoints(t *testing.T) {
 			recorder := postPriceJSON(t, server, tc.path, tc.payload)
 			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "custom price source endpoints are disabled in Web API") {
 				t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+			}
+			if tc.secret != "" && strings.Contains(recorder.Body.String(), tc.secret) {
+				t.Fatalf("rejected endpoint leaked its secret: %s", recorder.Body.String())
 			}
 		})
 	}
@@ -871,5 +877,98 @@ func TestPriceWriteEndpointsRejectCrossOrigin(t *testing.T) {
 	server.Handler().ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("same-origin fetch status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestPriceWebMapsMalformedUpstreamResponsesToBadGateway(t *testing.T) {
+	cases := []struct {
+		name        string
+		contentType string
+		body        string
+		payload     map[string]any
+	}{
+		{
+			name:        "yahoo invalid json",
+			contentType: "application/json",
+			body:        "{not-json",
+			payload:     onlineYahooPayload(),
+		},
+		{
+			name:        "yahoo invalid close",
+			contentType: "application/json",
+			body:        yahooChartBody(t, "2026-08-06", "1e3"),
+			payload:     onlineYahooPayload(),
+		},
+		{
+			name:        "ecb invalid rate",
+			contentType: "text/csv",
+			body:        "KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18,1e3\n",
+			payload:     map[string]any{"source": "ecb", "base": "EUR", "quote": "USD", "date": "2026-12-18"},
+		},
+		{
+			name:        "eastmoney invalid nav",
+			contentType: "application/json",
+			body:        `{"Data":{"LSJZList":[{"FSRQ":"2026-12-18","DWJZ":"1e3"}],"FundType":"001","SYType":null},"ErrCode":0}`,
+			payload:     map[string]any{"source": "eastmoney", "base": "FUND_110022", "quote": "CNY", "date": "2026-12-18"},
+		},
+		{
+			name:        "sge invalid price",
+			contentType: "text/html; charset=utf-8",
+			body:        `<table><tr><th>日期</th><th>合约</th><th>收盘价</th></tr><tr><td>2026-12-18</td><td>Au99.99</td><td>1e3</td></tr></table>`,
+			payload:     map[string]any{"source": "sge", "base": "AU9999", "quote": "CNY", "date": "2026-12-18"},
+		},
+		{
+			name:        "sge unrecognized page",
+			contentType: "text/html; charset=utf-8",
+			body:        "<html><body>maintenance</body></html>",
+			payload:     map[string]any{"source": "sge", "base": "AU9999", "quote": "CNY", "date": "2026-12-18"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server, entry, original := setupPriceServer(t)
+			stubPriceUpstream(t, func(*http.Request) (*http.Response, error) {
+				return priceHTTPResponse(http.StatusOK, tc.contentType, tc.body), nil
+			})
+			for _, path := range []string{"/api/v1/prices/fetch", "/api/v1/prices/preview"} {
+				payload := make(map[string]any, len(tc.payload)+1)
+				for key, value := range tc.payload {
+					payload[key] = value
+				}
+				if path == "/api/v1/prices/preview" {
+					payload["target"] = "main.bean"
+				}
+				recorder := postPriceJSON(t, server, path, payload)
+				if recorder.Code != http.StatusBadGateway {
+					t.Fatalf("%s status=%d body=%s", path, recorder.Code, recorder.Body.String())
+				}
+				if !strings.Contains(recorder.Body.String(), pricesource.ErrUpstreamResponse.Error()) {
+					t.Fatalf("%s body=%s", path, recorder.Body.String())
+				}
+			}
+			if server.pricePreviews.len() != 0 {
+				t.Fatalf("malformed upstream staged %d previews", server.pricePreviews.len())
+			}
+			got, err := os.ReadFile(entry)
+			if err != nil || string(got) != original {
+				t.Fatalf("malformed upstream changed ledger: %q err=%v", got, err)
+			}
+		})
+	}
+}
+
+func TestPriceWebDoesNotTreatUpstreamTextAsRateLimit(t *testing.T) {
+	server, entry, original := setupPriceServer(t)
+	stubPriceUpstream(t, func(*http.Request) (*http.Response, error) {
+		return priceHTTPResponse(http.StatusOK, "application/json", `{"Data":null,"ErrCode":-999,"ErrMsg":"retry HTTP 429"}`), nil
+	})
+	payload := map[string]any{"source": "eastmoney", "base": "FUND_110022", "quote": "CNY", "date": "2026-12-18"}
+	recorder := postPriceJSON(t, server, "/api/v1/prices/fetch", payload)
+	if recorder.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	got, err := os.ReadFile(entry)
+	if err != nil || string(got) != original {
+		t.Fatalf("misclassified upstream failure changed ledger: %q err=%v", got, err)
 	}
 }

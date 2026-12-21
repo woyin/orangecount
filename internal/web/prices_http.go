@@ -11,8 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"orangecount/internal/authoring"
@@ -304,16 +302,22 @@ func validateWebPriceSpec(spec pricesource.Spec) error {
 	return nil
 }
 
-var upstreamHTTPStatusPattern = regexp.MustCompile(`HTTP ([45][0-9]{2})\b`)
-
 // writePriceSourceError maps provider failures onto Web API statuses. Upstream
 // rate limiting stays 429 so callers can back off; other upstream HTTP
-// failures become 502 instead of leaking upstream 4xx/5xx semantics. Anything
-// unclassified here is still a provider-side failure (transport, decode, or
-// read error), so the default is 502 rather than 500.
+// failures and malformed provider responses become 502 instead of leaking
+// upstream semantics or misclassifying provider parse errors as bad requests.
+// Anything unclassified here is still a provider-side failure (transport,
+// decode, or read error), so the default is 502 rather than 500.
 func writePriceSourceError(w http.ResponseWriter, err error) {
 	status := http.StatusBadGateway
+	var upstreamHTTP *pricesource.UpstreamHTTPError
 	switch {
+	case errors.As(err, &upstreamHTTP):
+		if upstreamHTTP.Code == http.StatusTooManyRequests {
+			status = http.StatusTooManyRequests
+		}
+	case errors.Is(err, pricesource.ErrUpstreamResponse):
+		status = http.StatusBadGateway
 	case errors.Is(err, pricesource.ErrNoQuote), errors.Is(err, pricesource.ErrSourceNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, pricesource.ErrInvalidSource),
@@ -322,29 +326,6 @@ func writePriceSourceError(w http.ResponseWriter, err error) {
 		errors.Is(err, pricesource.ErrInvalidDecimal),
 		errors.Is(err, pricesource.ErrInvalidRate):
 		status = http.StatusBadRequest
-	default:
-		if upstream, ok := upstreamHTTPStatus(err); ok {
-			if upstream == http.StatusTooManyRequests {
-				status = http.StatusTooManyRequests
-			} else {
-				status = http.StatusBadGateway
-			}
-		}
 	}
 	writeAPIError(w, status, err.Error())
-}
-
-func upstreamHTTPStatus(err error) (int, bool) {
-	if err == nil {
-		return 0, false
-	}
-	match := upstreamHTTPStatusPattern.FindStringSubmatch(err.Error())
-	if len(match) != 2 {
-		return 0, false
-	}
-	status, convErr := strconv.Atoi(match[1])
-	if convErr != nil {
-		return 0, false
-	}
-	return status, true
 }
