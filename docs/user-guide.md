@@ -550,7 +550,7 @@ orangecount report --format csv --from 2026-01-01 --to 2026-01-31 main.bean jour
 
 ## 15. 价格 CLI（离线与实验性在线源）
 
-`manual`、`fixed`、`csv` 只读本地数据，不发起网络请求。`ecb`、`eastmoney`、`yahoo` 和 `sge` 是显式选择的在线源：不传 `--source` 时不会访问网络，默认账本行为不变；其他未列出的来源（如 `http`）会被拒绝。
+`manual`、`fixed`、`csv` 只读本地数据，不发起网络请求。`ecb`、`eastmoney`、`yahoo` 和 `sge` 是显式选择的在线源：不传 `--source` 且没有路由配置时不会访问网络，默认账本行为不变；其他未列出的来源（如 `http`）会被拒绝。
 
 ```sh
 orangecount price fetch --source fixed --base EUR --quote USD --date 2026-08-06 --rate 1.10
@@ -565,6 +565,42 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - `fixed` 只回答配置的那一对币种，返回请求日期上的固定汇率；`manual` 和 `csv` 选择请求日期当天或之前最近的一条报价。
 - `manual` 用可重复的 `--quote-row DATE,BASE,QUOTE,RATE` 提供报价；CSV 文件表头必须精确为 `date,base,quote,rate`；汇率和金额都是严格的正十进制字符串，日期为 `YYYY-MM-DD`。
 - `price fetch` 输出 `{"quote":{...}}`，不需要账本文件。
+
+### 商品到价格源的路由配置（`orangecount.prices.json`）
+
+可以用一个简单、可审计的 JSON 文件把商品 pattern 映射到在线源，省去每次手写 `--source`。路由只在显式提供配置时生效；没有配置就完全不联网。
+
+- 显式传入 `--config FILE`，或在 `price preview` / `price apply` 中把 `orangecount.prices.json` 放在账本入口文件同目录（自动发现）。`price fetch` 没有账本参数，只能显式 `--config`。
+- 同时传 `--source` 和 `--config` 会报错，避免两种来源混淆。
+
+```json
+{
+  "version": 1,
+  "routes": [
+    { "pattern": "FUND_*", "source": "eastmoney" },
+    { "pattern": "AU9999", "source": "sge", "product": "SHAU" },
+    { "pattern": "AAPL", "source": "yahoo", "symbol": "AAPL" },
+    { "pattern": "*", "source": "ecb" }
+  ]
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `version` | 否 | 仅接受 `1`；省略视为 1 |
+| `routes[].pattern` | 是 | 商品名 glob，支持 `*` 和 `?`，大小写不敏感 |
+| `routes[].source` | 是 | 只允许 `eastmoney`、`ecb`、`sge`、`yahoo` |
+| `routes[].name` | 否 | 源实例名，省略用默认名 |
+| `routes[].symbol` | 否 | Yahoo symbol；省略回退到 `--base` |
+| `routes[].product` | 否 | SGE 合约；省略回退到 `--base` |
+| `routes[].endpoint` | 否 | 覆盖在线源地址，用于测试或本地镜像 |
+
+- **匹配优先级**：按 `routes` 数组顺序逐条匹配，首个命中的规则生效，所以文件顺序就是优先级；把更具体的 pattern 写在前面。
+- **未知 source**：加载配置时立即以 `invalid price route` 拒绝（未知字段同样拒绝），不会静默回退到别的源。
+- **无匹配**：商品没有任何 pattern 命中时报 `no price route matches commodity` 并退出 1，不发起网络请求。
+- **禁止隐式联网**：不传 `--source` 又没有配置文件时报 `source is required` 并退出 1；路由未命中同样不联网。离线源（`manual`、`fixed`、`csv`）不能写进路由，避免把网络调用隐藏在配置里。
+- **参数覆盖**：路由模式下 `--base`（用于选择 pattern）、`--quote`、`--date` 仍必填；`--endpoint`、`--symbol`、`--product` 可覆盖路由里的对应值；`--rate`、`--csv`、`--quote-row` 与路由配置互斥。
+- 通过路由选中的在线源在 `price apply` 时同样需要 `--expected-directive` 绑定预览报价。
 
 ### 在线源 `ecb`（ECB 每日参考汇率）
 

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"orangecount/internal/authoring"
@@ -62,6 +63,7 @@ type priceOptions struct {
 	buildOptions      *snapshot.BuildOptions
 	endpoint          string
 	cacheDir          string
+	config            string
 }
 
 func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
@@ -73,6 +75,7 @@ func addPriceSourceFlags(fs *flag.FlagSet, options *priceOptions) {
 	fs.StringVar(&options.rate, "rate", "", "fixed rate for the fixed source")
 	fs.StringVar(&options.csvPath, "csv", "", "CSV price file for the csv source")
 	fs.StringVar(&options.endpoint, "endpoint", "", "online price source endpoint override")
+	fs.StringVar(&options.config, "config", "", "price route config file; selects the source when --source is omitted")
 	fs.StringVar(&options.product, "product", "", "SGE product code (for example AU9999 or SHAU)")
 	fs.StringVar(&options.symbol, "symbol", "", "Yahoo chart symbol (for example AAPL)")
 	fs.StringVar(&options.cacheDir, "cache-dir", pricesource.DefaultCacheDir(), "persistent cache directory for online fetch/preview (empty disables caching)")
@@ -135,6 +138,68 @@ func openPriceCache(dir string) (*pricesource.QuoteCache, error) {
 	return pricesource.NewQuoteCache(dir, pricesource.QuoteCacheOptions{})
 }
 
+// routeConfigPath returns the route config to load. An explicit --config wins;
+// otherwise entryDir/orangecount.prices.json is used when it exists. A blank
+// entryDir means no ledger-relative discovery (price fetch has no ledger).
+func (o priceOptions) routeConfigPath(entryDir string) string {
+	if explicit := strings.TrimSpace(o.config); explicit != "" {
+		return explicit
+	}
+	if strings.TrimSpace(entryDir) == "" {
+		return ""
+	}
+	candidate := filepath.Join(entryDir, pricesource.RouteConfigFilename)
+	if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		return candidate
+	}
+	return ""
+}
+
+// resolveSpec builds the price spec for a subcommand. With --source it uses the
+// explicit flags; without it, the route config selects an online source. When
+// neither is available it returns an error and performs no network access.
+func (o priceOptions) resolveSpec(entryDir string) (pricesource.Spec, error) {
+	if strings.TrimSpace(o.source) != "" {
+		if strings.TrimSpace(o.config) != "" {
+			return pricesource.Spec{}, fmt.Errorf("--config cannot be combined with --source")
+		}
+		return o.spec()
+	}
+	configPath := o.routeConfigPath(entryDir)
+	if configPath == "" {
+		return pricesource.Spec{}, fmt.Errorf("source is required: pass --source or --config, or place %s next to the ledger", pricesource.RouteConfigFilename)
+	}
+	if strings.TrimSpace(o.rate) != "" || strings.TrimSpace(o.csvPath) != "" || len(o.quoteRows) > 0 {
+		return pricesource.Spec{}, fmt.Errorf("--rate, --csv and --quote-row are not valid with a route config")
+	}
+	config, err := pricesource.LoadRouteConfigFile(configPath)
+	if err != nil {
+		return pricesource.Spec{}, fmt.Errorf("load price route config %s: %w", configPath, err)
+	}
+	base := strings.TrimSpace(o.base)
+	if base == "" {
+		return pricesource.Spec{}, fmt.Errorf("--base is required for route selection")
+	}
+	route, ok, err := config.Select(base)
+	if err != nil {
+		return pricesource.Spec{}, err
+	}
+	if !ok {
+		return pricesource.Spec{}, fmt.Errorf("%w: %q in %s", pricesource.ErrNoRoute, base, configPath)
+	}
+	spec := route.Spec(base, o.quote, o.date)
+	if symbol := strings.TrimSpace(o.symbol); symbol != "" {
+		spec.Symbol = symbol
+	}
+	if product := strings.TrimSpace(o.product); product != "" {
+		spec.Product = product
+	}
+	if endpoint := strings.TrimSpace(o.endpoint); endpoint != "" {
+		spec.Endpoint = endpoint
+	}
+	return spec, nil
+}
+
 func runPrice(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, or apply")
@@ -181,7 +246,7 @@ func runPriceFetch(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orangecount price fetch: unexpected positional arguments")
 		return 2
 	}
-	spec, err := options.spec()
+	spec, err := options.resolveSpec("")
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
 		return 1
@@ -215,7 +280,7 @@ func runPricePreview(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orangecount price preview: expected exactly one entry ledger path")
 		return 2
 	}
-	spec, err := options.spec()
+	spec, err := options.resolveSpec(filepath.Dir(fs.Arg(0)))
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price preview: %v\n", err)
 		return 1
@@ -263,7 +328,7 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orangecount price apply: --snapshot-id is required")
 		return 2
 	}
-	spec, err := options.spec()
+	spec, err := options.resolveSpec(filepath.Dir(fs.Arg(0)))
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price apply: %v\n", err)
 		return 1

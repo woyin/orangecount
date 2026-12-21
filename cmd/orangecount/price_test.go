@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"orangecount/internal/snapshot"
 )
@@ -442,5 +443,127 @@ func TestRunPriceApplyRejectsChangedLedgerFile(t *testing.T) {
 	}
 	if _, err := os.Stat(entry + ".orangecount.bak"); !os.IsNotExist(err) {
 		t.Fatalf("changed ledger created backup: %v", err)
+	}
+}
+
+// yahooRouteServer serves one Yahoo chart close for 2026-08-06 and counts
+// requests so a route miss can prove it never reached the network.
+func yahooRouteServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests != nil {
+			requests.Add(1)
+		}
+		timestamp := time.Date(2026, 8, 6, 0, 0, 0, 0, time.UTC).Unix()
+		_, _ = fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"currency":"USD"},"timestamp":[%d],"indicators":{"quote":[{"close":[123.45]}]}}],"error":null}}`, timestamp)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func writeRouteConfig(t *testing.T, dir, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, "orangecount.prices.json")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRunPriceFetchUsesRouteConfig(t *testing.T) {
+	server := yahooRouteServer(t, nil)
+	configPath := writeRouteConfig(t, t.TempDir(), fmt.Sprintf(
+		`{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL","endpoint":%q}]}`, server.URL))
+	code, out, errOut := runPriceCommand(t,
+		"price", "fetch", "--config", configPath, "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06")
+	if code != 0 || errOut != "" {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	var payload struct {
+		Quote struct {
+			Base  string `json:"base"`
+			Quote string `json:"quote"`
+			Rate  string `json:"rate"`
+		} `json:"quote"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Quote.Base != "AAPL" || payload.Quote.Quote != "USD" || payload.Quote.Rate != "123.45" {
+		t.Fatalf("payload=%s", out)
+	}
+}
+
+func TestRunPriceFetchRouteConfigRejectsUnknownSource(t *testing.T) {
+	configPath := writeRouteConfig(t, t.TempDir(), `{"routes":[{"pattern":"AAPL","source":"http"}]}`)
+	code, out, errOut := runPriceCommand(t,
+		"price", "fetch", "--config", configPath, "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06")
+	if code != 1 || out != "" || !strings.Contains(errOut, "unknown source") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+}
+
+func TestRunPriceFetchRouteConfigNoMatchDoesNotNetwork(t *testing.T) {
+	var requests atomic.Int32
+	server := yahooRouteServer(t, &requests)
+	configPath := writeRouteConfig(t, t.TempDir(), fmt.Sprintf(
+		`{"routes":[{"pattern":"AAPL","source":"yahoo","endpoint":%q}]}`, server.URL))
+	code, out, errOut := runPriceCommand(t,
+		"price", "fetch", "--config", configPath, "--base", "MSFT", "--quote", "USD", "--date", "2026-08-06")
+	if code != 1 || out != "" || !strings.Contains(errOut, "no price route matches commodity") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("route miss issued %d network requests", got)
+	}
+}
+
+func TestRunPriceFetchWithoutSourceOrConfigDoesNotNetwork(t *testing.T) {
+	code, out, errOut := runPriceCommand(t,
+		"price", "fetch", "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06")
+	if code != 1 || out != "" || !strings.Contains(errOut, "source is required") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	configPath := writeRouteConfig(t, t.TempDir(), `{"routes":[{"pattern":"AAPL","source":"yahoo"}]}`)
+	code, _, errOut = runPriceCommand(t,
+		"price", "fetch", "--config", configPath, "--source", "fixed",
+		"--base", "AAPL", "--quote", "USD", "--date", "2026-08-06", "--rate", "1")
+	if code != 1 || !strings.Contains(errOut, "cannot be combined") {
+		t.Fatalf("conflict code=%d err=%q", code, errOut)
+	}
+}
+
+func TestRunPricePreviewDiscoversLedgerRouteConfig(t *testing.T) {
+	server := yahooRouteServer(t, nil)
+	entry, original := priceTestLedger(t)
+	writeRouteConfig(t, filepath.Dir(entry), fmt.Sprintf(
+		`{"version":1,"routes":[{"pattern":"AAPL","source":"yahoo","symbol":"AAPL","endpoint":%q}]}`, server.URL))
+
+	code, out, errOut := runPriceCommand(t,
+		"price", "preview", "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06", entry)
+	if code != 0 || errOut != "" {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	var preview struct {
+		Valid     bool   `json:"valid"`
+		Directive string `json:"directive"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if !preview.Valid || preview.Directive != "2026-08-06 price AAPL 123.45 USD" {
+		t.Fatalf("preview=%+v out=%s", preview, out)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != original {
+		t.Fatalf("preview wrote ledger: %q err=%v", got, err)
+	}
+}
+
+func TestRunPricePreviewWithoutConfigDoesNotNetwork(t *testing.T) {
+	entry, _ := priceTestLedger(t)
+	code, out, errOut := runPriceCommand(t,
+		"price", "preview", "--base", "AAPL", "--quote", "USD", "--date", "2026-08-06", entry)
+	if code != 1 || out != "" || !strings.Contains(errOut, "source is required") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
 }
