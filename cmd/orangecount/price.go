@@ -188,6 +188,9 @@ func (o priceOptions) resolveSpec(entryDir string) (pricesource.Spec, error) {
 		return pricesource.Spec{}, fmt.Errorf("%w: %q in %s", pricesource.ErrNoRoute, base, configPath)
 	}
 	spec := route.Spec(base, o.quote, o.date)
+	if spec.Quote == "" {
+		spec.Quote = strings.TrimSpace(config.DefaultQuote)
+	}
 	if name := strings.TrimSpace(o.name); name != "" {
 		spec.Name = name
 	}
@@ -205,7 +208,7 @@ func (o priceOptions) resolveSpec(entryDir string) (pricesource.Spec, error) {
 
 func runPrice(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, or apply")
+		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, apply, status, or update")
 		return 2
 	}
 	switch args[0] {
@@ -215,6 +218,10 @@ func runPrice(args []string, stdout, stderr io.Writer) int {
 		return runPricePreview(args[1:], stdout, stderr)
 	case "apply":
 		return runPriceApply(args[1:], stdout, stderr)
+	case "status":
+		return runPriceStatus(args[1:], stdout, stderr)
+	case "update":
+		return runPriceUpdate(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "orangecount price: unknown subcommand %q\n", args[0])
 		return 2

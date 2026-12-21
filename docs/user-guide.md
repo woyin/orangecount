@@ -587,9 +587,14 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `version` | 否 | 仅接受 `1`；省略视为 1 |
+| `version` | 否 | 接受 `1`（默认，兼容旧配置）或 `2` |
+| `default_quote` | v2 必填 | 默认报价币种（如 `CNY`）；v1 禁止此字段 |
+| `target` | 否（仅 v2） | 默认写入的价格文件相对路径（如 `price.bean`） |
+| `max_age_days` | 否（仅 v2） | `price status` 过期天数阈值，默认 `3`（允许 `0`） |
+| `concurrency` | 否（仅 v2） | 批量取价并发上限（`1..16`，默认 `4`） |
 | `routes[].pattern` | 是 | 商品名 glob，支持 `*` 和 `?`，大小写不敏感 |
 | `routes[].source` | 是 | 只允许 `eastmoney`、`ecb`、`sge`、`yahoo` |
+| `routes[].quote` | 否（仅 v2） | 单条路由的报价币种覆盖（如 `AAPL` 用 `USD`） |
 | `routes[].name` | 否 | 源实例名，省略用默认名 |
 | `routes[].symbol` | 否 | Yahoo symbol；省略回退到 `--base` |
 | `routes[].product` | 否 | SGE 合约；省略回退到 `--base` |
@@ -600,6 +605,11 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - **禁止隐式联网**：不传 `--source` 又没有配置文件时报 `source is required` 并退出 1；路由未命中同样不联网。离线源（`manual`、`fixed`、`csv`）不能写进路由，避免把网络调用隐藏在配置里。
 - **参数覆盖**：路由模式下 `--base`（用于选择 pattern）、`--quote`、`--date` 仍必填；`--name`、`--symbol`、`--product` 可覆盖路由里的对应值；endpoint 只能通过显式 CLI 参数提供，不能写入路由配置；`--rate`、`--csv`、`--quote-row` 与路由配置互斥。
 - 通过路由选中的在线源在 `price apply` 时同样需要 `--expected-directive` 绑定预览报价。
+
+### 批量检查与更新（`price status` / `price update`）
+
+- `orangecount price status [--config FILE] [--date YYYY-MM-DD] [--quote CURRENCY] [--max-age-days N] [--json] entry.bean`：纯本地扫描截至指定日期的 Assets/Liabilities 非零持仓商品（排除报价币种自身），结合账本已有 `price` 指令和可选路由配置输出 `OK` / `STALE` / `MISSING` / `UNROUTED`。**永不联网，不修改账本。**
+- `orangecount price update [--dry-run | --apply] [--config FILE] [--date YYYY-MM-DD] [--quote CURRENCY] [--target FILE] [--concurrency N] [--cache-dir DIR] [--snapshot-id ID] [--expected-directive TEXT] [--json] entry.bean`：必须存在显式路由配置（`--config` 或账本同目录 `orangecount.prices.json`），否则直接报错且不联网。默认执行 `--dry-run` 并发获取并跳过未路由和账本同日同价条目；只有显式 `--apply` 且同时提供 `--snapshot-id` 与 `--expected-directive` 时，才会绕过缓存重新校验并通过 `authoring` 原子追加、生成备份和全量重验。
 
 ### 在线源 `ecb`（ECB 每日参考汇率）
 

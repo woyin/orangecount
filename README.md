@@ -241,7 +241,9 @@ Online `fetch` and `preview` (CLI and Web API) keep a persistent JSON cache of r
   --expected-directive "2026-08-06 price EUR 1.10 USD" ledger/main.bean
 ```
 
-Apply re-fetches the source, requires `--snapshot-id` matching the current snapshot, and appends the `price` directive through the reviewed writer (atomic write, backup, full revalidation). The previewed `directive` is the quote-binding token: online sources (`ecb`, `eastmoney`, `yahoo`, `sge`) require it via `--expected-directive`, so a quote that changes between preview and apply is rejected instead of written silently; offline sources (`manual`, `fixed`, `csv`) keep the snapshot-id-only flow and validate the directive only when supplied. It prints `published`, `snapshot_id`, `backup`, `target`, `directive`, `quote`, and `entry`. A stale snapshot or failed validation exits non-zero without publishing.
+Apply re-fetches the source, requires `--snapshot-id` matching the current snapshot, and appends the `price` directive through the reviewed writer (atomic write, backup, full revalidation).
+
+For whole-ledger workflows, `orangecount price status [--json] entry.bean` inspects non-zero Assets/Liabilities holdings locally without network access (`OK`, `STALE`, `MISSING`, `UNROUTED`), and `orangecount price update [--dry-run | --apply] entry.bean` uses an explicit `orangecount.prices.json` (version 1 or 2) to batch-fetch routed holdings with bounded concurrency (`1..16`), skipping unchanged quotes and requiring `--snapshot-id` plus `--expected-directive` on `--apply`. The previewed `directive` is the quote-binding token: online sources (`ecb`, `eastmoney`, `yahoo`, `sge`) require it via `--expected-directive`, so a quote that changes between preview and apply is rejected instead of written silently; offline sources (`manual`, `fixed`, `csv`) keep the snapshot-id-only flow and validate the directive only when supplied. It prints `published`, `snapshot_id`, `backup`, `target`, `directive`, `quote`, and `entry`. A stale snapshot or failed validation exits non-zero without publishing.
 
 ### Go-only plugins
 

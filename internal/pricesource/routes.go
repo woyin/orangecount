@@ -220,7 +220,7 @@ func validateRouteTarget(target string) error {
 	if strings.ContainsRune(target, '\x00') {
 		return fmt.Errorf("invalid target %q", target)
 	}
-	if path.IsAbs(target) {
+	if path.IsAbs(target) || strings.ContainsRune(target, '\\') {
 		return fmt.Errorf("target must be relative: %q", target)
 	}
 	for _, segment := range strings.Split(target, "/") {
@@ -324,5 +324,9 @@ func (c *RouteConfig) Resolve(commodity, quote, date string) (Spec, error) {
 	if !ok {
 		return Spec{}, fmt.Errorf("%w: %q", ErrNoRoute, commodity)
 	}
-	return route.Spec(commodity, quote, date), nil
+	spec := route.Spec(commodity, quote, date)
+	if spec.Quote == "" {
+		spec.Quote = strings.TrimSpace(c.DefaultQuote)
+	}
+	return spec, nil
 }
