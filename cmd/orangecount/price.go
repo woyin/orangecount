@@ -259,14 +259,15 @@ func runPriceFetch(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
 		return 1
 	}
-	quote, err := pricesource.FetchCached(context.Background(), spec, cache)
+	quote, cacheDiagnostics, err := pricesource.FetchCachedWithDiagnostics(context.Background(), spec, cache)
 	if err != nil {
 		fmt.Fprintf(stderr, "orangecount price fetch: %v\n", err)
 		return 1
 	}
 	if err := writePriceJSON(stdout, struct {
-		Quote pricesource.Quote `json:"quote"`
-	}{Quote: quote}); err != nil {
+		Quote pricesource.Quote            `json:"quote"`
+		Cache pricesource.CacheDiagnostics `json:"cache"`
+	}{Quote: quote, Cache: cacheDiagnostics}); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -303,13 +304,14 @@ func runPricePreview(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if err := writePriceJSON(stdout, struct {
-		Valid      bool              `json:"valid"`
-		SnapshotID string            `json:"snapshot_id"`
-		Target     string            `json:"target"`
-		Quote      pricesource.Quote `json:"quote"`
-		Entry      authoring.Entry   `json:"entry"`
-		Directive  string            `json:"directive"`
-	}{Valid: true, SnapshotID: built.Snapshot.ID, Target: proposal.Target, Quote: proposal.Quote, Entry: proposal.Entry, Directive: proposal.Directive}); err != nil {
+		Valid      bool                         `json:"valid"`
+		SnapshotID string                       `json:"snapshot_id"`
+		Target     string                       `json:"target"`
+		Quote      pricesource.Quote            `json:"quote"`
+		Cache      pricesource.CacheDiagnostics `json:"cache"`
+		Entry      authoring.Entry              `json:"entry"`
+		Directive  string                       `json:"directive"`
+	}{Valid: true, SnapshotID: built.Snapshot.ID, Target: proposal.Target, Quote: proposal.Quote, Cache: proposal.Cache, Entry: proposal.Entry, Directive: proposal.Directive}); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -395,13 +397,14 @@ func runPriceApply(args []string, stdout, stderr io.Writer) int {
 
 type priceProposal struct {
 	Quote     pricesource.Quote
+	Cache     pricesource.CacheDiagnostics
 	Entry     authoring.Entry
 	Target    string
 	Directive string
 }
 
 func buildPriceProposal(ctx context.Context, spec pricesource.Spec, current *snapshot.Snapshot, requestedTarget string, cache *pricesource.QuoteCache) (priceProposal, error) {
-	quote, err := pricesource.FetchCached(ctx, spec, cache)
+	quote, cacheDiagnostics, err := pricesource.FetchCachedWithDiagnostics(ctx, spec, cache)
 	if err != nil {
 		return priceProposal{}, err
 	}
@@ -422,7 +425,7 @@ func buildPriceProposal(ctx context.Context, spec pricesource.Spec, current *sna
 	if !ok {
 		return priceProposal{}, fmt.Errorf("target file %q is not in the ledger include graph", target)
 	}
-	return priceProposal{Quote: quote, Entry: entry, Target: graph.DisplayPath(id), Directive: directive}, nil
+	return priceProposal{Quote: quote, Cache: cacheDiagnostics, Entry: entry, Target: graph.DisplayPath(id), Directive: directive}, nil
 }
 
 func loadPriceStore(entry string, stderr io.Writer, options *snapshot.BuildOptions) (*snapshot.Store, snapshot.BuildResult, int) {

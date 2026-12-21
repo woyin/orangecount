@@ -644,6 +644,7 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 - 原子与并发：写入采用临时文件加 `rename` 的原子替换，进程内并发安全；缺失、损坏或版本不匹配的缓存文件按空缓存处理并在下次写入时替换，不会阻塞报价获取。
 - `price apply` 不读取缓存，仍会重新获取报价并校验快照与 `--expected-directive`，因此报价漂移会被拒绝。Web `commit` 完全不读取缓存也不重新取价，而是写入预览 token 中绑定的报价，所以预览之后上游报价变化不会漂移。
 - 离线源（`manual`、`fixed`、`csv`）不写入缓存。
+- 可观测性：CLI `price fetch`/`price preview` 和 Web `/api/v1/prices/fetch`、`/api/v1/prices/preview` 的 JSON 顶层额外输出 `cache` 字段（`status` 为 `hit`、`miss` 或 `bypass`，`hit` 布尔值，`source`/`kind` 来源标识，可选 `reason`，`stored`/`store_failed` 表示本次写入结果，命中时附带 `cached_at` 与 `expires_at`）；`quote` 对象本身和 `FetchCached` 签名保持不变，旧调用与现有 Quote JSON 完全兼容。缓存读取错误按 miss 处理并标记 `reason=cache_error`，写入失败只标记 `store_failed` 且不会让读取到的报价变成缓存命中；`QuoteCache.Stats()` 提供 `hits`、`misses`、`stores`、`store_failures` 与 `entries` 计数。apply/commit 的绑定语义不变，响应不新增 cache 字段。
 
 ### 预览与提交
 

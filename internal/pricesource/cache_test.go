@@ -309,3 +309,332 @@ func TestNewQuoteCacheRejectsInvalidOptions(t *testing.T) {
 		t.Fatalf("negative capacity err=%v", err)
 	}
 }
+
+func diagnosticsECBServer(t *testing.T, usdRate string, requests *atomic.Int32) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests != nil {
+			requests.Add(1)
+		}
+		w.Header().Set("Content-Type", "text/csv")
+		if strings.Contains(r.URL.Path, "USD") {
+			_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18," + usdRate + "\n"))
+			return
+		}
+		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestQuoteJSONIsUnchanged(t *testing.T) {
+	data, err := json.Marshal(cacheQuote("22.5"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"base":"USD","quote":"JPY","date":"2026-12-18","rate":"22.5"}`
+	if string(data) != want {
+		t.Fatalf("quote JSON=%s want=%s", data, want)
+	}
+}
+
+func TestFetchCachedWithDiagnosticsReportsOutcomes(t *testing.T) {
+	var requests atomic.Int32
+	server := diagnosticsECBServer(t, "7.2000", &requests)
+	cache, err := NewQuoteCache(t.TempDir(), QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Kind: "ecb", Endpoint: server.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
+
+	quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusMiss || diagnostics.Hit || diagnostics.Stored != true ||
+		diagnostics.StoreFailed || diagnostics.Source != "ecb" || diagnostics.Kind != "ecb" ||
+		diagnostics.Reason != "not_cached" || diagnostics.CachedAt != nil || diagnostics.ExpiresAt != nil {
+		t.Fatalf("miss diagnostics=%+v", diagnostics)
+	}
+	stats := cache.Stats()
+	if stats.Hits != 0 || stats.Misses != 1 || stats.Stores != 1 || stats.StoreFailures != 0 || stats.Entries != 1 {
+		t.Fatalf("stats after miss=%+v", stats)
+	}
+
+	quote, diagnostics, err = FetchCachedWithDiagnostics(context.Background(), spec, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusHit || !diagnostics.Hit || diagnostics.Stored ||
+		diagnostics.StoreFailed || diagnostics.Source != "ecb" || diagnostics.Kind != "ecb" ||
+		diagnostics.Reason != "" || diagnostics.CachedAt == nil || diagnostics.ExpiresAt == nil {
+		t.Fatalf("hit diagnostics=%+v", diagnostics)
+	}
+	stats = cache.Stats()
+	if stats.Hits != 1 || stats.Misses != 1 || stats.Stores != 1 || stats.StoreFailures != 0 || stats.Entries != 1 {
+		t.Fatalf("stats after hit=%+v", stats)
+	}
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("upstream requests=%d, want 2", got)
+	}
+
+	fixed := Spec{Kind: "fixed", Base: "EUR", Quote: "USD", Date: "2026-08-06", Rate: "1.10"}
+	quote, diagnostics, err = FetchCachedWithDiagnostics(context.Background(), fixed, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "1.10" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusBypass || diagnostics.Hit || diagnostics.Stored ||
+		diagnostics.Reason != "offline_source" || diagnostics.Source != "fixed" || diagnostics.Kind != "fixed" {
+		t.Fatalf("offline diagnostics=%+v", diagnostics)
+	}
+
+	quote, diagnostics, err = FetchCachedWithDiagnostics(context.Background(), spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusBypass || diagnostics.Hit || diagnostics.Stored ||
+		diagnostics.Reason != "cache_disabled" || diagnostics.Source != "ecb" || diagnostics.Kind != "ecb" {
+		t.Fatalf("disabled diagnostics=%+v", diagnostics)
+	}
+}
+
+func TestFetchCachedWithDiagnosticsPersistsAcrossInstances(t *testing.T) {
+	var requests atomic.Int32
+	server := diagnosticsECBServer(t, "7.2000", &requests)
+	dir := t.TempDir()
+	first, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Kind: "ecb", Endpoint: server.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
+	if _, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, first); err != nil || diagnostics.Status != CacheStatusMiss || !diagnostics.Stored {
+		t.Fatalf("first diagnostics=%+v err=%v", diagnostics, err)
+	}
+
+	second, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusHit || !diagnostics.Hit || diagnostics.Source != "ecb" || diagnostics.CachedAt == nil {
+		t.Fatalf("persisted hit diagnostics=%+v", diagnostics)
+	}
+	stats := second.Stats()
+	if stats.Hits != 1 || stats.Misses != 0 || stats.Stores != 0 || stats.Entries != 1 {
+		t.Fatalf("stats=%+v", stats)
+	}
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("upstream requests=%d, want 2", got)
+	}
+}
+
+func TestFetchCachedWithDiagnosticsIsolatesSourceIdentity(t *testing.T) {
+	var requestsA, requestsB atomic.Int32
+	serverA := diagnosticsECBServer(t, "7.2000", &requestsA)
+	serverB := diagnosticsECBServer(t, "8.0000", &requestsB)
+	cache, err := NewQuoteCache(t.TempDir(), QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	specA := Spec{Kind: "ecb", Endpoint: serverA.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
+	specB := specA
+	specB.Endpoint = serverB.URL
+
+	check := func(spec Spec, wantStatus CacheStatus, wantRate string) {
+		t.Helper()
+		quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if quote.Rate != wantRate {
+			t.Fatalf("endpoint=%s quote=%+v wantRate=%s", spec.Endpoint, quote, wantRate)
+		}
+		if diagnostics.Status != wantStatus {
+			t.Fatalf("endpoint=%s diagnostics=%+v wantStatus=%s", spec.Endpoint, diagnostics, wantStatus)
+		}
+	}
+	check(specA, CacheStatusMiss, "22.5")
+	check(specA, CacheStatusHit, "22.5")
+	check(specB, CacheStatusMiss, "20.25")
+	check(specA, CacheStatusHit, "22.5")
+	check(specB, CacheStatusHit, "20.25")
+
+	named := specA
+	named.Name = "custom-feed"
+	check(named, CacheStatusMiss, "22.5")
+	check(named, CacheStatusHit, "22.5")
+
+	stats := cache.Stats()
+	if stats.Hits != 4 || stats.Misses != 3 || stats.Stores != 3 || stats.StoreFailures != 0 || stats.Entries != 3 {
+		t.Fatalf("stats=%+v", stats)
+	}
+	if got := requestsA.Load(); got != 4 {
+		t.Fatalf("server A requests=%d, want 4", got)
+	}
+	if got := requestsB.Load(); got != 2 {
+		t.Fatalf("server B requests=%d, want 2", got)
+	}
+}
+
+func TestQuoteCacheStatsCountLookupsAndExpiry(t *testing.T) {
+	cache, err := NewQuoteCache(t.TempDir(), QuoteCacheOptions{TTL: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	cache.now = func() time.Time { return clock }
+	if err := cache.Put("key", "ecb", cacheQuote("22.5")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Get("key"); !ok {
+		t.Fatal("fresh key missing")
+	}
+	if _, ok := cache.Get("missing"); ok {
+		t.Fatal("unknown key hit")
+	}
+	clock = clock.Add(2 * time.Hour)
+	if _, ok := cache.Get("key"); ok {
+		t.Fatal("expired key hit")
+	}
+	if err := cache.Put("bad", "ecb", Quote{Base: "USD"}); err == nil {
+		t.Fatal("invalid quote store succeeded")
+	}
+	stats := cache.Stats()
+	if stats.Hits != 1 || stats.Misses != 2 || stats.Stores != 1 || stats.StoreFailures != 1 || stats.Entries != 0 {
+		t.Fatalf("stats=%+v", stats)
+	}
+	var nilCache *QuoteCache
+	if stats := nilCache.Stats(); stats != (QuoteCacheStats{}) {
+		t.Fatalf("nil stats=%+v", stats)
+	}
+	if _, ok := nilCache.Get("key"); ok {
+		t.Fatal("nil cache hit")
+	}
+}
+
+func TestFetchCachedWithDiagnosticsReportsCacheReadError(t *testing.T) {
+	var requests atomic.Int32
+	server := diagnosticsECBServer(t, "7.2000", &requests)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "quotes.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cache, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Kind: "ecb", Endpoint: server.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
+	quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusMiss || diagnostics.Reason != "cache_error" || diagnostics.Hit || !diagnostics.Stored {
+		t.Fatalf("diagnostics=%+v", diagnostics)
+	}
+	stats := cache.Stats()
+	if stats.Hits != 0 || stats.Misses != 1 || stats.Stores != 1 || stats.StoreFailures != 0 || stats.Entries != 1 {
+		t.Fatalf("stats=%+v", stats)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !json.Valid(data) {
+		t.Fatalf("cache was not replaced: %q err=%v", data, err)
+	}
+	if _, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache); err != nil || diagnostics.Status != CacheStatusHit {
+		t.Fatalf("second diagnostics=%+v err=%v", diagnostics, err)
+	}
+}
+
+func TestFetchCachedWithDiagnosticsReportsStoreFailure(t *testing.T) {
+	var requests atomic.Int32
+	server := diagnosticsECBServer(t, "7.2000", &requests)
+	dir := t.TempDir()
+	cache, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(dir, "quotes.json.lock")
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Kind: "ecb", Endpoint: server.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
+	quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Rate != "22.5" {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusMiss || diagnostics.Hit || diagnostics.Stored || !diagnostics.StoreFailed {
+		t.Fatalf("diagnostics=%+v", diagnostics)
+	}
+	source, request, err := spec.Source()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := cacheKey(cacheSourceID(spec, source), request)
+	cache.mu.Lock()
+	_, present := cache.entries[key]
+	cache.mu.Unlock()
+	if present {
+		t.Fatal("failed store remained readable in memory")
+	}
+	stats := cache.Stats()
+	if stats.Hits != 0 || stats.Misses != 1 || stats.Stores != 0 || stats.StoreFailures != 1 || stats.Entries != 0 {
+		t.Fatalf("stats=%+v", stats)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "quotes.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed store wrote cache file: %v", err)
+	}
+}
+
+func TestFetchCachedWithDiagnosticsReturnsUpstreamError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	cache, err := NewQuoteCache(dir, QuoteCacheOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Kind: "ecb", Endpoint: server.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
+	quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache)
+	if err == nil {
+		t.Fatal("upstream failure returned no error")
+	}
+	if quote != (Quote{}) {
+		t.Fatalf("quote=%+v", quote)
+	}
+	if diagnostics.Status != CacheStatusMiss || diagnostics.Hit || diagnostics.Stored || diagnostics.StoreFailed || diagnostics.Source != "ecb" {
+		t.Fatalf("diagnostics=%+v", diagnostics)
+	}
+	stats := cache.Stats()
+	if stats.Hits != 0 || stats.Misses != 1 || stats.Stores != 0 || stats.Entries != 0 {
+		t.Fatalf("stats=%+v", stats)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "quotes.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("upstream failure wrote cache file: %v", err)
+	}
+}

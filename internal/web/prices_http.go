@@ -89,14 +89,15 @@ func (r priceRequest) expectedSnapshotID() string {
 }
 
 type pricePreviewResponse struct {
-	Valid      bool              `json:"valid"`
-	PreviewID  string            `json:"preview_id"`
-	Token      string            `json:"token"`
-	SnapshotID string            `json:"snapshot_id"`
-	Target     string            `json:"target"`
-	Quote      pricesource.Quote `json:"quote"`
-	Entry      authoring.Entry   `json:"entry"`
-	Directive  string            `json:"directive"`
+	Valid      bool                         `json:"valid"`
+	PreviewID  string                       `json:"preview_id"`
+	Token      string                       `json:"token"`
+	SnapshotID string                       `json:"snapshot_id"`
+	Target     string                       `json:"target"`
+	Quote      pricesource.Quote            `json:"quote"`
+	Cache      pricesource.CacheDiagnostics `json:"cache"`
+	Entry      authoring.Entry              `json:"entry"`
+	Directive  string                       `json:"directive"`
 }
 
 func (s *Server) handlePrices(w http.ResponseWriter, r *http.Request) {
@@ -152,14 +153,15 @@ func (s *Server) handlePriceFetch(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	quote, err := pricesource.FetchCached(r.Context(), request.Spec, s.priceCache)
+	quote, cacheDiagnostics, err := pricesource.FetchCachedWithDiagnostics(r.Context(), request.Spec, s.priceCache)
 	if err != nil {
 		writePriceSourceError(w, err)
 		return
 	}
 	writeJSON(w, struct {
-		Quote pricesource.Quote `json:"quote"`
-	}{Quote: quote})
+		Quote pricesource.Quote            `json:"quote"`
+		Cache pricesource.CacheDiagnostics `json:"cache"`
+	}{Quote: quote, Cache: cacheDiagnostics})
 }
 
 func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, current *snapshot.Snapshot) {
@@ -186,7 +188,7 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	quote, err := pricesource.FetchCached(r.Context(), request.Spec, s.priceCache)
+	quote, cacheDiagnostics, err := pricesource.FetchCachedWithDiagnostics(r.Context(), request.Spec, s.priceCache)
 	if err != nil {
 		writePriceSourceError(w, err)
 		return
@@ -206,7 +208,7 @@ func (s *Server) handlePricePreview(w http.ResponseWriter, r *http.Request, curr
 	}
 	writeJSON(w, pricePreviewResponse{
 		Valid: true, PreviewID: previewID, Token: previewID, SnapshotID: current.ID,
-		Target: target, Quote: quote, Entry: entry, Directive: directive,
+		Target: target, Quote: quote, Cache: cacheDiagnostics, Entry: entry, Directive: directive,
 	})
 }
 

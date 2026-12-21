@@ -972,3 +972,162 @@ func TestPriceWebDoesNotTreatUpstreamTextAsRateLimit(t *testing.T) {
 		t.Fatalf("misclassified upstream failure changed ledger: %q err=%v", got, err)
 	}
 }
+
+type webPriceCacheDiagnostics struct {
+	Status      string `json:"status"`
+	Hit         bool   `json:"hit"`
+	Source      string `json:"source"`
+	Kind        string `json:"kind"`
+	Reason      string `json:"reason"`
+	Stored      bool   `json:"stored"`
+	StoreFailed bool   `json:"store_failed"`
+}
+
+func setupPriceServerWithCache(t *testing.T, cacheDir string) *Server {
+	t.Helper()
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	const content = "2000-01-01 open Assets:Cash USD\n2000-01-01 open Equity:Opening USD\n"
+	if err := os.WriteFile(entry, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	built := snapshot.Build(entry)
+	if built.Snapshot == nil {
+		t.Fatalf("build diagnostics=%+v", built.Diagnostics)
+	}
+	server, err := NewServer(Config{Store: snapshot.NewStore(built.Snapshot), Addr: "127.0.0.1:0", PriceCacheDir: cacheDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
+}
+
+func TestPriceWebReportsCacheDiagnostics(t *testing.T) {
+	server := setupPriceServerWithCache(t, t.TempDir())
+	calls := 0
+	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
+		calls++
+		return priceHTTPResponse(http.StatusOK, "application/json", yahooChartBody(t, "2026-08-06", "123.45")), nil
+	})
+	type fetchPayload struct {
+		Quote pricesource.Quote        `json:"quote"`
+		Cache webPriceCacheDiagnostics `json:"cache"`
+	}
+	for run := 0; run < 2; run++ {
+		recorder := postPriceJSON(t, server, "/api/v1/prices/fetch", onlineYahooPayload())
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("run %d status=%d body=%s", run, recorder.Code, recorder.Body.String())
+		}
+		var payload fetchPayload
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Quote.Rate != "123.45" {
+			t.Fatalf("run %d payload=%s", run, recorder.Body.String())
+		}
+		if run == 0 {
+			if payload.Cache.Status != "miss" || payload.Cache.Hit || !payload.Cache.Stored || payload.Cache.Source != "yahoo" || payload.Cache.Kind != "yahoo" || payload.Cache.Reason != "not_cached" {
+				t.Fatalf("run %d cache=%+v", run, payload.Cache)
+			}
+			continue
+		}
+		if payload.Cache.Status != "hit" || !payload.Cache.Hit || payload.Cache.Stored || payload.Cache.Source != "yahoo" || payload.Cache.Kind != "yahoo" || payload.Cache.Reason != "" {
+			t.Fatalf("run %d cache=%+v", run, payload.Cache)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("upstream calls=%d, want 1", calls)
+	}
+
+	previewPayload := onlineYahooPayload()
+	previewPayload["target"] = "main.bean"
+	previewRecorder := postPriceJSON(t, server, "/api/v1/prices/preview", previewPayload)
+	if previewRecorder.Code != http.StatusOK {
+		t.Fatalf("preview status=%d body=%s", previewRecorder.Code, previewRecorder.Body.String())
+	}
+	var preview struct {
+		Valid     bool                     `json:"valid"`
+		Directive string                   `json:"directive"`
+		Cache     webPriceCacheDiagnostics `json:"cache"`
+	}
+	if err := json.Unmarshal(previewRecorder.Body.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if !preview.Valid || preview.Directive != "2026-08-06 price AAPL 123.45 USD" {
+		t.Fatalf("preview=%s", previewRecorder.Body.String())
+	}
+	if preview.Cache.Status != "hit" || !preview.Cache.Hit || preview.Cache.Source != "yahoo" || preview.Cache.Kind != "yahoo" {
+		t.Fatalf("preview cache=%+v", preview.Cache)
+	}
+	if calls != 1 {
+		t.Fatalf("preview upstream calls=%d, want 1", calls)
+	}
+
+	otherSymbol := map[string]any{
+		"source": "yahoo", "symbol": "GOOG", "base": "GOOG", "quote": "USD", "date": "2026-08-06",
+	}
+	otherRecorder := postPriceJSON(t, server, "/api/v1/prices/fetch", otherSymbol)
+	if otherRecorder.Code != http.StatusOK {
+		t.Fatalf("other symbol status=%d body=%s", otherRecorder.Code, otherRecorder.Body.String())
+	}
+	var otherPayload fetchPayload
+	if err := json.Unmarshal(otherRecorder.Body.Bytes(), &otherPayload); err != nil {
+		t.Fatal(err)
+	}
+	if otherPayload.Cache.Status != "miss" || otherPayload.Cache.Hit || !otherPayload.Cache.Stored {
+		t.Fatalf("other symbol cache=%+v", otherPayload.Cache)
+	}
+	if calls != 2 {
+		t.Fatalf("other symbol upstream calls=%d, want 2", calls)
+	}
+
+	fixedRecorder := postPriceJSON(t, server, "/api/v1/prices/fetch", map[string]any{
+		"source": "fixed", "base": "EUR", "quote": "USD", "date": "2026-08-06", "rate": "1.10",
+	})
+	if fixedRecorder.Code != http.StatusOK {
+		t.Fatalf("fixed status=%d body=%s", fixedRecorder.Code, fixedRecorder.Body.String())
+	}
+	var fixedPayload fetchPayload
+	if err := json.Unmarshal(fixedRecorder.Body.Bytes(), &fixedPayload); err != nil {
+		t.Fatal(err)
+	}
+	if fixedPayload.Cache.Status != "bypass" || fixedPayload.Cache.Hit || fixedPayload.Cache.Stored || fixedPayload.Cache.Reason != "offline_source" || fixedPayload.Cache.Source != "fixed" || fixedPayload.Cache.Kind != "fixed" {
+		t.Fatalf("fixed cache=%+v", fixedPayload.Cache)
+	}
+}
+
+func TestPriceWebReportsStoreFailureWithoutFailingFetch(t *testing.T) {
+	cacheDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(cacheDir, "quotes.json.lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	server := setupPriceServerWithCache(t, cacheDir)
+	calls := 0
+	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
+		calls++
+		return priceHTTPResponse(http.StatusOK, "application/json", yahooChartBody(t, "2026-08-06", "123.45")), nil
+	})
+	recorder := postPriceJSON(t, server, "/api/v1/prices/fetch", onlineYahooPayload())
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var payload struct {
+		Quote pricesource.Quote        `json:"quote"`
+		Cache webPriceCacheDiagnostics `json:"cache"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Quote.Rate != "123.45" {
+		t.Fatalf("quote=%+v", payload.Quote)
+	}
+	if payload.Cache.Status != "miss" || payload.Cache.Hit || payload.Cache.Stored || !payload.Cache.StoreFailed {
+		t.Fatalf("cache=%+v", payload.Cache)
+	}
+	if calls != 1 {
+		t.Fatalf("upstream calls=%d, want 1", calls)
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "quotes.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed store wrote cache file: %v", err)
+	}
+}

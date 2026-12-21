@@ -576,3 +576,112 @@ func TestRunPricePreviewWithoutConfigDoesNotNetwork(t *testing.T) {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
 }
+
+type priceCacheDiagnostics struct {
+	Status      string `json:"status"`
+	Hit         bool   `json:"hit"`
+	Source      string `json:"source"`
+	Kind        string `json:"kind"`
+	Reason      string `json:"reason"`
+	Stored      bool   `json:"stored"`
+	StoreFailed bool   `json:"store_failed"`
+}
+
+func TestRunPriceFetchEmitsCacheDiagnostics(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "text/csv")
+		if strings.Contains(r.URL.Path, "USD") {
+			_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-12-18,7.2000\n"))
+			return
+		}
+		_, _ = w.Write([]byte("KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.JPY.EUR.SP00.A,D,JPY,EUR,2026-12-18,162.0000\n"))
+	}))
+	defer server.Close()
+	cacheDir := t.TempDir()
+	args := []string{"price", "fetch", "--source", "ecb", "--endpoint", server.URL, "--base", "USD", "--quote", "JPY", "--date", "2026-12-18", "--cache-dir", cacheDir}
+
+	type payloadShape struct {
+		Quote struct {
+			Rate string `json:"rate"`
+		} `json:"quote"`
+		Cache priceCacheDiagnostics `json:"cache"`
+	}
+	for run := 0; run < 2; run++ {
+		code, out, errOut := runPriceCommand(t, args...)
+		if code != 0 || errOut != "" {
+			t.Fatalf("run %d code=%d out=%q err=%q", run, code, out, errOut)
+		}
+		var payload payloadShape
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Quote.Rate != "22.5" {
+			t.Fatalf("run %d payload=%s", run, out)
+		}
+		if run == 0 {
+			if payload.Cache.Status != "miss" || payload.Cache.Hit || !payload.Cache.Stored || payload.Cache.Source != "ecb" || payload.Cache.Kind != "ecb" || payload.Cache.Reason != "not_cached" {
+				t.Fatalf("run %d cache=%+v", run, payload.Cache)
+			}
+			continue
+		}
+		if payload.Cache.Status != "hit" || !payload.Cache.Hit || payload.Cache.Stored || payload.Cache.Source != "ecb" || payload.Cache.Kind != "ecb" || payload.Cache.Reason != "" {
+			t.Fatalf("run %d cache=%+v", run, payload.Cache)
+		}
+	}
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("upstream requests=%d, want 2", got)
+	}
+
+	code, out, errOut := runPriceCommand(t, "price", "fetch", "--source", "fixed", "--base", "EUR", "--quote", "USD", "--date", "2026-08-06", "--rate", "1.10", "--cache-dir", cacheDir)
+	if code != 0 || errOut != "" {
+		t.Fatalf("fixed code=%d out=%q err=%q", code, out, errOut)
+	}
+	var fixedPayload payloadShape
+	if err := json.Unmarshal([]byte(out), &fixedPayload); err != nil {
+		t.Fatal(err)
+	}
+	if fixedPayload.Cache.Status != "bypass" || fixedPayload.Cache.Hit || fixedPayload.Cache.Reason != "offline_source" || fixedPayload.Cache.Source != "fixed" || fixedPayload.Cache.Kind != "fixed" {
+		t.Fatalf("fixed cache=%+v", fixedPayload.Cache)
+	}
+}
+
+func TestRunPricePreviewEmitsCacheDiagnostics(t *testing.T) {
+	entry, original := priceTestLedger(t)
+	server := ecbOnlineServer(t, func() string { return "7.2000" })
+	cacheDir := t.TempDir()
+	args := []string{
+		"price", "preview", "--source", "ecb", "--endpoint", server.URL,
+		"--base", "USD", "--quote", "JPY", "--date", "2026-12-18", "--cache-dir", cacheDir, entry,
+	}
+	for run := 0; run < 2; run++ {
+		code, out, errOut := runPriceCommand(t, args...)
+		if code != 0 || errOut != "" {
+			t.Fatalf("run %d code=%d out=%q err=%q", run, code, out, errOut)
+		}
+		var payload struct {
+			Valid     bool                  `json:"valid"`
+			Directive string                `json:"directive"`
+			Cache     priceCacheDiagnostics `json:"cache"`
+		}
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if !payload.Valid || payload.Directive != "2026-12-18 price USD 22.5 JPY" {
+			t.Fatalf("run %d payload=%s", run, out)
+		}
+		if run == 0 {
+			if payload.Cache.Status != "miss" || payload.Cache.Hit || !payload.Cache.Stored || payload.Cache.Source != "ecb" {
+				t.Fatalf("run %d cache=%+v", run, payload.Cache)
+			}
+			continue
+		}
+		if payload.Cache.Status != "hit" || !payload.Cache.Hit || payload.Cache.Stored || payload.Cache.Source != "ecb" {
+			t.Fatalf("run %d cache=%+v", run, payload.Cache)
+		}
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != original {
+		t.Fatalf("preview wrote ledger: %q err=%v", got, err)
+	}
+}
