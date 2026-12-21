@@ -1314,6 +1314,70 @@ pre.svelte-sy4lvq {
   min-width: 8em;
 }
 
+/* fakecss:/Users/breestealth/Development/OrangeCount/web/src/fava/reports/PricesReport.esbuild-svelte-fake-css */
+.muted.svelte-ma1c6s {
+  color: var(--text-color-lightest);
+}
+.table-scroll.svelte-ma1c6s {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.report-table.svelte-ma1c6s {
+  width: max-content;
+  min-width: 100%;
+}
+.report-table.svelte-ma1c6s .num:where(.svelte-ma1c6s) {
+  text-align: right;
+}
+.form-row.svelte-ma1c6s {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.form-row.svelte-ma1c6s label:where(.svelte-ma1c6s) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.form-row.svelte-ma1c6s label.wide:where(.svelte-ma1c6s) {
+  flex: 1 1 100%;
+}
+.form-row.svelte-ma1c6s textarea:where(.svelte-ma1c6s) {
+  width: 100%;
+  box-sizing: border-box;
+}
+.form-actions.svelte-ma1c6s {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.preview-panel.svelte-ma1c6s {
+  margin-top: 0.75rem;
+}
+.preview-panel.svelte-ma1c6s pre:where(.svelte-ma1c6s) {
+  overflow-x: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+}
+
+/* fakecss:/Users/breestealth/Development/OrangeCount/web/src/fava/reports/PortfolioReport.esbuild-svelte-fake-css */
+.table-scroll.svelte-hdv5pa {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.report-table.svelte-hdv5pa {
+  width: max-content;
+  min-width: 100%;
+}
+.report-table.svelte-hdv5pa .num:where(.svelte-hdv5pa) {
+  text-align: right;
+}
+.empty-state.svelte-hdv5pa {
+  color: var(--text-color-lightest);
+  text-align: center;
+}
+
 /* fakecss:/Users/breestealth/Development/OrangeCount/web/src/fava/components/Sidebar.esbuild-svelte-fake-css */
 aside.svelte-1kxucrp {
   grid-area: aside;

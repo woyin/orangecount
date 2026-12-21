@@ -610,6 +610,8 @@ orangecount price fetch --source sge --product AU9999 --base AU9999 --quote CNY 
 ### 批量检查与更新（`price status` / `price update`）
 
 - `orangecount price status [--config FILE] [--date YYYY-MM-DD] [--quote CURRENCY] [--max-age-days N] [--json] entry.bean`：纯本地扫描截至指定日期的 Assets/Liabilities 非零持仓商品（排除报价币种自身），结合账本已有 `price` 指令和可选路由配置输出 `OK` / `STALE` / `MISSING` / `UNROUTED`。**永不联网，不修改账本。**
+- `orangecount price backfill --from YYYY-MM-DD --to YYYY-MM-DD [--step daily|weekly|monthly] [--commodity CODE] [--dry-run | --apply] [--config FILE] [--target FILE] [--concurrency N] [--snapshot-id ID] [--expected-directive TEXT] [--json] entry.bean`：按时间区间批量补齐历史价格（`daily` 仅工作日，`weekly`/`monthly` 含结束日，单次上限 366 个日期点），自动跳过账本同日同价及回退去重；必须存在显式路由配置，默认 `--dry-run`，`--apply` 绑定快照与指令并绕过缓存重验。
+- Web 工作台原生路由：`/prices`（价格状态总览 + Fetch/Preview/Commit，依赖 `GET /api/v1/prices/status` 与 `POST /api/v1/prices/*`）与 `/portfolio`（原生投资组合市值与成本页，依赖 `GET /api/v1/reports/portfolio`），不改动 Fava 标准侧边栏与视觉基线。
 - `orangecount price update [--dry-run | --apply] [--config FILE] [--date YYYY-MM-DD] [--quote CURRENCY] [--target FILE] [--concurrency N] [--cache-dir DIR] [--snapshot-id ID] [--expected-directive TEXT] [--json] entry.bean`：必须存在显式路由配置（`--config` 或账本同目录 `orangecount.prices.json`），否则直接报错且不联网。默认执行 `--dry-run` 并发获取并跳过未路由和账本同日同价条目；只有显式 `--apply` 且同时提供 `--snapshot-id` 与 `--expected-directive` 时，才会绕过缓存重新校验并通过 `authoring` 原子追加、生成备份和全量重验。
 
 ### 在线源 `ecb`（ECB 每日参考汇率）

@@ -31,6 +31,10 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/reports/"), "/")
+	if name == "portfolio" {
+		s.handlePortfolioReport(w, r, current)
+		return
+	}
 	result, evaluation, chartRoute, known, err := s.buildReport(r, current, name)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())

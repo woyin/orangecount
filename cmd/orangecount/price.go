@@ -208,7 +208,7 @@ func (o priceOptions) resolveSpec(entryDir string) (pricesource.Spec, error) {
 
 func runPrice(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, apply, status, or update")
+		fmt.Fprintln(stderr, "orangecount price: expected fetch, preview, apply, status, update, or backfill")
 		return 2
 	}
 	switch args[0] {
@@ -222,6 +222,8 @@ func runPrice(args []string, stdout, stderr io.Writer) int {
 		return runPriceStatus(args[1:], stdout, stderr)
 	case "update":
 		return runPriceUpdate(args[1:], stdout, stderr)
+	case "backfill":
+		return runPriceBackfill(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "orangecount price: unknown subcommand %q\n", args[0])
 		return 2
