@@ -29,9 +29,21 @@ var ErrNoRoute = errors.New("no price route matches commodity")
 // caller asks for it or names the ledger directory.
 const RouteConfigFilename = "orangecount.prices.json"
 
-// routeConfigVersion is the only accepted config schema version. A zero value
+// routeConfigVersion is the original config schema version. A zero value
 // means the field was omitted and is treated as version 1.
 const routeConfigVersion = 1
+
+// routeConfigVersionV2 adds config defaults, a target file, and per-route
+// quote overrides. Version 1 files stay strictly compatible and cannot use
+// any version 2 field.
+const routeConfigVersionV2 = 2
+
+const (
+	defaultRouteMaxAgeDays  = 3
+	defaultRouteConcurrency = 4
+	minRouteConcurrency     = 1
+	maxRouteConcurrency     = 16
+)
 
 // Route maps one commodity pattern to one online price source. Routes are
 // evaluated in document order and the first matching pattern wins, so the
@@ -42,12 +54,38 @@ type Route struct {
 	Name    string `json:"name,omitempty"`
 	Symbol  string `json:"symbol,omitempty"`
 	Product string `json:"product,omitempty"`
+	Quote   string `json:"quote,omitempty"`
 }
 
 // RouteConfig is the auditable on-disk form of the price routing table.
 type RouteConfig struct {
-	Version int     `json:"version"`
-	Routes  []Route `json:"routes"`
+	Version      int     `json:"version"`
+	DefaultQuote string  `json:"default_quote,omitempty"`
+	Target       string  `json:"target,omitempty"`
+	MaxAgeDays   int     `json:"max_age_days"`
+	Concurrency  int     `json:"concurrency"`
+	Routes       []Route `json:"routes"`
+}
+
+// routeConfigWire keeps raw new fields so presence can be distinguished from
+// zero values. That lets version 1 reject version 2 fields even when their
+// JSON value is empty or zero, while version 2 still honors explicit zeros.
+type routeConfigWire struct {
+	Version      int             `json:"version"`
+	DefaultQuote json.RawMessage `json:"default_quote"`
+	Target       json.RawMessage `json:"target"`
+	MaxAgeDays   json.RawMessage `json:"max_age_days"`
+	Concurrency  json.RawMessage `json:"concurrency"`
+	Routes       []routeWire     `json:"routes"`
+}
+
+type routeWire struct {
+	Pattern string          `json:"pattern"`
+	Source  string          `json:"source"`
+	Name    string          `json:"name,omitempty"`
+	Symbol  string          `json:"symbol,omitempty"`
+	Product string          `json:"product,omitempty"`
+	Quote   json.RawMessage `json:"quote"`
 }
 
 // ParseRouteConfig decodes and validates a route config. Unknown fields are
@@ -55,25 +93,142 @@ type RouteConfig struct {
 func ParseRouteConfig(data []byte) (*RouteConfig, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	var config RouteConfig
-	if err := decoder.Decode(&config); err != nil {
+	var wire routeConfigWire
+	if err := decoder.Decode(&wire); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
 	}
 	if err := decoder.Decode(new(struct{})); err != io.EOF {
 		return nil, fmt.Errorf("%w: unexpected trailing JSON content", ErrInvalidRoute)
 	}
-	if config.Version != 0 && config.Version != routeConfigVersion {
-		return nil, fmt.Errorf("%w: unsupported version %d", ErrInvalidRoute, config.Version)
+	version := wire.Version
+	if version == 0 {
+		version = routeConfigVersion
 	}
-	if len(config.Routes) == 0 {
+	if version != routeConfigVersion && version != routeConfigVersionV2 {
+		return nil, fmt.Errorf("%w: unsupported version %d", ErrInvalidRoute, wire.Version)
+	}
+	hasV2Field := len(wire.DefaultQuote) > 0 || len(wire.Target) > 0 || len(wire.MaxAgeDays) > 0 || len(wire.Concurrency) > 0
+	for _, route := range wire.Routes {
+		if len(route.Quote) > 0 {
+			hasV2Field = true
+		}
+	}
+	if version == routeConfigVersion && hasV2Field {
+		return nil, fmt.Errorf("%w: version 1 does not allow version 2 fields", ErrInvalidRoute)
+	}
+	config := &RouteConfig{
+		Version:     version,
+		MaxAgeDays:  defaultRouteMaxAgeDays,
+		Concurrency: defaultRouteConcurrency,
+	}
+	if version == routeConfigVersionV2 {
+		if len(wire.DefaultQuote) == 0 {
+			return nil, fmt.Errorf("%w: version 2 requires default_quote", ErrInvalidRoute)
+		}
+		defaultQuote, err := decodePresentString(wire.DefaultQuote, "default_quote")
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
+		}
+		config.DefaultQuote = strings.TrimSpace(defaultQuote)
+		if err := validateCurrency(config.DefaultQuote); err != nil {
+			return nil, fmt.Errorf("%w: default_quote: %v", ErrInvalidRoute, err)
+		}
+		if len(wire.Target) > 0 {
+			target, err := decodePresentString(wire.Target, "target")
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
+			}
+			config.Target = strings.TrimSpace(target)
+			if err := validateRouteTarget(config.Target); err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
+			}
+		}
+		if len(wire.MaxAgeDays) > 0 {
+			days, err := decodePresentInt(wire.MaxAgeDays, "max_age_days")
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
+			}
+			if days < 0 {
+				return nil, fmt.Errorf("%w: max_age_days must not be negative", ErrInvalidRoute)
+			}
+			config.MaxAgeDays = days
+		}
+		if len(wire.Concurrency) > 0 {
+			concurrency, err := decodePresentInt(wire.Concurrency, "concurrency")
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrInvalidRoute, err)
+			}
+			if concurrency < minRouteConcurrency || concurrency > maxRouteConcurrency {
+				return nil, fmt.Errorf("%w: concurrency must be between %d and %d", ErrInvalidRoute, minRouteConcurrency, maxRouteConcurrency)
+			}
+			config.Concurrency = concurrency
+		}
+	}
+	if len(wire.Routes) == 0 {
 		return nil, fmt.Errorf("%w: at least one route is required", ErrInvalidRoute)
 	}
-	for index, route := range config.Routes {
+	config.Routes = make([]Route, len(wire.Routes))
+	for index, wireRoute := range wire.Routes {
+		route := Route{
+			Pattern: wireRoute.Pattern,
+			Source:  wireRoute.Source,
+			Name:    wireRoute.Name,
+			Symbol:  wireRoute.Symbol,
+			Product: wireRoute.Product,
+		}
+		if len(wireRoute.Quote) > 0 {
+			quote, err := decodePresentString(wireRoute.Quote, "quote")
+			if err != nil {
+				return nil, fmt.Errorf("%w: route %d: %v", ErrInvalidRoute, index+1, err)
+			}
+			route.Quote = strings.TrimSpace(quote)
+		}
 		if err := route.validate(); err != nil {
 			return nil, fmt.Errorf("%w: route %d: %v", ErrInvalidRoute, index+1, err)
 		}
+		config.Routes[index] = route
 	}
-	return &config, nil
+	return config, nil
+}
+
+func decodePresentString(raw json.RawMessage, field string) (string, error) {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return "", fmt.Errorf("%s must not be null", field)
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", fmt.Errorf("%s must be a string", field)
+	}
+	return value, nil
+}
+
+func decodePresentInt(raw json.RawMessage, field string) (int, error) {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return 0, fmt.Errorf("%s must not be null", field)
+	}
+	var value int
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return 0, fmt.Errorf("%s must be an integer", field)
+	}
+	return value, nil
+}
+
+func validateRouteTarget(target string) error {
+	if target == "" {
+		return errors.New("target must not be empty")
+	}
+	if strings.ContainsRune(target, '\x00') {
+		return fmt.Errorf("invalid target %q", target)
+	}
+	if path.IsAbs(target) {
+		return fmt.Errorf("target must be relative: %q", target)
+	}
+	for _, segment := range strings.Split(target, "/") {
+		if segment == ".." {
+			return fmt.Errorf("target must not contain ..: %q", target)
+		}
+	}
+	return nil
 }
 
 // LoadRouteConfigFile reads and validates a route config file.
@@ -99,6 +254,11 @@ func (r Route) validate() error {
 	}
 	if !IsOnlineKind(source) {
 		return fmt.Errorf("unknown source %q (allowed: eastmoney, ecb, sge, yahoo)", r.Source)
+	}
+	if quote := strings.TrimSpace(r.Quote); quote != "" {
+		if err := validateCurrency(quote); err != nil {
+			return fmt.Errorf("quote: %v", err)
+		}
 	}
 	return nil
 }
@@ -128,11 +288,15 @@ func (c *RouteConfig) Select(commodity string) (Route, bool, error) {
 // Spec builds the price lookup spec for one request. Yahoo and SGE fall back
 // to the base commodity when the route omits symbol or product.
 func (r Route) Spec(base, quote, date string) Spec {
+	quoteValue := strings.TrimSpace(quote)
+	if quoteValue == "" {
+		quoteValue = strings.TrimSpace(r.Quote)
+	}
 	spec := Spec{
 		Kind:  strings.ToLower(strings.TrimSpace(r.Source)),
 		Name:  strings.TrimSpace(r.Name),
 		Base:  strings.TrimSpace(base),
-		Quote: strings.TrimSpace(quote),
+		Quote: quoteValue,
 		Date:  strings.TrimSpace(date),
 	}
 	switch spec.Kind {
