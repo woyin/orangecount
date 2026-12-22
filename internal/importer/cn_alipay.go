@@ -7,6 +7,7 @@ package importer
 
 import (
 	"fmt"
+	"strings"
 
 	"orangecount/internal/authoring"
 )
@@ -127,6 +128,7 @@ func cnAlipayDateColumn(header []string) int {
 // export signature, so it is excluded to keep the two adapters disjoint.
 func cnAlipayTable(records [][]string) (cnTable, bool) {
 	return cnFindTable(records, func(header []string) bool {
+		header = cnAlipayTrimHeader(header)
 		if cnAlipayDateColumn(header) < 0 {
 			return false
 		}
@@ -141,6 +143,16 @@ func cnAlipayTable(records [][]string) (cnTable, bool) {
 		}
 		return cnColumnContaining(header, "金额") >= 0
 	})
+}
+
+// cnAlipayHeader trims the trailing empty cells some Alipay exports leave on
+// their header row (for example a trailing comma).
+func cnAlipayTrimHeader(header []string) []string {
+	end := len(header)
+	for end > 0 && strings.TrimSpace(header[end-1]) == "" {
+		end--
+	}
+	return header[:end]
 }
 
 // cnAlipaySkip reports whether a statement row is neutral (不计收支) or a

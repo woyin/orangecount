@@ -8,7 +8,9 @@ package importer
 import (
 	"encoding/csv"
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,13 +51,14 @@ var cnCurrencyAliases = map[string]string{
 	"gbp": "GBP",
 }
 
-// cnDecode validates that content is UTF-8 and drops a leading byte order mark.
+// cnDecode decodes CSV content into UTF-8, accepting both UTF-8 (with an
+// optional byte order mark) and GBK exports, and drops a leading BOM.
 func cnDecode(content string) (string, error) {
-	content = strings.TrimPrefix(content, "\ufeff")
-	if !utf8.ValidString(content) {
+	decoded := decodeGBK([]byte(content))
+	if strings.ContainsRune(decoded, utf8.RuneError) {
 		return "", fmt.Errorf("%s", cnUTF8RequiredError)
 	}
-	return content, nil
+	return strings.TrimPrefix(decoded, "\ufeff"), nil
 }
 
 // cnRecords parses CSV content leniently: uneven field counts and stray quotes
@@ -198,7 +201,25 @@ func cnDate(raw string) (string, error) {
 			return parsed.Format("2006-01-02"), nil
 		}
 	}
+	if serial, ok := cnExcelSerialDate(trimmed); ok {
+		return serial, nil
+	}
 	return "", fmt.Errorf("无法解析交易日期 %q", raw)
+}
+
+// cnExcelSerialDate converts an Excel serial date (days since 1899-12-30) into
+// the canonical YYYY-MM-DD form. Fractional day parts are ignored.
+func cnExcelSerialDate(raw string) (string, bool) {
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+		return "", false
+	}
+	if value < 1 || value >= 100000 {
+		return "", false
+	}
+	days := int(math.Floor(value))
+	base := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
+	return base.AddDate(0, 0, days).Format("2006-01-02"), true
 }
 
 // cnCurrency normalizes a statement currency cell, falling back to fallback.

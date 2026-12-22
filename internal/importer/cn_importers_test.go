@@ -6,6 +6,8 @@
 package importer
 
 import (
+	"archive/zip"
+	"bytes"
 	"reflect"
 	"strings"
 	"testing"
@@ -33,14 +35,15 @@ func cnTestDecimal(t *testing.T, raw string) ledger.Decimal {
 
 func TestCNImporterDescriptors(t *testing.T) {
 	cases := []struct {
-		importer Importer
-		id       string
-		label    string
+		importer   Importer
+		id         string
+		label      string
+		extensions []string
 	}{
-		{NewAlipay(), "alipay", "Alipay CSV (支付宝账单)"},
-		{NewWeChat(), "wechat", "WeChat Pay CSV (微信支付账单)"},
-		{NewCMBCredit(), "cmb-credit", "CMB Credit Card CSV (招行信用卡)"},
-		{NewCGBCredit(), "cgb-credit", "CGB Credit Card CSV (广发信用卡)"},
+		{NewAlipay(), "alipay", "Alipay CSV (支付宝账单)", []string{".csv"}},
+		{NewWeChat(), "wechat", "WeChat Pay CSV (微信支付账单)", []string{".xlsx", ".csv"}},
+		{NewCMBCredit(), "cmb-credit", "CMB Credit Card CSV (招行信用卡)", []string{".pdf", ".csv"}},
+		{NewCGBCredit(), "cgb-credit", "CGB Credit Card CSV (广发信用卡)", []string{".pdf", ".csv"}},
 	}
 	for _, tc := range cases {
 		descriptor := tc.importer.Descriptor()
@@ -50,8 +53,8 @@ func TestCNImporterDescriptors(t *testing.T) {
 		if descriptor.Label != tc.label {
 			t.Errorf("%s label=%q want %q", tc.id, descriptor.Label, tc.label)
 		}
-		if !reflect.DeepEqual(descriptor.Extensions, []string{".csv"}) {
-			t.Errorf("%s extensions=%v want [.csv]", tc.id, descriptor.Extensions)
+		if !reflect.DeepEqual(descriptor.Extensions, tc.extensions) {
+			t.Errorf("%s extensions=%v want %v", tc.id, descriptor.Extensions, tc.extensions)
 		}
 		if err := descriptor.Validate(); err != nil {
 			t.Errorf("%s descriptor invalid: %v", tc.id, err)
@@ -263,6 +266,114 @@ func TestCGBCreditImportCurrencyAndDirection(t *testing.T) {
 	}
 	if _, err := result.CanonicalSource(); err != nil {
 		t.Fatalf("canonical source: %v", err)
+	}
+}
+
+func cnTestGBK(t *testing.T, text string) string {
+	t.Helper()
+	table := loadGBKTable()
+	var out []byte
+	for _, r := range text {
+		if r < 0x80 {
+			out = append(out, byte(r))
+			continue
+		}
+		found := false
+		for index, value := range table {
+			if rune(value) == r {
+				out = append(out, byte(index/191+0x81), byte(index%191+0x40))
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("character %q is not in the GBK table", r)
+		}
+	}
+	return string(out)
+}
+
+func cnTestXLSX(t *testing.T, shared []string, sheet string) string {
+	t.Helper()
+	var sharedXML strings.Builder
+	sharedXML.WriteString(`<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`)
+	for _, value := range shared {
+		sharedXML.WriteString("<si><t>")
+		sharedXML.WriteString(value)
+		sharedXML.WriteString("</t></si>")
+	}
+	sharedXML.WriteString("</sst>")
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	files := map[string]string{
+		"xl/sharedStrings.xml":     sharedXML.String(),
+		"xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>` + sheet + `</sheetData></worksheet>`,
+	}
+	for name, content := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+func TestAlipayImportGBKCSVAndTrailingCommaHeader(t *testing.T) {
+	header := "交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,"
+	row := "2024-03-01 12:00:00,餐饮美食,美团,meituan@example.com,午餐,支出,12.50,余额宝,交易成功,"
+	content := cnTestGBK(t, header+"\n"+row+"\n")
+	if !(Alipay{}).Detect(DetectInput{Path: "alipay.csv", Content: content}) {
+		t.Fatal("Detect rejected a GBK Alipay CSV")
+	}
+	result, err := Alipay{}.Import(Input{Path: "alipay.csv", Content: content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []authoring.Entry{
+		cnTransaction("2024-03-01", "美团", "午餐",
+			cnPosting("Expenses:Uncategorized", cnTestDecimal(t, "12.50"), "CNY"),
+			cnPosting("Assets:Alipay", cnTestDecimal(t, "-12.50"), "CNY")),
+	}
+	if !reflect.DeepEqual(result.Entries, want) {
+		t.Fatalf("entries=%+v\nwant=%+v", result.Entries, want)
+	}
+}
+
+func TestWeChatImportXLSXWithExcelSerialDate(t *testing.T) {
+	shared := []string{
+		"交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)", "当前状态",
+		"商户消费", "美团", "午餐", "支出", "支付成功",
+		"微信红包", "李四", "红包", "收入", "已存入零钱",
+	}
+	sheet := `
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c><c r="G1" t="s"><v>6</v></c></row>
+<row r="2"><c r="A2"><v>46378.402708333335</v></c><c r="B2" t="s"><v>7</v></c><c r="C2" t="s"><v>8</v></c><c r="D2" t="s"><v>9</v></c><c r="E2" t="s"><v>10</v></c><c r="F2"><v>12.34</v></c><c r="G2" t="s"><v>11</v></c></row>
+<row r="3"><c r="A3"><v>46378.5</v></c><c r="B3" t="s"><v>12</v></c><c r="C3" t="s"><v>13</v></c><c r="D3" t="s"><v>14</v></c><c r="E3" t="s"><v>15</v></c><c r="F3" t="inlineStr"><is><t>¥5.00</t></is></c><c r="G3" t="s"><v>16</v></c></row>
+`
+	content := cnTestXLSX(t, shared, sheet)
+	if !(WeChat{}).Detect(DetectInput{Path: "wechat.xlsx", Content: content}) {
+		t.Fatal("Detect rejected a WeChat XLSX")
+	}
+	result, err := WeChat{}.Import(Input{Path: "wechat.xlsx", Content: content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []authoring.Entry{
+		cnTransaction("2026-12-22", "美团", "午餐",
+			cnPosting("Expenses:Uncategorized", cnTestDecimal(t, "12.34"), "CNY"),
+			cnPosting("Assets:WeChatPay", cnTestDecimal(t, "-12.34"), "CNY")),
+		cnTransaction("2026-12-22", "李四", "红包",
+			cnPosting("Assets:WeChatPay", cnTestDecimal(t, "5"), "CNY"),
+			cnPosting("Income:Uncategorized", cnTestDecimal(t, "-5"), "CNY")),
+	}
+	if !reflect.DeepEqual(result.Entries, want) {
+		t.Fatalf("entries=%+v\nwant=%+v", result.Entries, want)
 	}
 }
 

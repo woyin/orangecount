@@ -55,3 +55,4 @@ testdata/visual-candidates/
 
 # Local Fabric agent state (mesh tasks, actor session logs)
 /.pi/
+externalfiles/

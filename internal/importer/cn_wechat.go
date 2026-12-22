@@ -7,6 +7,7 @@ package importer
 
 import (
 	"fmt"
+	"strings"
 
 	"orangecount/internal/authoring"
 )
@@ -25,23 +26,19 @@ func (WeChat) Descriptor() Descriptor {
 	return Descriptor{
 		ID:              "wechat",
 		Label:           "WeChat Pay CSV (微信支付账单)",
-		Extensions:      []string{".csv"},
+		Extensions:      []string{".xlsx", ".csv"},
 		Columns:         []string{"交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)", "当前状态"},
 		DateLayout:      "YYYY-MM-DD HH:MM:SS（微信支付账单导出格式）",
 		OutputExtension: ".bean",
 	}
 }
 
-// Detect recognizes a WeChat Pay statement CSV.
+// Detect recognizes a WeChat Pay statement in XLSX or CSV form.
 func (w WeChat) Detect(input DetectInput) bool {
 	if allowed, hasExtension := extensionAllowed(w.Descriptor(), input.Path); hasExtension && !allowed {
 		return false
 	}
-	content, err := cnDecode(input.Content)
-	if err != nil {
-		return false
-	}
-	records, err := cnRecords(content)
+	records, err := cnWeChatRecords(input.Content)
 	if err != nil {
 		return false
 	}
@@ -51,11 +48,7 @@ func (w WeChat) Detect(input DetectInput) bool {
 
 // Import converts the WeChat Pay statement into authoring transactions.
 func (WeChat) Import(input Input) (Result, error) {
-	content, err := cnDecode(input.Content)
-	if err != nil {
-		return Result{}, err
-	}
-	records, err := cnRecords(content)
+	records, err := cnWeChatRecords(input.Content)
 	if err != nil {
 		return Result{}, err
 	}
@@ -114,6 +107,28 @@ func (WeChat) Import(input Input) (Result, error) {
 		}
 	}
 	return Result{Entries: entries}, nil
+}
+
+// cnWeChatRecords decodes a WeChat statement from either a ZIP-based XLSX
+// workbook (detected by its PK\x03\x04 magic) or a UTF-8/GBK CSV export.
+func cnWeChatRecords(content string) ([][]string, error) {
+	if strings.HasPrefix(content, "PK\x03\x04") {
+		rows, err := readXLSXRows([]byte(content))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			for index, cell := range row {
+				row[index] = strings.TrimSpace(cell)
+			}
+		}
+		return rows, nil
+	}
+	decoded, err := cnDecode(content)
+	if err != nil {
+		return nil, err
+	}
+	return cnRecords(decoded)
 }
 
 // cnWeChatTable locates the WeChat Pay header row: it always names 交易类型 and
