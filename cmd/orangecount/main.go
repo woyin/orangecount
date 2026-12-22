@@ -38,6 +38,7 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stdout, "orangecount plugin list|describe [name]")
 		fmt.Fprintln(stdout, "orangecount import list|preview [--adapter auto|alipay|wechat|cmb-credit|cgb-credit|csv|beancount] [--account ACCOUNT] <file>")
 		fmt.Fprintln(stdout, "orangecount doctor [--format text|json] [--config FILE] <entry.bean>")
+		fmt.Fprintln(stdout, "orangecount reconcile [--format text|json] [--window N] [--account FILTER] [--only-missing] <entry.bean> <statement> [statement...]")
 		fmt.Fprintln(stdout, "orangecount help [--locale en|zh-CN] diagnostics/<CODE>")
 		return 0
 	}
@@ -67,6 +68,8 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return runImport(args[1:], stdout, stderr)
 	case "doctor":
 		return runDoctor(args[1:], stdout, stderr)
+	case "reconcile":
+		return runReconcile(args[1:], stdout, stderr)
 	case "export":
 		return runExport(args[1:], stdout, stderr)
 	case "dialectize":

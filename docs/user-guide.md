@@ -724,4 +724,7 @@ orangecount import preview [--adapter auto|alipay|wechat|cmb-credit|cgb-credit|c
 
 # 账本健康体检（缺失/过期价格、长期零余额账户、疑似重复交易与诊断汇总）
 orangecount doctor [--format text|json] [--config <orangecount.prices.json>] main.bean
+
+# 只读对账与查漏（支持同时传入支付宝/微信/招行/广发多份账单，自动跨渠道去重，不修改账本）
+orangecount reconcile [--format text|json] [--window 2] [--account <账户子串>] [--only-missing] main.bean <账单1> [账单2...]
 ```

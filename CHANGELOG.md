@@ -4,9 +4,12 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
-- Built-in Go bill importers for **Alipay** (`alipay`), **WeChat Pay** (`wechat`), **CMB Credit Card** (`cmb-credit`), and **CGB Credit Card** (`cgb-credit`), registered in the core importer registry with specialized-before-generic-CSV auto-detection, plus `orangecount import list|preview` CLI commands.
+- Read-only statement reconciliation engine (`orangecount reconcile [--format text|json] [--window 2] [--account FILTER] [--only-missing] <entry.bean> <statement...>`): matches statements against existing ledger entries within a configurable date window, automatically deduplicates cross-channel wallet+credit-card overlaps (WeChat/Alipay + CMB/CGB), and reports `MATCHED`, `MISSING_IN_LEDGER`, and `EXTRA_IN_LEDGER` without mutating ledger files.
+- Built-in pure-Go (zero external dependencies) bill importers for **Alipay** (`alipay`, UTF-8 & GBK/GB18030 CSV), **WeChat Pay** (`wechat`, `.xlsx` with Excel serial dates & `.csv`), **CMB Credit Card** (`cmb-credit`, `.pdf` & `.csv`), and **CGB Credit Card** (`cgb-credit`, `.pdf` & `.csv`), plus `orangecount import list|preview`.
 - Portfolio performance analytics: **realized P&L**, **annualized XIRR** (Newton-Raphson with bisection fallback), and **historical cost-basis vs market-value curve** exposed on `GET /api/v1/reports/portfolio` and visualized in the embedded Web `/portfolio` report.
 - Web batch price update workflow (`POST /api/v1/prices/batch-preview` and `POST /api/v1/prices/batch-commit`) with single-use preview tokens, plus sidebar links to `/prices` and `/portfolio` under the `OrangeCount` section (`FD-0010`).
 - BQL shorthand compatibility (`BALANCES [AT COST|UNITS|VALUE] [WHERE ...]` and `JOURNAL ['regex'] [AT ...] [WHERE ...]`) across both CLI (`orangecount query --format text|typed-text|typed-csv|typed-json`) and Web `/query`.

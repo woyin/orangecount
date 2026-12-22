@@ -193,14 +193,15 @@ func TestWeChatImportStripsCurrencyAndSkipsNeutralRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []authoring.Entry{
-		cnTransaction("2024-03-01", "美团", "午餐",
-			cnPosting("Expenses:Uncategorized", cnTestDecimal(t, "12.34"), "CNY"),
-			cnPosting("Assets:WeChatPay", cnTestDecimal(t, "-12.34"), "CNY")),
-		cnTransaction("2024-03-02", "李四", "红包",
-			cnPosting("Assets:WeChatPay", cnTestDecimal(t, "5"), "CNY"),
-			cnPosting("Income:Uncategorized", cnTestDecimal(t, "-5"), "CNY")),
-	}
+	want0 := cnTransaction("2024-03-01", "美团", "午餐",
+		cnPosting("Expenses:Uncategorized", cnTestDecimal(t, "12.34"), "CNY"),
+		cnPosting("Assets:WeChatPay", cnTestDecimal(t, "-12.34"), "CNY"))
+	want0.Comment = "method: 零钱"
+	want1 := cnTransaction("2024-03-02", "李四", "红包",
+		cnPosting("Assets:WeChatPay", cnTestDecimal(t, "5"), "CNY"),
+		cnPosting("Income:Uncategorized", cnTestDecimal(t, "-5"), "CNY"))
+	want1.Comment = "method: 零钱"
+	want := []authoring.Entry{want0, want1}
 	if !reflect.DeepEqual(result.Entries, want) {
 		t.Fatalf("entries=%+v\nwant=%+v", result.Entries, want)
 	}
@@ -335,11 +336,11 @@ func TestAlipayImportGBKCSVAndTrailingCommaHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []authoring.Entry{
-		cnTransaction("2024-03-01", "美团", "午餐",
-			cnPosting("Expenses:Uncategorized", cnTestDecimal(t, "12.50"), "CNY"),
-			cnPosting("Assets:Alipay", cnTestDecimal(t, "-12.50"), "CNY")),
-	}
+	want0 := cnTransaction("2024-03-01", "美团", "午餐",
+		cnPosting("Expenses:Uncategorized", cnTestDecimal(t, "12.50"), "CNY"),
+		cnPosting("Assets:Alipay", cnTestDecimal(t, "-12.50"), "CNY"))
+	want0.Comment = "method: 余额宝"
+	want := []authoring.Entry{want0}
 	if !reflect.DeepEqual(result.Entries, want) {
 		t.Fatalf("entries=%+v\nwant=%+v", result.Entries, want)
 	}

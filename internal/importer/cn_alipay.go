@@ -73,6 +73,7 @@ func (Alipay) Import(input Input) (Result, error) {
 	amountColumn := cnColumnContaining(table.header, "金额")
 	statusColumn := cnColumnContaining(table.header, "交易状态")
 	fundStatusColumn := cnColumnContaining(table.header, "资金状态")
+	methodColumn := cnColumnContaining(table.header, "收/付款方式", "付款方式")
 
 	main := cnOption(input.Mapping, "Assets:Alipay", "account", "main_account")
 	expense := cnOption(input.Mapping, cnDefaultExpense, "expense_account", "counter_account")
@@ -103,18 +104,24 @@ func (Alipay) Import(input Input) (Result, error) {
 		}
 		payee := cnCell(row, payeeColumn)
 		narration := cnCell(row, goodsColumn)
+		var entry authoring.Entry
 		switch direction {
 		case "支出":
-			entries = append(entries, cnTransaction(date, payee, narration,
+			entry = cnTransaction(date, payee, narration,
 				cnPosting(expense, magnitude, currency),
-				cnPosting(main, magnitude.Neg(), currency)))
+				cnPosting(main, magnitude.Neg(), currency))
 		case "收入":
-			entries = append(entries, cnTransaction(date, payee, narration,
+			entry = cnTransaction(date, payee, narration,
 				cnPosting(main, magnitude, currency),
-				cnPosting(income, magnitude.Neg(), currency)))
+				cnPosting(income, magnitude.Neg(), currency))
 		default:
 			// 方向未标注的行无法确定记账方向，跳过而不是猜测。
+			continue
 		}
+		if method := cnCell(row, methodColumn); method != "" && method != "/" {
+			entry.Comment = "method: " + method
+		}
+		entries = append(entries, entry)
 	}
 	return Result{Entries: entries}, nil
 }
