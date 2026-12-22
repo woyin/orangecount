@@ -4,9 +4,19 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
-- `check`, `query`, `serve` and `export` default to `v3`. Review `compare-semantics --details` before upgrading. Pass `--semantics legacy` to retain previous behavior.
-- Added `serve --repair` for source-only recovery of invalid ledgers.
-- Added support for Org headings and restored BeanQuery's five default `#postings` columns. Explicit `id` queries remain available.
+## [0.4.0] - 2026-12-22
+
+### Changed
+
+- `check`, `query`, `serve` and `export` now default to Beancount `v3` semantics. Pass `--semantics legacy` to retain previous behavior, or run `compare-semantics --details` before upgrading.
+
+### Added
+
+- Compiled-in Go plugin core (`plugin list|describe`, `--plugins builtin|none`) and native report provider registry (`orangecount report`).
+- Online and offline price sources: `manual`, `fixed`, `csv`, `ecb` (with weekend/holiday lookback), `eastmoney` (experimental CN fund NAV), `sge` (Shanghai Gold Exchange), `tencent` (experimental CN A-share/ETF and HK daily close), and `yahoo` (experimental daily close), with bounded retries, persistent cross-process JSON cache, stale-lock recovery, endpoint redaction, and preview-to-apply quote binding.
+- Auditable route configuration (`orangecount.prices.json` v1/v2) and whole-ledger price CLI workflows: `price status` (local, offline), `price update` (bounded concurrent batch preview/apply), and `price backfill` (date-range backfill with deduplication).
+- Native `portfolio` report (`orangecount report <entry.bean> portfolio` and `GET /api/v1/reports/portfolio`) and read-only `GET /api/v1/prices/status`, plus embedded Web `/prices` and `/portfolio` views preserving Fava 1:1 visual parity.
+- `serve --repair` for source-only recovery of invalid ledgers, Org heading support, and BeanQuery's five default `#postings` columns.
 
 ## [0.3.11] - 2026-10-29
 
