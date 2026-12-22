@@ -717,4 +717,11 @@ orangecount dialectize -out <目标> main.bean
 # 查看编译进二进制的内置插件清单
 orangecount plugin list
 orangecount plugin describe <plugin-name>
+
+# 账单导入预览（支持 alipay / wechat / cmb-credit / cgb-credit / csv / beancount）
+orangecount import list [--format text|json]
+orangecount import preview [--adapter auto|alipay|wechat|cmb-credit|cgb-credit|csv|beancount] [--account <账户>] <账单文件.csv>
+
+# 账本健康体检（缺失/过期价格、长期零余额账户、疑似重复交易与诊断汇总）
+orangecount doctor [--format text|json] [--config <orangecount.prices.json>] main.bean
 ```

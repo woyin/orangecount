@@ -40,7 +40,7 @@ func NewRegistry(importers ...Importer) (*Registry, error) {
 // fail.
 func NewCoreRegistry() *Registry {
 	registry := &Registry{}
-	for _, implementation := range []Importer{NewBeancount(), NewCSV()} {
+	for _, implementation := range []Importer{NewBeancount(), NewAlipay(), NewWeChat(), NewCMBCredit(), NewCGBCredit(), NewCSV()} {
 		if err := registry.Register(implementation); err != nil {
 			panic(fmt.Sprintf("importer: invalid core registration: %v", err))
 		}
@@ -143,8 +143,16 @@ func (r *Registry) Detect(input DetectInput) (Importer, error) {
 	}
 	sort.Strings(ids)
 	implementations := make([]Importer, 0, len(ids))
+	var genericCSV Importer
 	for _, id := range ids {
+		if id == "csv" {
+			genericCSV = r.registrations[id].importer
+			continue
+		}
 		implementations = append(implementations, r.registrations[id].importer)
+	}
+	if genericCSV != nil {
+		implementations = append(implementations, genericCSV)
 	}
 	r.mu.RUnlock()
 	for _, implementation := range implementations {

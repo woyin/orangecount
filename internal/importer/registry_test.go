@@ -105,14 +105,18 @@ func TestRegistryRegistersDeterministicallyAndRejectsInvalidEntries(t *testing.T
 
 func TestCoreRegistryDescriptorsAreStableAndDefensive(t *testing.T) {
 	registry := NewCoreRegistry()
-	if got := registry.IDs(); !reflect.DeepEqual(got, []string{"beancount", "csv"}) {
+	if got := registry.IDs(); !reflect.DeepEqual(got, []string{"alipay", "beancount", "cgb-credit", "cmb-credit", "csv", "wechat"}) {
 		t.Fatalf("core IDs=%v", got)
 	}
 	descriptors := registry.Descriptors()
-	if len(descriptors) != 2 {
+	if len(descriptors) != 6 {
 		t.Fatalf("descriptors=%+v", descriptors)
 	}
-	beancount, csvDescriptor := descriptors[0], descriptors[1]
+	byID := make(map[string]Descriptor, len(descriptors))
+	for _, d := range descriptors {
+		byID[d.ID] = d
+	}
+	beancount, csvDescriptor := byID["beancount"], byID["csv"]
 	if beancount.ID != "beancount" || beancount.Label != "Beancount source" || !reflect.DeepEqual(beancount.Extensions, []string{".bean", ".beancount"}) {
 		t.Fatalf("beancount descriptor=%+v", beancount)
 	}
@@ -124,7 +128,7 @@ func TestCoreRegistryDescriptorsAreStableAndDefensive(t *testing.T) {
 		t.Fatalf("csv descriptor=%+v", csvDescriptor)
 	}
 	descriptors[0].Extensions[0] = ".mutated"
-	if got := registry.Descriptors()[0].Extensions[0]; got != ".bean" {
+	if got := registry.Descriptors()[0].Extensions[0]; got != ".csv" {
 		t.Fatalf("descriptor mutation leaked: %q", got)
 	}
 }

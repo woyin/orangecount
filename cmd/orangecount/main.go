@@ -16,7 +16,7 @@ import (
 // -ldflags "-X main.version=$TAG", so a tagged binary reports its tag; a
 // working-tree build keeps this value so the number never claims a release the
 // checkout is not.
-var version = "0.3.11-dev"
+var version = "0.5.0-dev"
 
 const defaultServeAddr = "127.0.0.1:5000"
 
@@ -36,6 +36,8 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stdout, "orangecount dialectize -out FILE|DIR <entry.bean>")
 		fmt.Fprintln(stdout, "orangecount price fetch|preview|apply|status|update|backfill [--source manual|fixed|csv|ecb|eastmoney|yahoo|sge|tencent | --config FILE] ... [--snapshot-id ID] [entry.bean]")
 		fmt.Fprintln(stdout, "orangecount plugin list|describe [name]")
+		fmt.Fprintln(stdout, "orangecount import list|preview [--adapter auto|alipay|wechat|cmb-credit|cgb-credit|csv|beancount] [--account ACCOUNT] <file>")
+		fmt.Fprintln(stdout, "orangecount doctor [--format text|json] [--config FILE] <entry.bean>")
 		fmt.Fprintln(stdout, "orangecount help [--locale en|zh-CN] diagnostics/<CODE>")
 		return 0
 	}
@@ -61,6 +63,10 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return runReport(args[1:], stdout, stderr)
 	case "plugin":
 		return runPlugin(args[1:], stdout, stderr)
+	case "import":
+		return runImport(args[1:], stdout, stderr)
+	case "doctor":
+		return runDoctor(args[1:], stdout, stderr)
 	case "export":
 		return runExport(args[1:], stdout, stderr)
 	case "dialectize":

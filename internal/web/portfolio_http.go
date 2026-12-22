@@ -14,8 +14,9 @@ import (
 )
 
 type portfolioReportResponse struct {
-	SnapshotID string        `json:"snapshot_id"`
-	Report     report.Report `json:"report"`
+	SnapshotID string                    `json:"snapshot_id"`
+	Report     report.Report             `json:"report"`
+	Analytics  report.PortfolioAnalytics `json:"analytics"`
 }
 
 // handlePortfolioReport serves GET /api/v1/reports/portfolio. It accepts only
@@ -55,5 +56,6 @@ func (s *Server) handlePortfolioReport(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 
-	writeJSON(w, portfolioReportResponse{SnapshotID: current.ID, Report: built})
+	analytics := report.BuildPortfolioAnalytics(current.Evaluation(), params["date"], params["currency"], params["account"])
+	writeJSON(w, portfolioReportResponse{SnapshotID: current.ID, Report: built, Analytics: analytics})
 }

@@ -4,6 +4,14 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Built-in Go bill importers for **Alipay** (`alipay`), **WeChat Pay** (`wechat`), **CMB Credit Card** (`cmb-credit`), and **CGB Credit Card** (`cgb-credit`), registered in the core importer registry with specialized-before-generic-CSV auto-detection, plus `orangecount import list|preview` CLI commands.
+- Portfolio performance analytics: **realized P&L**, **annualized XIRR** (Newton-Raphson with bisection fallback), and **historical cost-basis vs market-value curve** exposed on `GET /api/v1/reports/portfolio` and visualized in the embedded Web `/portfolio` report.
+- Web batch price update workflow (`POST /api/v1/prices/batch-preview` and `POST /api/v1/prices/batch-commit`) with single-use preview tokens, plus sidebar links to `/prices` and `/portfolio` under the `OrangeCount` section (`FD-0010`).
+- BQL shorthand compatibility (`BALANCES [AT COST|UNITS|VALUE] [WHERE ...]` and `JOURNAL ['regex'] [AT ...] [WHERE ...]`) across both CLI (`orangecount query --format text|typed-text|typed-csv|typed-json`) and Web `/query`.
+- Ledger health diagnostics (`orangecount doctor [--format text|json] [--config FILE] <entry.bean>`): missing prices, stale configured prices, inactive zero-balance open accounts, duplicate transaction candidates, and actionable suggestions.
+
 ## [0.4.0] - 2026-12-22
 
 ### Changed
