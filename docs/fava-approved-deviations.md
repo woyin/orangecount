@@ -216,6 +216,24 @@ A deviation is valid when required by OrangeCount's accounting semantic authorit
 | Expiry condition | none |
 | Baseline impact | native macOS first-class desktop user experience |
 
+### FD-0010 — OrangeCount sidebar entries for Prices and Portfolio
+
+| Field | Value |
+| --- | --- |
+| Status | approved |
+| Route and state | G-SHELL (OrangeCount sidebar section) |
+| Fava baseline | Fava sidebar contains only standard Fava report links |
+| OrangeCount behavior | The dedicated `OrangeCount` sidebar section includes links to `/prices` (price status + reviewed batch update) and `/portfolio` (native portfolio valuation report) alongside `account`, `quick-profile`, and `planning` |
+| Category | presentation preference |
+| Reason | Product owner approved exposing OrangeCount's native price management and portfolio valuation views in the existing OrangeCount sidebar group so daily users can reach them without typing URLs directly |
+| Scope | OrangeCount sidebar group only; all standard Fava navigation groups and route layouts remain unchanged |
+| Tests | `npm --prefix web test`, `npm --prefix web run typecheck`, `make favagates` |
+| Owner | implementing agent |
+| Approver | user (product owner) |
+| Approved evidence | product owner approved R2 on 2026-12-22 |
+| Expiry condition | Fava upgrade that restructures the sidebar navigation layout |
+| Baseline impact | OrangeCount sidebar section only |
+
 ### FD-0001 — Short name
 
 | Field | Value |

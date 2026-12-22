@@ -143,7 +143,7 @@ func TestRunDispatchAndArgumentValidation(t *testing.T) {
 		{name: "check missing entry", args: []string{"check"}, want: 2, stderr: "expected exactly one"},
 		{name: "query invalid locale", args: []string{"query", "--locale", "fr"}, want: 2, stderr: "unsupported locale"},
 		{name: "query conflicting shortcuts", args: []string{"query", "--json", "--csv"}, want: 2, stderr: "cannot be combined"},
-		{name: "query invalid format", args: []string{"query", "--format", "text"}, want: 2, stderr: "unsupported format"},
+		{name: "query invalid format", args: []string{"query", "--format", "xml"}, want: 2, stderr: "unsupported format"},
 		{name: "query missing arguments", args: []string{"query"}, want: 2, stderr: "expected an entry"},
 		{name: "serve invalid locale", args: []string{"serve", "--locale", "fr"}, want: 2, stderr: "unsupported locale"},
 		{name: "serve missing entry", args: []string{"serve"}, want: 2, stderr: "expected exactly one"},

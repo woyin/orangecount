@@ -49342,8 +49342,10 @@ var root_106 = from_html(`<p class="error-panel" role="alert"> </p>`);
 var root_1112 = from_html(`<p class="muted svelte-ma1c6s" role="status"> </p>`);
 var root_1212 = from_html(`<pre class="svelte-ma1c6s"> </pre>`);
 var root_1312 = from_html(`<div class="preview-panel svelte-ma1c6s"><p><strong>Preview</strong> </p> <!></div>`);
-var root_1410 = from_html(`<!> <div class="table-scroll svelte-ma1c6s"><table class="report-table prices-status-table svelte-ma1c6s"><thead><tr><th scope="col">Commodity</th><th scope="col">Quote</th><th scope="col">Source</th><th scope="col" class="num svelte-ma1c6s">Last Price</th><th scope="col">Last Date</th><th scope="col" class="num svelte-ma1c6s">Age</th><th scope="col">Status</th></tr></thead><tbody></tbody></table></div> <h3>Fetch / Preview / Commit</h3> <div class="state-panel price-form"><div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Source <select><option>manual</option><option>fixed</option><option>csv</option><option>ecb</option><option>eastmoney</option><option>sge</option><option>tencent</option><option>yahoo</option></select></label> <label class="svelte-ma1c6s">Base <input type="text" placeholder="EUR"/></label> <label class="svelte-ma1c6s">Quote <input type="text" placeholder="USD"/></label> <label class="svelte-ma1c6s">Target <input type="text" placeholder="main.bean"/></label></div> <!> <div class="form-actions svelte-ma1c6s"><button type="button">Fetch</button> <button type="button">Preview</button> <button type="button">Commit</button></div> <!> <!> <!></div>`, 1);
-var root_155 = from_html(`<section class="prices-report"><div class="headerline"><h2>Prices</h2> <label>Date <input type="date"/></label> <button type="button">Refresh</button></div> <!></section>`);
+var root_1410 = from_html(`<p class="muted svelte-ma1c6s"> </p>`);
+var root_155 = from_html(`<div class="preview-panel svelte-ma1c6s"><p><strong>Batch preview</strong> <!> </p> <!> <!> <!></div>`);
+var root_165 = from_html(`<!> <div class="table-scroll svelte-ma1c6s"><table class="report-table prices-status-table svelte-ma1c6s"><thead><tr><th scope="col">Commodity</th><th scope="col">Quote</th><th scope="col">Source</th><th scope="col" class="num svelte-ma1c6s">Last Price</th><th scope="col">Last Date</th><th scope="col" class="num svelte-ma1c6s">Age</th><th scope="col">Status</th></tr></thead><tbody></tbody></table></div> <h3>Fetch / Preview / Commit</h3> <div class="state-panel price-form"><div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Source <select><option>manual</option><option>fixed</option><option>csv</option><option>ecb</option><option>eastmoney</option><option>sge</option><option>tencent</option><option>yahoo</option></select></label> <label class="svelte-ma1c6s">Base <input type="text" placeholder="EUR"/></label> <label class="svelte-ma1c6s">Quote <input type="text" placeholder="USD"/></label> <label class="svelte-ma1c6s">Target <input type="text" placeholder="main.bean"/></label></div> <!> <div class="form-actions svelte-ma1c6s"><button type="button">Fetch</button> <button type="button">Preview</button> <button type="button">Commit</button></div> <!> <!> <!></div> <h3>Batch Update (Preview -&gt; Commit)</h3> <div class="state-panel price-form"><div class="form-row svelte-ma1c6s"><label class="svelte-ma1c6s">Batch date <input type="date"/></label></div> <div class="form-actions svelte-ma1c6s"><button type="button">Preview Batch Update</button> <button type="button">Commit Batch Update</button></div> <!> <!> <!></div>`, 1);
+var root_175 = from_html(`<section class="prices-report"><div class="headerline"><h2>Prices</h2> <label>Date <input type="date"/></label> <button type="button">Refresh</button></div> <!></section>`);
 function PricesReport($$anchor, $$props) {
   push($$props, false);
   let date2 = mutable_source("");
@@ -49363,6 +49365,11 @@ function PricesReport($$anchor, $$props) {
   let actionMessage = mutable_source("");
   let busy = mutable_source("");
   let stagedPreview = mutable_source(null);
+  let batchDate = mutable_source("");
+  let batchError = mutable_source("");
+  let batchMessage = mutable_source("");
+  let batchBusy = mutable_source("");
+  let batchPreview = mutable_source(null);
   function today() {
     return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   }
@@ -49517,24 +49524,122 @@ function PricesReport($$anchor, $$props) {
       set(busy, "");
     }
   }
+  function summarizeEntries(value) {
+    if (value === null || value === void 0) return "";
+    if (typeof value === "number") return String(value);
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) {
+      return value.map((entry) => {
+        if (typeof entry === "string") return entry;
+        if (entry && typeof entry === "object") {
+          const record = entry;
+          const label = record.commodity ?? record.quote ?? record.base ?? record.key ?? record.id ?? "";
+          const reason = record.reason ?? record.message ?? record.error ?? record.status ?? "";
+          const text2 = [label, reason].filter((part) => String(part) !== "").join(": ");
+          return text2 !== "" ? text2 : JSON.stringify(entry);
+        }
+        return String(entry);
+      }).join("; ");
+    }
+    if (typeof value === "object") {
+      return Object.entries(value).map(([key2, entry]) => {
+        const text2 = summarizeEntries(entry);
+        return text2 !== "" ? key2 + ": " + text2 : key2;
+      }).join("; ");
+    }
+    return String(value);
+  }
+  function batchCount(payload) {
+    if (typeof payload.count === "number" && Number.isFinite(payload.count)) return payload.count;
+    return 0;
+  }
+  async function previewBatchUpdate() {
+    if (get(batchBusy)) return;
+    set(batchBusy, "preview");
+    set(batchError, "");
+    set(batchMessage, "");
+    try {
+      const response = await fetch("/api/v1/prices/batch-preview", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          date: get(batchDate).trim() || get(date2).trim() || today()
+        })
+      });
+      const result = await readPayload(response);
+      const previewID = result.preview_id || result.token || "";
+      const snapshotID = result.snapshot_id || get(status)?.snapshot_id || "";
+      if (!previewID || !snapshotID) throw new Error("Batch preview response is missing preview_id or snapshot_id");
+      set(batchPreview, {
+        preview_id: previewID,
+        snapshot_id: snapshotID,
+        target: result.target || "",
+        count: batchCount(result),
+        directive: result.directive || "",
+        skipped: summarizeEntries(result.skipped),
+        failed: summarizeEntries(result.failed)
+      });
+      set(batchMessage, "Batch preview ready. Review the directive before committing.");
+    } catch (e) {
+      set(batchError, e instanceof Error ? e.message : "Batch preview failed");
+    } finally {
+      set(batchBusy, "");
+    }
+  }
+  async function commitBatchUpdate() {
+    if (get(batchBusy)) return;
+    if (!get(batchPreview)) {
+      set(batchError, "Preview a batch update before committing");
+      return;
+    }
+    set(batchBusy, "commit");
+    set(batchError, "");
+    set(batchMessage, "");
+    try {
+      const response = await fetch("/api/v1/prices/batch-commit", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          preview_id: get(batchPreview).preview_id,
+          snapshot_id: get(batchPreview).snapshot_id
+        })
+      });
+      const result = await readPayload(response);
+      if (result.published === false) throw new Error("Batch update could not be committed");
+      const backupPath = result.backup_path || result.backup || "";
+      set(batchPreview, null);
+      set(batchMessage, backupPath ? `Batch update committed. Backup: ${backupPath}` : "Batch update committed");
+      await loadStatus();
+    } catch (e) {
+      set(batchError, e instanceof Error ? e.message : "Batch commit failed");
+    } finally {
+      set(batchBusy, "");
+    }
+  }
   onMount(() => {
     void loadStatus();
   });
   init2();
-  var section = root_155();
+  var section = root_175();
   var div = child(section);
-  var label = sibling(child(div), 2);
-  var input = sibling(child(label));
+  var label_1 = sibling(child(div), 2);
+  var input = sibling(child(label_1));
   remove_input_defaults(input);
-  reset(label);
-  var button = sibling(label, 2);
+  reset(label_1);
+  var button = sibling(label_1, 2);
   reset(div);
   var node = sibling(div, 2);
   {
     var consequent = ($$anchor2) => {
       var section_1 = root39();
-      var text2 = only_child(section_1, true);
-      template_effect(() => set_text(text2, get(error2)));
+      var text_1 = only_child(section_1, true);
+      template_effect(() => set_text(text_1, get(error2)));
       append($$anchor2, section_1);
     };
     var consequent_1 = ($$anchor2) => {
@@ -49542,18 +49647,18 @@ function PricesReport($$anchor, $$props) {
       append($$anchor2, section_2);
     };
     var alternate = ($$anchor2) => {
-      var fragment = root_1410();
+      var fragment = root_165();
       var node_1 = first_child(fragment);
       {
         var consequent_4 = ($$anchor3) => {
           var p = root_234();
-          var text_1 = child(p);
-          var node_2 = sibling(text_1);
+          var text_2 = child(p);
+          var node_2 = sibling(text_2);
           {
             var consequent_2 = ($$anchor4) => {
-              var text_2 = text();
-              template_effect(() => set_text(text_2, `\xB7 Quote ${get(status).default_quote ?? ""}`));
-              append($$anchor4, text_2);
+              var text_3 = text();
+              template_effect(() => set_text(text_3, `\xB7 Quote ${get(status).default_quote ?? ""}`));
+              append($$anchor4, text_3);
             };
             if_block(node_2, ($$render) => {
               if (get(status).default_quote) $$render(consequent_2);
@@ -49562,16 +49667,16 @@ function PricesReport($$anchor, $$props) {
           var node_3 = sibling(node_2);
           {
             var consequent_3 = ($$anchor4) => {
-              var text_3 = text();
-              template_effect(() => set_text(text_3, `\xB7 Snapshot ${get(status).snapshot_id ?? ""}`));
-              append($$anchor4, text_3);
+              var text_4 = text();
+              template_effect(() => set_text(text_4, `\xB7 Snapshot ${get(status).snapshot_id ?? ""}`));
+              append($$anchor4, text_4);
             };
             if_block(node_3, ($$render) => {
               if (get(status).snapshot_id) $$render(consequent_3);
             });
           }
           reset(p);
-          template_effect(($0) => set_text(text_1, `As of ${$0 ?? ""}`), [() => get(status).date || get(date2) || today()]);
+          template_effect(($0) => set_text(text_2, `As of ${$0 ?? ""}`), [() => get(status).date || get(date2) || today()]);
           append($$anchor3, p);
         };
         if_block(node_1, ($$render) => {
@@ -49589,28 +49694,28 @@ function PricesReport($$anchor, $$props) {
         ($$anchor3, item) => {
           var tr = root_326();
           var td = child(tr);
-          var text_4 = only_child(td, true);
+          var text_5 = only_child(td, true);
           var td_1 = sibling(td);
-          var text_5 = only_child(td_1, true);
+          var text_6 = only_child(td_1, true);
           var td_2 = sibling(td_1);
-          var text_6 = only_child(td_2, true);
+          var text_7 = only_child(td_2, true);
           var td_3 = sibling(td_2);
-          var text_7 = only_child(td_3, true);
+          var text_8 = only_child(td_3, true);
           var td_4 = sibling(td_3);
-          var text_8 = only_child(td_4, true);
+          var text_9 = only_child(td_4, true);
           var td_5 = sibling(td_4);
-          var text_9 = only_child(td_5, true);
+          var text_10 = only_child(td_5, true);
           var td_6 = sibling(td_5);
-          var text_10 = only_child(td_6, true);
+          var text_11 = only_child(td_6, true);
           reset(tr);
           template_effect(() => {
-            set_text(text_4, get(item).commodity);
-            set_text(text_5, get(item).quote_currency ?? "");
-            set_text(text_6, get(item).source ?? "");
-            set_text(text_7, get(item).last_price ?? "");
-            set_text(text_8, get(item).last_date ?? "");
-            set_text(text_9, get(item).age_days ?? "");
-            set_text(text_10, get(item).status);
+            set_text(text_5, get(item).commodity);
+            set_text(text_6, get(item).quote_currency ?? "");
+            set_text(text_7, get(item).source ?? "");
+            set_text(text_8, get(item).last_price ?? "");
+            set_text(text_9, get(item).last_date ?? "");
+            set_text(text_10, get(item).age_days ?? "");
+            set_text(text_11, get(item).status);
           });
           append($$anchor3, tr);
         },
@@ -49624,8 +49729,8 @@ function PricesReport($$anchor, $$props) {
       reset(div_1);
       var div_2 = sibling(div_1, 4);
       var div_3 = child(div_2);
-      var label_1 = child(div_3);
-      var select = sibling(child(label_1));
+      var label_2 = child(div_3);
+      var select = sibling(child(label_2));
       var option = child(select);
       option.value = option.__value = "manual";
       var option_1 = sibling(option);
@@ -49644,68 +49749,68 @@ function PricesReport($$anchor, $$props) {
       option_7.value = option_7.__value = "yahoo";
       reset(select);
       init_select(select);
-      reset(label_1);
-      var label_2 = sibling(label_1, 2);
-      var input_1 = sibling(child(label_2));
-      remove_input_defaults(input_1);
       reset(label_2);
       var label_3 = sibling(label_2, 2);
-      var input_2 = sibling(child(label_3));
-      remove_input_defaults(input_2);
+      var input_1 = sibling(child(label_3));
+      remove_input_defaults(input_1);
       reset(label_3);
       var label_4 = sibling(label_3, 2);
-      var input_3 = sibling(child(label_4));
-      remove_input_defaults(input_3);
+      var input_2 = sibling(child(label_4));
+      remove_input_defaults(input_2);
       reset(label_4);
+      var label_5 = sibling(label_4, 2);
+      var input_3 = sibling(child(label_5));
+      remove_input_defaults(input_3);
+      reset(label_5);
       reset(div_3);
       var node_4 = sibling(div_3, 2);
       {
         var consequent_5 = ($$anchor3) => {
           var div_4 = root_519();
-          var label_5 = child(div_4);
-          var input_4 = sibling(child(label_5));
+          var label_6 = child(div_4);
+          var input_4 = sibling(child(label_6));
           remove_input_defaults(input_4);
-          reset(label_5);
+          reset(label_6);
           reset(div_4);
           bind_value(input_4, () => get(rate), ($$value) => set(rate, $$value));
           append($$anchor3, div_4);
         };
         var consequent_6 = ($$anchor3) => {
           var div_5 = root_615();
-          var label_6 = child(div_5);
-          var textarea = sibling(child(label_6));
+          var label_7 = child(div_5);
+          var textarea = sibling(child(label_7));
           remove_textarea_child(textarea);
-          reset(label_6);
+          reset(label_7);
           reset(div_5);
           bind_value(textarea, () => get(csv), ($$value) => set(csv, $$value));
           append($$anchor3, div_5);
         };
         var consequent_7 = ($$anchor3) => {
           var div_6 = root_712();
-          var label_7 = child(div_6);
-          var textarea_1 = sibling(child(label_7));
+          var label_8 = child(div_6);
+          var textarea_1 = sibling(child(label_8));
           remove_textarea_child(textarea_1);
-          reset(label_7);
+          reset(label_8);
           reset(div_6);
           bind_value(textarea_1, () => get(manualQuotes), ($$value) => set(manualQuotes, $$value));
           append($$anchor3, div_6);
         };
         var consequent_8 = ($$anchor3) => {
           var div_7 = root_811();
-          var label_8 = child(div_7);
-          var input_5 = sibling(child(label_8));
+          var label_9 = child(div_7);
+          var input_5 = sibling(child(label_9));
           remove_input_defaults(input_5);
-          reset(label_8);
+          reset(label_9);
           reset(div_7);
           bind_value(input_5, () => get(symbol), ($$value) => set(symbol, $$value));
           append($$anchor3, div_7);
         };
         var consequent_9 = ($$anchor3) => {
           var div_8 = root_98();
-          var label_9 = child(div_8);
-          var input_6 = sibling(child(label_9));
+          var label_10 = child(div_8);
+          var input_6 = sibling(child(label_10));
           remove_input_defaults(input_6);
-          reset(label_9);
+          reset(label_10);
           reset(div_8);
           bind_value(input_6, () => get(product), ($$value) => set(product, $$value));
           append($$anchor3, div_8);
@@ -49727,8 +49832,8 @@ function PricesReport($$anchor, $$props) {
       {
         var consequent_10 = ($$anchor3) => {
           var p_1 = root_106();
-          var text_11 = only_child(p_1, true);
-          template_effect(() => set_text(text_11, get(actionError)));
+          var text_12 = only_child(p_1, true);
+          template_effect(() => set_text(text_12, get(actionError)));
           append($$anchor3, p_1);
         };
         if_block(node_5, ($$render) => {
@@ -49739,8 +49844,8 @@ function PricesReport($$anchor, $$props) {
       {
         var consequent_11 = ($$anchor3) => {
           var p_2 = root_1112();
-          var text_12 = only_child(p_2, true);
-          template_effect(() => set_text(text_12, get(actionMessage)));
+          var text_13 = only_child(p_2, true);
+          template_effect(() => set_text(text_13, get(actionMessage)));
           append($$anchor3, p_2);
         };
         if_block(node_6, ($$render) => {
@@ -49752,14 +49857,14 @@ function PricesReport($$anchor, $$props) {
         var consequent_13 = ($$anchor3) => {
           var div_10 = root_1312();
           var p_3 = child(div_10);
-          var text_13 = sibling(child(p_3));
+          var text_14 = sibling(child(p_3));
           reset(p_3);
           var node_8 = sibling(p_3, 2);
           {
             var consequent_12 = ($$anchor4) => {
               var pre = root_1212();
-              var text_14 = only_child(pre, true);
-              template_effect(() => set_text(text_14, get(stagedPreview).directive));
+              var text_15 = only_child(pre, true);
+              template_effect(() => set_text(text_15, get(stagedPreview).directive));
               append($$anchor4, pre);
             };
             if_block(node_8, ($$render) => {
@@ -49767,7 +49872,7 @@ function PricesReport($$anchor, $$props) {
             });
           }
           reset(div_10);
-          template_effect(() => set_text(text_13, ` ${get(stagedPreview).preview_id ?? ""}`));
+          template_effect(() => set_text(text_14, ` ${get(stagedPreview).preview_id ?? ""}`));
           append($$anchor3, div_10);
         };
         if_block(node_7, ($$render) => {
@@ -49775,10 +49880,114 @@ function PricesReport($$anchor, $$props) {
         });
       }
       reset(div_2);
+      var div_11 = sibling(div_2, 4);
+      var div_12 = child(div_11);
+      var label_11 = child(div_12);
+      var input_7 = sibling(child(label_11));
+      remove_input_defaults(input_7);
+      reset(label_11);
+      reset(div_12);
+      var div_13 = sibling(div_12, 2);
+      var button_4 = child(div_13);
+      var button_5 = sibling(button_4, 2);
+      reset(div_13);
+      var node_9 = sibling(div_13, 2);
+      {
+        var consequent_14 = ($$anchor3) => {
+          var p_4 = root_106();
+          var text_16 = only_child(p_4, true);
+          template_effect(() => set_text(text_16, get(batchError)));
+          append($$anchor3, p_4);
+        };
+        if_block(node_9, ($$render) => {
+          if (get(batchError)) $$render(consequent_14);
+        });
+      }
+      var node_10 = sibling(node_9, 2);
+      {
+        var consequent_15 = ($$anchor3) => {
+          var p_5 = root_1112();
+          var text_17 = only_child(p_5, true);
+          template_effect(() => set_text(text_17, get(batchMessage)));
+          append($$anchor3, p_5);
+        };
+        if_block(node_10, ($$render) => {
+          if (get(batchMessage)) $$render(consequent_15);
+        });
+      }
+      var node_11 = sibling(node_10, 2);
+      {
+        var consequent_20 = ($$anchor3) => {
+          var div_14 = root_155();
+          var p_6 = child(div_14);
+          var text_18 = sibling(child(p_6));
+          var node_12 = sibling(text_18);
+          {
+            var consequent_16 = ($$anchor4) => {
+              var text_19 = text();
+              template_effect(() => set_text(text_19, `\xB7 Target ${get(batchPreview).target ?? ""}`));
+              append($$anchor4, text_19);
+            };
+            if_block(node_12, ($$render) => {
+              if (get(batchPreview).target) $$render(consequent_16);
+            });
+          }
+          var text_20 = sibling(node_12);
+          reset(p_6);
+          var node_13 = sibling(p_6, 2);
+          {
+            var consequent_17 = ($$anchor4) => {
+              var pre_1 = root_1212();
+              var text_21 = only_child(pre_1, true);
+              template_effect(() => set_text(text_21, get(batchPreview).directive));
+              append($$anchor4, pre_1);
+            };
+            if_block(node_13, ($$render) => {
+              if (get(batchPreview).directive) $$render(consequent_17);
+            });
+          }
+          var node_14 = sibling(node_13, 2);
+          {
+            var consequent_18 = ($$anchor4) => {
+              var p_7 = root_1410();
+              var text_22 = only_child(p_7);
+              template_effect(() => set_text(text_22, `Skipped: ${get(batchPreview).skipped ?? ""}`));
+              append($$anchor4, p_7);
+            };
+            if_block(node_14, ($$render) => {
+              if (get(batchPreview).skipped) $$render(consequent_18);
+            });
+          }
+          var node_15 = sibling(node_14, 2);
+          {
+            var consequent_19 = ($$anchor4) => {
+              var p_8 = root_1410();
+              var text_23 = only_child(p_8);
+              template_effect(() => set_text(text_23, `Failed: ${get(batchPreview).failed ?? ""}`));
+              append($$anchor4, p_8);
+            };
+            if_block(node_15, ($$render) => {
+              if (get(batchPreview).failed) $$render(consequent_19);
+            });
+          }
+          reset(div_14);
+          template_effect(() => {
+            set_text(text_18, ` ${get(batchPreview).preview_id ?? ""} `);
+            set_text(text_20, ` \xB7 Count ${get(batchPreview).count ?? ""}`);
+          });
+          append($$anchor3, div_14);
+        };
+        if_block(node_11, ($$render) => {
+          if (get(batchPreview)) $$render(consequent_20);
+        });
+      }
+      reset(div_11);
       template_effect(() => {
         button_1.disabled = get(busy) !== "";
         button_2.disabled = get(busy) !== "";
         button_3.disabled = get(busy) !== "" || !get(stagedPreview);
+        button_4.disabled = get(batchBusy) !== "";
+        button_5.disabled = get(batchBusy) !== "" || !get(batchPreview) || get(batchPreview).count <= 0;
       });
       bind_select_value(select, () => get(source2), ($$value) => set(source2, $$value));
       bind_value(input_1, () => get(base2), ($$value) => set(base2, $$value));
@@ -49787,6 +49996,9 @@ function PricesReport($$anchor, $$props) {
       delegated("click", button_1, fetchPrice);
       delegated("click", button_2, previewPrice);
       delegated("click", button_3, commitPrice);
+      bind_value(input_7, () => get(batchDate), ($$value) => set(batchDate, $$value));
+      delegated("click", button_4, previewBatchUpdate);
+      delegated("click", button_5, commitBatchUpdate);
       append($$anchor2, fragment);
     };
     if_block(node, ($$render) => {
@@ -50564,7 +50776,16 @@ function Sidebar($$anchor, $$props) {
       ]
     ],
     ["", ["editor", "import", "options", "help"]],
-    ["OrangeCount", ["account", "quick-profile", "planning"]]
+    [
+      "OrangeCount",
+      [
+        "account",
+        "quick-profile",
+        "planning",
+        "prices",
+        "portfolio"
+      ]
+    ]
   ];
   const known = /* @__PURE__ */ new Set([...ROUTES, "account"]);
   const shortcuts = {

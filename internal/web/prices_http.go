@@ -144,6 +144,20 @@ func (s *Server) handlePrices(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handlePriceCommit(w, r, current)
+	case "batch-preview":
+		current := s.store.Current()
+		if current == nil || current.Graph() == nil {
+			writeAPIError(w, http.StatusServiceUnavailable, "no valid snapshot")
+			return
+		}
+		s.handlePriceBatchPreview(w, r, current)
+	case "batch-commit":
+		current := s.store.Current()
+		if current == nil || current.Graph() == nil {
+			writeAPIError(w, http.StatusServiceUnavailable, "no valid snapshot")
+			return
+		}
+		s.handlePriceBatchCommit(w, r, current)
 	default:
 		http.NotFound(w, r)
 	}

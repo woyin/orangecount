@@ -73,7 +73,11 @@ type TypedResult struct {
 // ParseStandard shares the grammar with Parse, with the standard default
 // postings source. Parse remains the compatibility entry for older callers.
 func ParseStandard(text string) (Query, error) {
-	p := queryParser{tokens: lexQuery(text, true), defaultPostings: true, inputBytes: len(text), inputText: text}
+	expanded, _, err := ExpandBQLShorthand(text)
+	if err != nil {
+		return Query{}, err
+	}
+	p := queryParser{tokens: lexQuery(expanded, true), defaultPostings: true, inputBytes: len(expanded), inputText: expanded}
 	return p.parse()
 }
 

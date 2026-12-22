@@ -56,6 +56,37 @@
     directive: string;
   }
 
+  interface BatchPreviewResponse {
+    valid?: boolean;
+    preview_id?: string;
+    token?: string;
+    snapshot_id?: string;
+    target?: string;
+    count?: number;
+    directive?: string;
+    skipped?: unknown;
+    failed?: unknown;
+  }
+
+  interface BatchCommitResponse {
+    published?: boolean;
+    snapshot_id?: string;
+    target?: string;
+    backup_path?: string;
+    backup?: string;
+    directive?: string;
+  }
+
+  interface StagedBatchPreview {
+    preview_id: string;
+    snapshot_id: string;
+    target: string;
+    count: number;
+    directive: string;
+    skipped: string;
+    failed: string;
+  }
+
   let date = "";
   let status: PriceStatusResponse | null = null;
   let loading = false;
@@ -75,6 +106,12 @@
   let actionMessage = "";
   let busy = "";
   let stagedPreview: StagedPreview | null = null;
+
+  let batchDate = "";
+  let batchError = "";
+  let batchMessage = "";
+  let batchBusy = "";
+  let batchPreview: StagedBatchPreview | null = null;
 
   function today(): string {
     return new Date().toISOString().slice(0, 10);
@@ -234,6 +271,104 @@
     }
   }
 
+  function summarizeEntries(value: unknown): string {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number") return String(value);
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) {
+      return value
+        .map((entry) => {
+          if (typeof entry === "string") return entry;
+          if (entry && typeof entry === "object") {
+            const record = entry as Record<string, unknown>;
+            const label = record.commodity ?? record.quote ?? record.base ?? record.key ?? record.id ?? "";
+            const reason = record.reason ?? record.message ?? record.error ?? record.status ?? "";
+            const text = [label, reason].filter((part) => String(part) !== "").join(": ");
+            return text !== "" ? text : JSON.stringify(entry);
+          }
+          return String(entry);
+        })
+        .join("; ");
+    }
+    if (typeof value === "object") {
+      return Object.entries(value as Record<string, unknown>)
+        .map(([key, entry]) => {
+          const text = summarizeEntries(entry);
+          return text !== "" ? key + ": " + text : key;
+        })
+        .join("; ");
+    }
+    return String(value);
+  }
+
+  function batchCount(payload: BatchPreviewResponse): number {
+    if (typeof payload.count === "number" && Number.isFinite(payload.count)) return payload.count;
+    return 0;
+  }
+
+  async function previewBatchUpdate(): Promise<void> {
+    if (batchBusy) return;
+    batchBusy = "preview";
+    batchError = "";
+    batchMessage = "";
+    try {
+      const response = await fetch("/api/v1/prices/batch-preview", {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ date: batchDate.trim() || date.trim() || today() }),
+      });
+      const result = await readPayload<BatchPreviewResponse>(response);
+      const previewID = result.preview_id || result.token || "";
+      const snapshotID = result.snapshot_id || status?.snapshot_id || "";
+      if (!previewID || !snapshotID) throw new Error("Batch preview response is missing preview_id or snapshot_id");
+      batchPreview = {
+        preview_id: previewID,
+        snapshot_id: snapshotID,
+        target: result.target || "",
+        count: batchCount(result),
+        directive: result.directive || "",
+        skipped: summarizeEntries(result.skipped),
+        failed: summarizeEntries(result.failed),
+      };
+      batchMessage = "Batch preview ready. Review the directive before committing.";
+    } catch (e) {
+      batchError = e instanceof Error ? e.message : "Batch preview failed";
+    } finally {
+      batchBusy = "";
+    }
+  }
+
+  async function commitBatchUpdate(): Promise<void> {
+    if (batchBusy) return;
+    if (!batchPreview) {
+      batchError = "Preview a batch update before committing";
+      return;
+    }
+    batchBusy = "commit";
+    batchError = "";
+    batchMessage = "";
+    try {
+      const response = await fetch("/api/v1/prices/batch-commit", {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preview_id: batchPreview.preview_id,
+          snapshot_id: batchPreview.snapshot_id,
+        }),
+      });
+      const result = await readPayload<BatchCommitResponse>(response);
+      if (result.published === false) throw new Error("Batch update could not be committed");
+      const backupPath = result.backup_path || result.backup || "";
+      batchPreview = null;
+      batchMessage = backupPath ? `Batch update committed. Backup: ${backupPath}` : "Batch update committed";
+      await loadStatus();
+    } catch (e) {
+      batchError = e instanceof Error ? e.message : "Batch commit failed";
+    } finally {
+      batchBusy = "";
+    }
+  }
+
   onMount(() => {
     void loadStatus();
   });
@@ -351,6 +486,44 @@
         <div class="preview-panel">
           <p><strong>Preview</strong> {stagedPreview.preview_id}</p>
           {#if stagedPreview.directive}<pre>{stagedPreview.directive}</pre>{/if}
+        </div>
+      {/if}
+    </div>
+
+    <h3>Batch Update (Preview -&gt; Commit)</h3>
+    <div class="state-panel price-form">
+      <div class="form-row">
+        <label>
+          Batch date
+          <input type="date" bind:value={batchDate} />
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" onclick={previewBatchUpdate} disabled={batchBusy !== ""}>Preview Batch Update</button>
+        <button
+          type="button"
+          onclick={commitBatchUpdate}
+          disabled={batchBusy !== "" || !batchPreview || batchPreview.count <= 0}
+        >Commit Batch Update</button>
+      </div>
+
+      {#if batchError}<p class="error-panel" role="alert">{batchError}</p>{/if}
+      {#if batchMessage}<p class="muted" role="status">{batchMessage}</p>{/if}
+      {#if batchPreview}
+        <div class="preview-panel">
+          <p>
+            <strong>Batch preview</strong> {batchPreview.preview_id}
+            {#if batchPreview.target} · Target {batchPreview.target}{/if}
+            · Count {batchPreview.count}
+          </p>
+          {#if batchPreview.directive}<pre>{batchPreview.directive}</pre>{/if}
+          {#if batchPreview.skipped}
+            <p class="muted">Skipped: {batchPreview.skipped}</p>
+          {/if}
+          {#if batchPreview.failed}
+            <p class="muted">Failed: {batchPreview.failed}</p>
+          {/if}
         </div>
       {/if}
     </div>

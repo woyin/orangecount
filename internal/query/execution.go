@@ -164,6 +164,11 @@ func parseTyped(text string, budget *executionBudget) (Query, error) {
 	if err := budget.step("parse"); err != nil {
 		return Query{}, err
 	}
+	expanded, _, expandErr := ExpandBQLShorthand(text)
+	if expandErr != nil {
+		return Query{}, locatedQueryError(expandErr, nil, "parse")
+	}
+	text = expanded
 	tokens := lexQuery(text, true)
 	if len(tokens) > 4096 {
 		return Query{}, typedFailure("complexity-budget-exceeded", "Query exceeds the token budget")
