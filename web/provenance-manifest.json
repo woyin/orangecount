@@ -494,10 +494,30 @@
       "upstream": null,
       "notes": "OrangeCount-authored liquidity planning report (safe-to-spend, scenarios, profile review); page layout modeled on the transplanted Fava report shells, written for the planning adapter routes."
     },
+    "web/src/fava/reports/BudgetReport.svelte": {
+      "current_kind": "original",
+      "upstream": null,
+      "notes": "OrangeCount-authored monthly/yearly budget progress and recurring transaction workbench consuming /api/v1/budget/*."
+    },
+    "web/src/fava/reports/DashboardReport.svelte": {
+      "current_kind": "original",
+      "upstream": null,
+      "notes": "OrangeCount-authored household financial dashboard (net worth trend, savings gauge, ECharts Sankey cashflow, credit cards, portfolio summary) consuming /api/v1/reports/dashboard."
+    },
     "web/src/fava/reports/PortfolioReport.svelte": {
       "current_kind": "original",
       "upstream": null,
       "notes": "OrangeCount-authored native portfolio valuation report consuming /api/v1/reports/portfolio."
+    },
+    "web/src/fava/reports/QuickEntryReport.svelte": {
+      "current_kind": "original",
+      "upstream": null,
+      "notes": "OrangeCount-authored mobile-first PWA quick entry workbench consuming /api/v1/quick-entry/*."
+    },
+    "web/src/fava/reports/ReconcileReport.svelte": {
+      "current_kind": "original",
+      "upstream": null,
+      "notes": "OrangeCount-authored drag-and-drop statement reconciliation and atomic commit workbench consuming /api/v1/reconcile/*."
     },
     "web/src/fava/reports/PricesReport.svelte": {
       "current_kind": "original",

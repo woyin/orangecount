@@ -132,6 +132,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/import/", s.handleImport)
 	mux.HandleFunc("/api/v1/prices", s.handlePrices)
 	mux.HandleFunc("/api/v1/prices/", s.handlePrices)
+	mux.HandleFunc("/api/v1/budget", s.handleBudget)
+	mux.HandleFunc("/api/v1/budget/", s.handleBudget)
+	mux.HandleFunc("/api/v1/reconcile", s.handleReconcile)
+	mux.HandleFunc("/api/v1/reconcile/", s.handleReconcile)
+	mux.HandleFunc("/api/v1/quick-entry", s.handleQuickEntry)
+	mux.HandleFunc("/api/v1/quick-entry/", s.handleQuickEntry)
 	mux.HandleFunc("/api/v1/options", s.handleOptions)
 	mux.HandleFunc("/api/v1/help", s.handleHelp)
 	mux.HandleFunc("/api/v1/reports/", s.handleReport)
@@ -145,6 +151,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/documents/", s.handleDocument)
 	mux.HandleFunc("/app.js", s.handleApp)
 	mux.HandleFunc("/app.css", s.handleStyle)
+	mux.HandleFunc("/manifest.webmanifest", s.handleWebManifest)
+	mux.HandleFunc("/sw.js", s.handleServiceWorker)
 	if s.repairLocale == "" {
 		return mux
 	}

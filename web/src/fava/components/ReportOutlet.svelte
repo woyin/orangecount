@@ -18,6 +18,10 @@
   import PlanningReport from "../reports/PlanningReport.svelte";
   import PricesReport from "../reports/PricesReport.svelte";
   import PortfolioReport from "../reports/PortfolioReport.svelte";
+  import DashboardReport from "../reports/DashboardReport.svelte";
+  import BudgetReport from "../reports/BudgetReport.svelte";
+  import ReconcileReport from "../reports/ReconcileReport.svelte";
+  import QuickEntryReport from "../reports/QuickEntryReport.svelte";
   import { notify_err } from "../notifications";
   import { pageLabel } from "../router.mjs";
   import { parseJournalReport, parseTableReport, parseTreeReport, type JournalReport as JournalReportData, type TableReport, type TreeReport as TreeReportData } from "../reports/types";
@@ -77,7 +81,7 @@
     table = null;
     journal = null;
     statistics = null;
-    if (["query", "options", "help", "diagnostics", "source", "editor", "import", "quick-profile", "planning", "prices", "portfolio"].includes(route) || !["income_statement", "balance_sheet", "trial_balance", "accounts", "journal", "holdings", "holdings_by_account", "holdings_by_currency", "holdings_by_cost_currency", "holdings_by_root_account", "holdings_by_commodity", "commodities", "events", "documents", "statistics", "errors"].includes(route)) {
+    if (["query", "options", "help", "diagnostics", "source", "editor", "import", "quick-profile", "planning", "prices", "portfolio", "dashboard", "budget", "reconcile", "quick-entry"].includes(route) || !["income_statement", "balance_sheet", "trial_balance", "accounts", "journal", "holdings", "holdings_by_account", "holdings_by_currency", "holdings_by_cost_currency", "holdings_by_root_account", "holdings_by_commodity", "commodities", "events", "documents", "statistics", "errors"].includes(route)) {
       loading = false;
       return;
     }
@@ -132,6 +136,14 @@
   <PricesReport />
 {:else if route === "portfolio"}
   <PortfolioReport />
+{:else if route === "dashboard"}
+  <DashboardReport />
+{:else if route === "budget"}
+  <BudgetReport {adapter} />
+{:else if route === "reconcile"}
+  <ReconcileReport />
+{:else if route === "quick-entry"}
+  <QuickEntryReport />
 {:else if report}
  <TreeReport {report} {locale} {operatingCurrencies} {renderCommas} {conversion} {interval} {onConversion} {onInterval} singleColumn={route === "trial_balance"} />
 {:else if journal}

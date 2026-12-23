@@ -1373,36 +1373,36 @@ var Batch = class _Batch {
    * @param {Effect} effect
    * @param {Effect | null} [root]
    */
-  is_blocked_by(effect2, root47 = null) {
+  is_blocked_by(effect2, root51 = null) {
     if (!async_mode_flag) return false;
     for (var e2 = (
       /** @type {Effect | null} */
       effect2
-    ); e2 !== null && e2 !== root47; e2 = e2.parent) {
+    ); e2 !== null && e2 !== root51; e2 = e2.parent) {
       if (this.#skips(e2)) return false;
       if ((e2.f & (BOUNDARY_EFFECT | DESTROYED)) === BOUNDARY_EFFECT && /** @type {Boundary} */
       e2.b.is_pending) {
         return false;
       }
     }
-    return e2 === root47;
+    return e2 === root51;
   }
   /**
    * Whether `root` (a boundary's `#main_effect`) exists and has no blocking pending async work in this batch's view
    * @param {Effect} root
    */
-  is_boundary_ready(root47) {
+  is_boundary_ready(root51) {
     if (!async_mode_flag) return true;
     for (var e2 = (
       /** @type {Effect | null} */
-      root47
+      root51
     ); e2 !== null; e2 = e2.parent) {
       if ((e2.f & (INERT | DESTROYED)) !== 0 || this.#skips(e2)) return false;
     }
     for (var b = first_batch; b !== null; b = b.next) {
       if (b !== this && !b.#committed) continue;
       for (const effect2 of b.#pending.keys()) {
-        if (this.is_blocked_by(effect2, root47)) {
+        if (this.is_blocked_by(effect2, root51)) {
           return false;
         }
       }
@@ -1529,11 +1529,11 @@ var Batch = class _Batch {
         this.#unlink();
         infinite_loop_guard();
       }
-      for (const root47 of this.#resolve()) {
+      for (const root51 of this.#resolve()) {
         try {
-          this.#traverse(root47, effects, render_effects);
+          this.#traverse(root51, effects, render_effects);
         } catch (e2) {
-          reset_branch(root47, true);
+          reset_branch(root51, true);
           if (!this.#is_deferred()) this.discard();
           throw e2;
         }
@@ -1682,9 +1682,9 @@ var Batch = class _Batch {
    * @param {Effect[]} effects
    * @param {Effect[]} render_effects
    */
-  #traverse(root47, effects, render_effects) {
-    root47.f ^= CLEAN;
-    var effect2 = root47.first;
+  #traverse(root51, effects, render_effects) {
+    root51.f ^= CLEAN;
+    var effect2 = root51.first;
     while (effect2 !== null) {
       var flags3 = effect2.f;
       var is_branch = (flags3 & (BRANCH_EFFECT | ROOT_EFFECT)) !== 0;
@@ -5347,22 +5347,22 @@ function from_namespace(content2, flags3, ns = "svg") {
         /** @type {DocumentFragment} */
         create_fragment_from_html(wrapped)
       );
-      var root47 = (
+      var root51 = (
         /** @type {Element} */
         get_first_child(fragment)
       );
       if (is_fragment) {
         node = create_fragment();
-        while (get_first_child(root47)) {
+        while (get_first_child(root51)) {
           append_child(
             node,
             /** @type {TemplateNode} */
-            get_first_child(root47)
+            get_first_child(root51)
           );
         }
       } else {
         node = /** @type {Element} */
-        get_first_child(root47);
+        get_first_child(root51);
       }
     }
     var clone5 = (
@@ -9600,7 +9600,11 @@ var ROUTES = Object.freeze([
   "quick-profile",
   "planning",
   "prices",
-  "portfolio"
+  "portfolio",
+  "dashboard",
+  "budget",
+  "reconcile",
+  "quick-entry"
 ]);
 var PATHS = Object.freeze({
   income_statement: "/income_statement",
@@ -9628,7 +9632,11 @@ var PATHS = Object.freeze({
   "quick-profile": "/quick-profile",
   planning: "/planning",
   prices: "/prices",
-  portfolio: "/portfolio"
+  portfolio: "/portfolio",
+  dashboard: "/dashboard",
+  budget: "/budget",
+  reconcile: "/reconcile",
+  "quick-entry": "/quick-entry"
 });
 var QUERY_KEYS = Object.freeze(["time", "account", "filter", "conversion", "interval", "path", "query_string", "r"]);
 function pathWithoutTrailingSlash(pathname) {
@@ -9715,6 +9723,10 @@ function pageLabel(route) {
     "quick-profile": "Quick Profile",
     planning: "Planning",
     prices: "Prices",
+    dashboard: "Dashboard",
+    budget: "Budget & Recurring",
+    reconcile: "Reconcile",
+    "quick-entry": "Quick Entry",
     portfolio: "Portfolio",
     account: "Account"
   };
@@ -10233,10 +10245,10 @@ function ReportChart($$anchor, $$props) {
     if (chart2().interval === "day") return date2;
     return date2.slice(0, 7);
   }
-  function collectLeaves(nodes, root47 = "") {
+  function collectLeaves(nodes, root51 = "") {
     const out3 = [];
     for (const node of nodes) {
-      const top2 = root47 || node.name.split(":")[0];
+      const top2 = root51 || node.name.split(":")[0];
       if (node.children?.length) {
         out3.push(...collectLeaves(node.children, top2));
       } else {
@@ -10253,7 +10265,7 @@ function ReportChart($$anchor, $$props) {
   function tile(items, x0, y0, w, h) {
     if (!items.length || w <= 0 || h <= 0) return [];
     if (items.length === 1) return [{ ...items[0], x: x0, y: y0, w, h }];
-    const total = items.reduce((sum, item) => sum + item.value, 0);
+    const total = items.reduce((sum2, item) => sum2 + item.value, 0);
     if (!total) return [];
     let running = 0;
     let split = 1;
@@ -10267,7 +10279,7 @@ function ReportChart($$anchor, $$props) {
     split = Math.min(Math.max(split, 1), items.length - 1);
     const head2 = items.slice(0, split);
     const tail = items.slice(split);
-    const share = head2.reduce((sum, item) => sum + item.value, 0) / total;
+    const share = head2.reduce((sum2, item) => sum2 + item.value, 0) / total;
     if (w >= h) {
       const headWidth = w * share;
       return [
@@ -10287,14 +10299,14 @@ function ReportChart($$anchor, $$props) {
   function icicleRects(nodes) {
     const rects = [];
     const rowHeight = 6;
-    function walk(list, x0, span, depth2, root47) {
-      const total = list.reduce((sum, node) => sum + Math.abs(numberValue(node.value)), 0);
+    function walk(list, x0, span, depth2, root51) {
+      const total = list.reduce((sum2, node) => sum2 + Math.abs(numberValue(node.value)), 0);
       if (!total || span <= 0) return;
       let cursor = x0;
       for (const node of list) {
         const value = Math.abs(numberValue(node.value));
         const width2 = value / total * span;
-        const top2 = root47 || node.name.split(":")[0];
+        const top2 = root51 || node.name.split(":")[0];
         if (value > 0) {
           rects.push({
             name: node.name,
@@ -10325,14 +10337,14 @@ function ReportChart($$anchor, $$props) {
   }
   function sunburstSegments(nodes) {
     const segments = [];
-    function walk(list, a0, span, depth2, root47) {
-      const total = list.reduce((sum, node) => sum + Math.abs(numberValue(node.value)), 0);
+    function walk(list, a0, span, depth2, root51) {
+      const total = list.reduce((sum2, node) => sum2 + Math.abs(numberValue(node.value)), 0);
       if (!total || span <= 0) return;
       let cursor = a0;
       for (const node of list) {
         const value = Math.abs(numberValue(node.value));
         const angle = value / total * span;
-        const top2 = root47 || node.name.split(":")[0];
+        const top2 = root51 || node.name.split(":")[0];
         if (value > 0) {
           segments.push({
             name: node.name,
@@ -12284,16 +12296,16 @@ function determinant(rows, rank, rowStart, rowMask, colMask, detCache) {
   while (rowMask & 1 << subRowStart) {
     subRowStart++;
   }
-  var sum = 0;
+  var sum2 = 0;
   for (var j = 0, colLocalIdx = 0; j < fullRank; j++) {
     var colTag = 1 << j;
     if (!(colTag & colMask)) {
-      sum += (colLocalIdx % 2 ? -1 : 1) * rows[rowStart][j] * determinant(rows, rank - 1, subRowStart, subRowMask, colMask | colTag, detCache);
+      sum2 += (colLocalIdx % 2 ? -1 : 1) * rows[rowStart][j] * determinant(rows, rank - 1, subRowStart, subRowMask, colMask | colTag, detCache);
       colLocalIdx++;
     }
   }
-  detCache[cacheKey] = sum;
-  return sum;
+  detCache[cacheKey] = sum2;
+  return sum2;
 }
 function buildTransformer(src, dest) {
   var mA = [
@@ -12523,15 +12535,15 @@ var GestureMgr = (function() {
   function GestureMgr2() {
     this._track = [];
   }
-  GestureMgr2.prototype.recognize = function(event2, target2, root47) {
-    this._doTrack(event2, target2, root47);
+  GestureMgr2.prototype.recognize = function(event2, target2, root51) {
+    this._doTrack(event2, target2, root51);
     return this._recognize(event2);
   };
   GestureMgr2.prototype.clear = function() {
     this._track.length = 0;
     return this;
   };
-  GestureMgr2.prototype._doTrack = function(event2, target2, root47) {
+  GestureMgr2.prototype._doTrack = function(event2, target2, root51) {
     var touches = event2.touches;
     if (!touches) {
       return;
@@ -12544,7 +12556,7 @@ var GestureMgr = (function() {
     };
     for (var i2 = 0, len2 = touches.length; i2 < len2; i2++) {
       var touch = touches[i2];
-      var pos = clientToLocal(root47, touch, {});
+      var pos = clientToLocal(root51, touch, {});
       trackItem.points.push([pos.zrX, pos.zrY]);
       trackItem.touches.push(touch);
     }
@@ -18439,6 +18451,7 @@ var version = "6.1.0";
 // node_modules/echarts/lib/util/number.js
 var RADIAN_EPSILON = 1e-4;
 var TO_FIXED_SUPPORTED_PRECISION_MAX = 20;
+var DEFAULT_PRECISION_FOR_ROUNDING_ERROR = 14;
 function _trim(str) {
   return str.replace(/^\s+|\s+$/g, "");
 }
@@ -18513,6 +18526,9 @@ function parsePositionSizeOption(option, percentBase, percentOffset) {
     return parseFloat(option);
   }
   return option == null ? NaN : +option;
+}
+function isPositionSizeOptionPercent(option) {
+  return isString(option) && isOptionStringPercent(option);
 }
 function isOptionStringPercent(option) {
   return !!_trim(option).match(/%$/);
@@ -18591,15 +18607,15 @@ function getPercentWithPrecision(valueList, idx, precision) {
   return seats[idx] || 0;
 }
 function getPercentSeats(valueList, precision) {
-  var sum = reduce(valueList, function(acc, val) {
+  var sum2 = reduce(valueList, function(acc, val) {
     return acc + (isNaN(val) ? 0 : val);
   }, 0);
-  if (sum === 0) {
+  if (sum2 === 0) {
     return [];
   }
   var digits = mathPow2(10, precision);
   var votesPerQuota = map(valueList, function(val) {
-    return (isNaN(val) ? 0 : val) / sum * digits * 100;
+    return (isNaN(val) ? 0 : val) / sum2 * digits * 100;
   });
   var targetSeats = digits * 100;
   var seats = map(votesPerQuota, function(votes) {
@@ -18630,8 +18646,8 @@ function getPercentSeats(valueList, precision) {
 }
 function addSafe(val0, val1) {
   var maxPrecision = mathMax2(getPrecision(val0), getPrecision(val1));
-  var sum = val0 + val1;
-  return maxPrecision > TO_FIXED_SUPPORTED_PRECISION_MAX ? sum : round(sum, maxPrecision);
+  var sum2 = val0 + val1;
+  return maxPrecision > TO_FIXED_SUPPORTED_PRECISION_MAX ? sum2 : round(sum2, maxPrecision);
 }
 var MAX_SAFE_INTEGER2 = mathPow2(2, 53) - 1;
 function remRadian(radian) {
@@ -19236,6 +19252,18 @@ function getTooltipRenderMode(renderModeOption) {
   } else {
     return renderModeOption || "html";
   }
+}
+function groupData(array, getKey) {
+  var buckets2 = createHashMap();
+  var keys2 = [];
+  each2(array, function(item) {
+    var key2 = getKey(item);
+    (buckets2.get(key2) || (keys2.push(key2), buckets2.set(key2, []))).push(item);
+  });
+  return {
+    keys: keys2,
+    buckets: buckets2
+  };
 }
 function interpolateRawValues(data, precision, sourceValue, targetValue, percent) {
   var isAutoPrecision = precision == null || precision === "auto";
@@ -22888,6 +22916,7 @@ var SOURCE_FORMAT_TYPED_ARRAY = "typedArray";
 var SOURCE_FORMAT_UNKNOWN = "unknown";
 var SERIES_LAYOUT_BY_COLUMN = "column";
 var SERIES_LAYOUT_BY_ROW = "row";
+var ROAM_ACTION_TYPE_SUFFIX = "Roam";
 
 // node_modules/echarts/lib/core/ExtensionAPI.js
 var availableMethods = [
@@ -24313,10 +24342,10 @@ function smoothBezier(points2, smooth, isLoop, constraint) {
     scale(v, v, smooth);
     var d0 = distance(point, prevPoint);
     var d1 = distance(point, nextPoint);
-    var sum = d0 + d1;
-    if (sum !== 0) {
-      d0 /= sum;
-      d1 /= sum;
+    var sum2 = d0 + d1;
+    if (sum2 !== 0) {
+      d0 /= sum2;
+      d1 /= sum2;
     }
     scale(v1, v, -d0);
     scale(v2, v, d1);
@@ -25918,6 +25947,30 @@ function setLabelValueAnimation(label, labelStatesModels, value, getDefaultText)
     obj.statesModels = labelStatesModels;
   }
 }
+function animateLabelValue(textEl, dataIndex, data, animatableModel, labelFetcher) {
+  var labelInnerStore = labelInner(textEl);
+  if (!labelInnerStore.valueAnimation || labelInnerStore.prevValue === labelInnerStore.value) {
+    return;
+  }
+  var defaultInterpolatedText = labelInnerStore.defaultInterpolatedText;
+  var currValue = retrieve2(labelInnerStore.interpolatedValue, labelInnerStore.prevValue);
+  var targetValue = labelInnerStore.value;
+  function during(percent) {
+    var interpolated = interpolateRawValues(data, labelInnerStore.precision, currValue, targetValue, percent);
+    labelInnerStore.interpolatedValue = percent === 1 ? null : interpolated;
+    var labelText = getLabelText({
+      labelDataIndex: dataIndex,
+      labelFetcher,
+      defaultText: defaultInterpolatedText ? defaultInterpolatedText(interpolated) : interpolated + ""
+    }, labelInnerStore.statesModels, interpolated);
+    setLabelText(textEl, labelText);
+  }
+  textEl.percent = 0;
+  (labelInnerStore.prevValue == null ? initProps : updateProps)(textEl, {
+    // percent is used to prevent animation from being aborted #15916
+    percent: 1
+  }, animatableModel, dataIndex, null, during);
+}
 var LabelMarginType = {
   minMargin: 1,
   textMargin: 2
@@ -27140,9 +27193,9 @@ function getViewRectAndCenterForCircleLayout(seriesModel, api) {
   });
   var boxLayoutParams = seriesModel.getBoxLayoutParams();
   var viewRect2;
-  var center2;
+  var center3;
   if (layoutRef.type === BoxLayoutReferenceType.point) {
-    center2 = layoutRef.refPoint;
+    center3 = layoutRef.refPoint;
     viewRect2 = getLayoutRect(boxLayoutParams, {
       width: api.getWidth(),
       height: api.getHeight()
@@ -27151,15 +27204,15 @@ function getViewRectAndCenterForCircleLayout(seriesModel, api) {
     var centerOption = seriesModel.get("center");
     var centerOptionArr = isArray(centerOption) ? centerOption : [centerOption, centerOption];
     viewRect2 = getLayoutRect(boxLayoutParams, layoutRef.refContainer);
-    center2 = layoutRef.boxCoordFrom === BOX_COORD_SYS_COORD_FROM_PROP_COORD2 ? layoutRef.refPoint : [parsePercent2(centerOptionArr[0], viewRect2.width) + viewRect2.x, parsePercent2(centerOptionArr[1], viewRect2.height) + viewRect2.y];
+    center3 = layoutRef.boxCoordFrom === BOX_COORD_SYS_COORD_FROM_PROP_COORD2 ? layoutRef.refPoint : [parsePercent2(centerOptionArr[0], viewRect2.width) + viewRect2.x, parsePercent2(centerOptionArr[1], viewRect2.height) + viewRect2.y];
   }
   return {
     viewRect: viewRect2,
-    center: center2
+    center: center3
   };
 }
 function getCircleLayout(seriesModel, api) {
-  var _a3 = getViewRectAndCenterForCircleLayout(seriesModel, api), viewRect2 = _a3.viewRect, center2 = _a3.center;
+  var _a3 = getViewRectAndCenterForCircleLayout(seriesModel, api), viewRect2 = _a3.viewRect, center3 = _a3.center;
   var radius = seriesModel.get("radius");
   if (!isArray(radius)) {
     radius = [0, radius];
@@ -27170,8 +27223,8 @@ function getCircleLayout(seriesModel, api) {
   var r0 = parsePercent2(radius[0], size / 2);
   var r2 = parsePercent2(radius[1], size / 2);
   return {
-    cx: center2[0],
-    cy: center2[1],
+    cx: center3[0],
+    cy: center3[1],
     r0,
     r: r2,
     viewRect: viewRect2
@@ -29290,8 +29343,8 @@ function calculateStack(stackInfoList) {
     var isStackedByIndex = targetStackInfo.isStackedByIndex;
     var stackStrategy = targetStackInfo.seriesModel.get("stackStrategy") || "samesign";
     targetData.modify(dims, function(v0, v1, dataIndex) {
-      var sum = targetData.get(targetStackInfo.stackedDimension, dataIndex);
-      if (isNaN(sum)) {
+      var sum2 = targetData.get(targetStackInfo.stackedDimension, dataIndex);
+      if (isNaN(sum2)) {
         return resultNaN;
       }
       var byValue;
@@ -29309,14 +29362,14 @@ function calculateStack(stackInfoList) {
         }
         if (stackedDataRawIndex >= 0) {
           var val = stackInfo.data.getByRawIndex(stackInfo.stackResultDimension, stackedDataRawIndex);
-          if (stackStrategy === "all" || stackStrategy === "positive" && val > 0 || stackStrategy === "negative" && val < 0 || stackStrategy === "samesign" && sum >= 0 && val > 0 || stackStrategy === "samesign" && sum <= 0 && val < 0) {
-            sum = addSafe(sum, val);
+          if (stackStrategy === "all" || stackStrategy === "positive" && val > 0 || stackStrategy === "negative" && val < 0 || stackStrategy === "samesign" && sum2 >= 0 && val > 0 || stackStrategy === "samesign" && sum2 <= 0 && val < 0) {
+            sum2 = addSafe(sum2, val);
             stackedOver = val;
             break;
           }
         }
       }
-      resultVal[0] = sum;
+      resultVal[0] = sum2;
       resultVal[1] = stackedOver;
       return resultVal;
     });
@@ -30764,16 +30817,16 @@ var DataStore = (
     };
     DataStore2.prototype.getSum = function(dim) {
       var dimData = this._chunks[dim];
-      var sum = 0;
+      var sum2 = 0;
       if (dimData) {
         for (var i2 = 0, len2 = this.count(); i2 < len2; i2++) {
           var value = this.get(dim, i2);
           if (!isNaN(value)) {
-            sum += value;
+            sum2 += value;
           }
         }
       }
-      return sum;
+      return sum2;
     };
     DataStore2.prototype.getMedian = function(dim) {
       var dimDataArray = [];
@@ -34090,7 +34143,7 @@ function isClipPathChanged(clipPaths, prevClipPaths) {
 function parseInt10(val) {
   return parseInt(val, 10);
 }
-function getSize(root47, whIdx, opts2) {
+function getSize(root51, whIdx, opts2) {
   var wh = ["width", "height"][whIdx];
   var cwh = ["clientWidth", "clientHeight"][whIdx];
   var plt = ["paddingLeft", "paddingTop"][whIdx];
@@ -34098,8 +34151,8 @@ function getSize(root47, whIdx, opts2) {
   if (opts2[wh] != null && opts2[wh] !== "auto") {
     return parseFloat(opts2[wh]);
   }
-  var stl = document.defaultView.getComputedStyle(root47);
-  return (root47[cwh] || parseInt10(stl[wh]) || parseInt10(root47.style[wh])) - (parseInt10(stl[plt]) || 0) - (parseInt10(stl[prb]) || 0) || 0;
+  var stl = document.defaultView.getComputedStyle(root51);
+  return (root51[cwh] || parseInt10(stl[wh]) || parseInt10(root51.style[wh])) - (parseInt10(stl[plt]) || 0) - (parseInt10(stl[prb]) || 0) || 0;
 }
 
 // node_modules/zrender/lib/canvas/dashStyle.js
@@ -35083,14 +35136,14 @@ var ECharts = (
       var defaultUseDirtyRect = false;
       _this[EC_UPDATE_CYCLE_VERSION_KEY] = 1;
       if (true) {
-        var root47 = (
+        var root51 = (
           /* eslint-disable-next-line */
           env_default.hasGlobalWindow ? window : global
         );
-        if (root47) {
-          defaultRenderer = retrieve2(root47.__ECHARTS__DEFAULT__RENDERER__, defaultRenderer);
-          defaultCoarsePointer = retrieve2(root47.__ECHARTS__DEFAULT__COARSE_POINTER, defaultCoarsePointer);
-          defaultUseDirtyRect = retrieve2(root47.__ECHARTS__DEFAULT__USE_DIRTY_RECT__, defaultUseDirtyRect);
+        if (root51) {
+          defaultRenderer = retrieve2(root51.__ECHARTS__DEFAULT__RENDERER__, defaultRenderer);
+          defaultCoarsePointer = retrieve2(root51.__ECHARTS__DEFAULT__COARSE_POINTER, defaultCoarsePointer);
+          defaultUseDirtyRect = retrieve2(root51.__ECHARTS__DEFAULT__USE_DIRTY_RECT__, defaultUseDirtyRect);
         }
       }
       if (opts2.ssr) {
@@ -40709,15 +40762,15 @@ var Region = (
     function Region2(name3) {
       this.name = name3;
     }
-    Region2.prototype.setCenter = function(center2) {
-      this._center = center2;
+    Region2.prototype.setCenter = function(center3) {
+      this._center = center3;
     };
     Region2.prototype.getCenter = function() {
-      var center2 = this._center;
-      if (!center2) {
-        center2 = this._center = this.calcCenter();
+      var center3 = this._center;
+      if (!center3) {
+        center3 = this._center = this.calcCenter();
       }
-      return center2;
+      return center3;
     };
     return Region2;
   })()
@@ -40874,7 +40927,7 @@ var GeoSVGRegion = (
     GeoSVGRegion2.prototype.calcCenter = function() {
       var el = this._elOnlyForCalculate;
       var rect = el.getBoundingRect();
-      var center2 = [rect.x + rect.width / 2, rect.y + rect.height / 2];
+      var center3 = [rect.x + rect.width / 2, rect.y + rect.height / 2];
       var mat = identity(TMP_TRANSFORM);
       var target2 = el;
       while (target2 && !target2.isGeoSVGGraphicRoot) {
@@ -40882,8 +40935,8 @@ var GeoSVGRegion = (
         target2 = target2.parent;
       }
       invert(mat, mat);
-      applyTransform(center2, center2, mat);
-      return center2;
+      applyTransform(center3, center3, mat);
+      return center3;
     };
     return GeoSVGRegion2;
   })(Region)
@@ -44294,22 +44347,22 @@ function pointsLayout(seriesType2, forceStoreInTypedArray) {
 // node_modules/echarts/lib/processor/dataSample.js
 var samplers = {
   average: function(frame) {
-    var sum = 0;
+    var sum2 = 0;
     var count2 = 0;
     for (var i2 = 0; i2 < frame.length; i2++) {
       if (!isNaN(frame[i2])) {
-        sum += frame[i2];
+        sum2 += frame[i2];
         count2++;
       }
     }
-    return count2 === 0 ? NaN : sum / count2;
+    return count2 === 0 ? NaN : sum2 / count2;
   },
   sum: function(frame) {
-    var sum = 0;
+    var sum2 = 0;
     for (var i2 = 0; i2 < frame.length; i2++) {
-      sum += frame[i2] || 0;
+      sum2 += frame[i2] || 0;
     }
-    return sum;
+    return sum2;
   },
   max: function(frame) {
     var max3 = -Infinity;
@@ -47727,8 +47780,8 @@ function pieLayout(ecModel, api) {
     data.each(valueDim, function(value) {
       !isNaN(value) && validDataCount++;
     });
-    var sum = data.getSum(valueDim);
-    var unitRadian = Math.PI / (sum || validDataCount) * 2;
+    var sum2 = data.getSum(valueDim);
+    var unitRadian = Math.PI / (sum2 || validDataCount) * 2;
     var clockwise = seriesModel.get("clockwise");
     var roseType = seriesModel.get("roseType");
     var stillShowZeroSum = seriesModel.get("stillShowZeroSum");
@@ -47771,7 +47824,7 @@ function pieLayout(ecModel, api) {
         return;
       }
       if (roseType !== "area") {
-        angle = sum === 0 && stillShowZeroSum ? unitRadian : value * unitRadian;
+        angle = sum2 === 0 && stillShowZeroSum ? unitRadian : value * unitRadian;
       } else {
         angle = angleRange / validDataCount;
       }
@@ -50649,17 +50702,243 @@ function viewCoordSysCopyBoundingRect(out3, viewCoordSys) {
 function viewCoordSysCopyViewRect(out3, viewCoordSys) {
   return boundingRectCopy(out3 || boundingRectCreate(), inner8(viewCoordSys).viewRect);
 }
+function viewCoordSysCopyTrans(out3, viewCoordSys, transKind) {
+  return copyTransform(out3 || transformableCreate(), inner8(viewCoordSys).trans[transKind]);
+}
+function viewCoordSysIsInputReady(viewInner) {
+  return !!(viewInner.dataRect && viewInner.viewRect);
+}
+function calcOverallTransFromSyncBackEl(out3, viewInner, syncBackEl, syncBackType) {
+  if (syncBackType === VIEW_COORD_SYS_TRANS_ROAM) {
+    calcOverallTrans(out3, viewInner.trans[VIEW_COORD_SYS_TRANS_RAW], syncBackEl);
+  } else {
+    copyTransform(out3, syncBackEl);
+  }
+}
+function calcRoamTransFromOverallTrans(out3, viewInner, overallTrans) {
+  transformableGetLocalTransform(overallTrans, tmpMtRTO);
+  mul2(tmpMtRTO, tmpMtRTO, viewInner.mtRawInv);
+  decomposeTransform(out3, tmpMtRTO);
+}
 var tmpMtRTO = create2();
+function viewCoordSysSetRoamOptionFromModel(viewCoordSys, hostModel) {
+  var viewInner = inner8(viewCoordSys);
+  viewInner.centerOption = hostModel.getShallow("center");
+  var zoomLimit = viewInner.zoomLimit = hostModel.getShallow("scaleLimit");
+  var zoomOption = hostModel.getShallow("zoom");
+  viewInner.zoom = clampByZoomLimit(zoomOption || 1, zoomLimit) || 1;
+  if (viewCoordSysIsInputReady(viewInner)) {
+    viewCoordSysUpdateTransform(viewInner);
+  }
+}
+function viewCoordSysSetBoundingRect(viewCoordSys, x, y, width, height) {
+  var viewInner = inner8(viewCoordSys);
+  viewInner.dataRect = new BoundingRect_default(x, y, width, height);
+  if (viewCoordSysIsInputReady(viewInner)) {
+    viewCoordSysUpdateTransform(viewInner);
+  }
+}
+function viewCoordSysSetViewRect(viewCoordSys, x, y, width, height) {
+  var viewInner = inner8(viewCoordSys);
+  viewInner.viewRect = new BoundingRect_default(x, y, width, height);
+  if (viewCoordSysIsInputReady(viewInner)) {
+    viewCoordSysUpdateTransform(viewInner);
+  }
+}
+function viewCoordSysUpdateTransform(viewInner) {
+  viewCoordSysUpdateRawTrans(viewInner);
+  viewCoordSysUpdateRoamTrans(viewInner);
+  viewCoordSysUpdateOverallTrans(viewInner);
+}
+function viewCoordSysUpdateRawTrans(viewInner) {
+  var dataRect = viewInner.dataRect;
+  var viewRect2 = viewInner.viewRect;
+  var rawTrans = viewInner.trans[VIEW_COORD_SYS_TRANS_RAW];
+  var invertY = viewInner.invertY;
+  if (invertY) {
+    dataRect = boundingRectCopy(tmpRectURT, dataRect);
+    dataRect.y = -dataRect.y - dataRect.height;
+  }
+  boundingRectCalculateTransform(tmpMtURT, dataRect, viewRect2);
+  decomposeTransform(rawTrans, tmpMtURT);
+  if (invertY) {
+    rawTrans.scaleY = -rawTrans.scaleY;
+  }
+  var mtRaw = transformableGetLocalTransform(rawTrans, viewInner.mtRaw);
+  invert(viewInner.mtRawInv, mtRaw);
+}
 var tmpMtURT = create2();
 var tmpRectURT = boundingRectCreate();
+function viewCoordSysUpdateRoamTrans(viewInner) {
+  var viewRectCenter = viewCoordSysGetViewRectCenter(viewInner);
+  var roamViewCenter = parseCenterOption(tmpCenterURT, viewInner, viewInner.centerOption) ? applyTransform(tmpCenterURT, tmpCenterURT, viewInner.mtRaw) : viewRectCenter;
+  var zoom = viewInner.zoom;
+  var roamTrans = viewInner.trans[VIEW_COORD_SYS_TRANS_ROAM];
+  roamTrans.x = viewRectCenter[0] - zoom * roamViewCenter[0];
+  roamTrans.y = viewRectCenter[1] - zoom * roamViewCenter[1];
+  roamTrans.scaleX = roamTrans.scaleY = zoom;
+}
+var tmpCenterURT = [];
+function viewCoordSysUpdateOverallTrans(viewInner) {
+  var trans = viewInner.trans;
+  var roamTrans = trans[VIEW_COORD_SYS_TRANS_ROAM];
+  var rawTrans = trans[VIEW_COORD_SYS_TRANS_RAW];
+  var overallTrans = trans[VIEW_COORD_SYS_TRANS_OVERALL];
+  calcOverallTrans(overallTrans, rawTrans, roamTrans);
+  var mtOverall = transformableGetLocalTransform(overallTrans, viewInner.mtOverall);
+  var mtOverallInv = invert(viewInner.mtOverallInv, mtOverall);
+  legacyCopyOverallTrans(viewInner, overallTrans, mtOverall, mtOverallInv);
+  legacyCopyOverallTrans(viewInner.lgGeo, overallTrans, mtOverall, mtOverallInv);
+}
+function legacyCopyOverallTrans(target2, overallTrans, mtOverall, mtOverallInv) {
+  if (target2) {
+    copyTransform(target2, overallTrans);
+    copy2(target2.transform || (target2.transform = []), mtOverall);
+    copy2(target2.invTransform || (target2.invTransform = []), mtOverallInv);
+  }
+}
+function calcOverallTrans(out3, rawTrans, roamTrans) {
+  transformableGetLocalTransform(rawTrans, tmpMtCOT1);
+  transformableGetLocalTransform(roamTrans, tmpMtCOT2);
+  mul2(tmpMtCOT2, tmpMtCOT2, tmpMtCOT1);
+  decomposeTransform(out3, tmpMtCOT2);
+}
 var tmpMtCOT1 = create2();
 var tmpMtCOT2 = create2();
 function getCoordSys(finder) {
   var seriesModel = finder.seriesModel;
   return seriesModel ? seriesModel.coordinateSystem : null;
 }
+function viewCoordSysGetViewRectCenter(viewInner) {
+  var viewRect2 = viewInner.viewRect;
+  tmpViewRectCenter[0] = viewRect2.x + viewRect2.width / 2;
+  tmpViewRectCenter[1] = viewRect2.y + viewRect2.height / 2;
+  return tmpViewRectCenter;
+}
+var tmpViewRectCenter = [];
+function applyViewCoordSysTransToElement(syncBackEl, syncBackType, viewCoordSys, animatableModel) {
+  var viewInner = inner8(viewCoordSys);
+  viewInner.syncBackEl = syncBackEl;
+  viewInner.syncBackType = syncBackType;
+  if (!animatableModel) {
+    viewCoordSysCopyTrans(syncBackEl, viewCoordSys, syncBackType);
+    syncBackEl.dirty();
+  } else {
+    updateProps(syncBackEl, viewCoordSysCopyTrans(null, viewCoordSys, syncBackType), animatableModel);
+  }
+}
+function viewCoordSysSyncBack(viewCoordSys, hostModel, otherModelsToSync, payload) {
+  var viewInner = inner8(viewCoordSys);
+  var syncBackEl = viewInner.syncBackEl;
+  if (syncBackEl) {
+    if (true) {
+      assert(viewInner.syncBackType != null);
+    }
+    syncBackEl.stopAnimation();
+    calcOverallTransFromSyncBackEl(tmpTransSB1, viewInner, syncBackEl, viewInner.syncBackType);
+  } else {
+    copyTransform(tmpTransSB1, viewInner.trans[VIEW_COORD_SYS_TRANS_OVERALL]);
+  }
+  calcRoamTransFromOverallTrans(tmpTransSB2, viewInner, tmpTransSB1);
+  payload ? applyRoamPayloadToOverallTrans(tmpTransSB1, tmpTransSB2, viewInner, payload) : copyTransform(tmpTransSB1, tmpTransSB2);
+  calcRoamTransFromOverallTrans(tmpTransSB1, viewInner, tmpTransSB1);
+  syncBackToRoamOptionFromRoamTrans(viewInner, hostModel, otherModelsToSync, tmpTransSB1);
+}
 var tmpTransSB1 = transformableCreate();
 var tmpTransSB2 = transformableCreate();
+function ownRoamModelCoordSysUpdateInAction(payload, hostModel, otherModelsToSync) {
+  var viewCoordSys = getOwnRoamViewCoordSys(hostModel);
+  if (viewCoordSys) {
+    viewCoordSysSyncBack(viewCoordSys, hostModel, otherModelsToSync, payload);
+    viewCoordSysSetRoamOptionFromModel(viewCoordSys, hostModel);
+  }
+}
+function getOwnRoamViewCoordSys(hostModel) {
+  return hostModel.__ownRoamView ? hostModel.__ownRoamView() : null;
+}
+function ownRoamViewUpdateDirectlyInAction(payload, componentOrSeries, ecModel, api) {
+  ecModel.setUpdatePayload(payloadDisableAnimation(payload));
+  var componentOrSeriesView = getViewOfComponentOrSeries(api, componentOrSeries);
+  if (componentOrSeriesView && componentOrSeriesView.__updateOnOwnRoam) {
+    componentOrSeriesView.__updateOnOwnRoam(payload, componentOrSeries, api);
+  }
+}
+function applyRoamPayloadToOverallTrans(targetOverallTrans, roamTrans, viewInner, payload) {
+  if (payload.dx != null && payload.dy != null) {
+    targetOverallTrans.x += payload.dx;
+    targetOverallTrans.y += payload.dy;
+  }
+  var deltaZoom = payload.zoom;
+  if (deltaZoom != null) {
+    var oldZoom = getZoomFromRoamTrans(roamTrans);
+    var newZoom = clampByZoomLimit(oldZoom * deltaZoom, viewInner.zoomLimit);
+    var deltaZoom2 = newZoom / oldZoom;
+    targetOverallTrans.x -= (payload.originX - targetOverallTrans.x) * (deltaZoom2 - 1);
+    targetOverallTrans.y -= (payload.originY - targetOverallTrans.y) * (deltaZoom2 - 1);
+    targetOverallTrans.scaleX *= deltaZoom2;
+    targetOverallTrans.scaleY *= deltaZoom2;
+  }
+}
+function getZoomFromRoamTrans(trans) {
+  if (true) {
+    assert(mathAbs2(trans.scaleX - trans.scaleY) < 1e-5);
+  }
+  return trans.scaleX;
+}
+function parseCenterOption(out3, viewInner, centerOption) {
+  if (true) {
+    assert(viewCoordSysIsInputReady(viewInner));
+  }
+  var dataRect = viewInner.dataRect;
+  if (!centerOption) {
+    return false;
+  }
+  var lgCt = viewInner.lgCt;
+  if (lgCt) {
+    set2(out3, parsePercent2(centerOption[0], lgCt.w), parsePercent2(centerOption[1], lgCt.h));
+  } else if (dataRect) {
+    set2(out3, parsePercent2(centerOption[0], dataRect.width, dataRect.x), parsePercent2(centerOption[1], dataRect.height, dataRect.y));
+  }
+  return true;
+}
+function invertBackToCenterOption(viewInner, center3) {
+  var lastCenterOption = viewInner.centerOption;
+  var dataRect = viewInner.dataRect;
+  if (true) {
+    assert(center3 && dataRect);
+  }
+  return !lastCenterOption || viewInner.lgCt ? center3.slice() : [invertToPercentPerCenterDim(0, center3, lastCenterOption, dataRect), invertToPercentPerCenterDim(1, center3, lastCenterOption, dataRect)];
+}
+function invertToPercentPerCenterDim(dimIdx, center3, lastCenterOption, dataRect) {
+  return lastCenterOption && dataRect && dataRect[WH2[dimIdx]] && isPositionSizeOptionPercent(lastCenterOption[dimIdx]) ? (center3[dimIdx] - dataRect[XY2[dimIdx]]) / dataRect[WH2[dimIdx]] * 100 + "%" : center3[dimIdx];
+}
+function useLegacyViewCoordSysCenterBase(ecModel, api) {
+  return api && ecModel && ecModel.getShallow("legacyViewCoordSysCenterBase") ? {
+    w: api.getWidth(),
+    h: api.getHeight()
+  } : null;
+}
+function syncBackToRoamOptionFromRoamTrans(viewInner, hostModel, otherModelsToSync, roamTrans) {
+  var viewRectCenter = viewCoordSysGetViewRectCenter(viewInner);
+  var zoom = getZoomFromRoamTrans(roamTrans);
+  var notZoomNearZero = mathAbs2(zoom) > 1e-6;
+  tmpCenterITR[0] = notZoomNearZero ? (viewRectCenter[0] - roamTrans.x) / zoom : viewRectCenter[0];
+  tmpCenterITR[1] = notZoomNearZero ? (viewRectCenter[1] - roamTrans.y) / zoom : viewRectCenter[1];
+  applyTransform(tmpCenterITR, tmpCenterITR, viewInner.mtRawInv);
+  var centerOption = invertBackToCenterOption(viewInner, tmpCenterITR);
+  syncBackRoamOptionToRoamHostModel(hostModel, centerOption, zoom);
+  each2(otherModelsToSync, function(otherModel) {
+    if (otherModel !== hostModel) {
+      syncBackRoamOptionToRoamHostModel(otherModel, centerOption.slice(), zoom);
+    }
+  });
+}
+var tmpCenterITR = [];
+function syncBackRoamOptionToRoamHostModel(hostModel, center3, zoom) {
+  var option = hostModel.option;
+  option.center = center3;
+  option.zoom = zoom;
+}
 function clampByZoomLimit(zoom, zoomLimit) {
   if (zoomLimit) {
     var zoomMin = zoomLimit.min || 0;
@@ -50667,6 +50946,100 @@ function clampByZoomLimit(zoom, zoomLimit) {
     zoom = Math.max(Math.min(zoomMax, zoom), zoomMin);
   }
   return zoom;
+}
+var View_default = View;
+
+// node_modules/echarts/lib/component/helper/roamHelper.js
+function updateRoamControllerSimply(componentOrSeries, api, controller, isInSelf, clipRect, extraOnRoam, roamTypeDefault, geoBackwardCompat) {
+  var coordSys = getOwnRoamViewCoordSys(componentOrSeries);
+  if (!coordSys) {
+    controller.disable();
+    return;
+  }
+  controller.enable(
+    // NOTE:
+    //  If roamTypeDefault is null/undefined, roamType will be set as true.
+    // PENDING:
+    //  In MapSeries case, it has long been retrieving `roam` option from the first MapSeries
+    //  that are not filtered out by a legend. But that requires `roam: true` to be set in all
+    //  MapSeries option, otherwise if a legend hides the `roam: true` MapSeries, the map can
+    //  not be roamed unexpectedly.
+    retrieve2(componentOrSeries.get("roam"), roamTypeDefault),
+    {
+      api,
+      zInfo: {
+        component: componentOrSeries
+      },
+      triggerInfo: {
+        roamTrigger: componentOrSeries.get("roamTrigger"),
+        isInSelf,
+        isInClip: function(e2, x, y) {
+          return !clipRect || clipRect.contain(x, y);
+        }
+      }
+    }
+  );
+  function dispatchAction2(extra) {
+    var mainType = componentOrSeries.mainType;
+    var payload = payloadDisableAnimation(defaults({
+      type: makeViewCoordSysActionType(mainType, componentOrSeries.subType, ROAM_ACTION_TYPE_SUFFIX)
+    }, extra));
+    if (geoBackwardCompat) {
+      payload.componentType = mainType;
+    }
+    payload[mainType + "Id"] = componentOrSeries.id;
+    api.dispatchAction(payload);
+  }
+  controller.off("pan").off("zoom").on("pan", function(event2) {
+    extraOnRoam && extraOnRoam("pan");
+    dispatchAction2({
+      dx: event2.dx,
+      dy: event2.dy
+    });
+  }).on("zoom", function(event2) {
+    extraOnRoam && extraOnRoam("zoom");
+    dispatchAction2({
+      zoom: event2.scale,
+      originX: event2.originX,
+      originY: event2.originY
+    });
+  });
+}
+function createIsInSelfByPointerCheckerEl(pointerCheckerEl) {
+  return function(e2, x, y) {
+    tmpRectCII.copy(pointerCheckerEl.getBoundingRect());
+    tmpRectCII.applyTransform(pointerCheckerEl.getComputedTransform());
+    return tmpRectCII.contain(x, y);
+  };
+}
+var tmpRectCII = new BoundingRect_default(0, 0, 0, 0);
+function registerRoamActionSimply(registers, mainType, subType) {
+  var actionType = makeViewCoordSysActionType(mainType, subType, ROAM_ACTION_TYPE_SUFFIX);
+  registers.registerAction({
+    type: actionType,
+    event: actionType,
+    // If `mainType` is a coord sys, 'update:' should be 'updateTransform' to
+    // broadcast the update. But currently there is no such case required.
+    // If 'updateTransform' is used, the owner of VIEW_COORD_SYS update firstly
+    // in the action handler as follows, and then series and components laid
+    // out on this VIEW_COORD_SYS update in `View['updateTransform']`.
+    update: "none"
+  }, function(payload, ecModel, api) {
+    ecModel.eachComponent(makeQueryConditionKindA(payload, mainType, subType), function(componentOrSeries) {
+      ownRoamModelCoordSysUpdateInAction(payload, componentOrSeries);
+      ownRoamViewUpdateDirectlyInAction(payload, componentOrSeries, ecModel, api);
+    });
+  });
+}
+function makeViewCoordSysActionType(mainType, subType, suffix) {
+  return (mainType !== COMPONENT_MAIN_TYPE_SERIES ? mainType : subType === "map" ? "geo" : subType) + suffix;
+}
+function createViewCoordSysSimply(componentOrSeries, api, x, y, width, height, viewRect2) {
+  var viewCoordSys = new View_default(null, useLegacyViewCoordSysCenterBase(componentOrSeries.ecModel, api));
+  viewCoordSysSetBoundingRect(viewCoordSys, x, y, width, height);
+  viewRect2 ? viewCoordSysSetViewRect(viewCoordSys, viewRect2.x, viewRect2.y, viewRect2.width, viewRect2.height) : viewCoordSysSetViewRect(viewCoordSys, x, y, width, height);
+  viewCoordSysSetRoamOptionFromModel(viewCoordSys, componentOrSeries);
+  return viewCoordSys;
 }
 
 // node_modules/echarts/lib/data/helper/linkSeriesData.js
@@ -50994,18 +51367,18 @@ var Tree_default = Tree;
 // node_modules/echarts/lib/chart/helper/treeHelper.js
 function retrieveTargetInfo(payload, validPayloadTypes, seriesModel) {
   if (payload && indexOf(validPayloadTypes, payload.type) >= 0) {
-    var root47 = seriesModel.getData().tree.root;
+    var root51 = seriesModel.getData().tree.root;
     var targetNode = payload.targetNode;
     if (isString(targetNode)) {
-      targetNode = root47.getNodeById(targetNode);
+      targetNode = root51.getNodeById(targetNode);
     }
-    if (targetNode && root47.contains(targetNode)) {
+    if (targetNode && root51.contains(targetNode)) {
       return {
         node: targetNode
       };
     }
     var targetNodeId = payload.targetNodeId;
-    if (targetNodeId != null && (targetNode = root47.getNodeById(targetNodeId))) {
+    if (targetNodeId != null && (targetNode = root51.getNodeById(targetNodeId))) {
       return {
         node: targetNode
       };
@@ -51098,11 +51471,11 @@ var TreemapSeriesModel = (
       return _this;
     }
     TreemapSeriesModel2.prototype.getInitialData = function(option, ecModel) {
-      var root47 = {
+      var root51 = {
         name: option.name,
         children: option.data
       };
-      completeTreeValue(root47);
+      completeTreeValue(root51);
       var levels = option.levels || [];
       var designatedVisualItemStyle = this.designatedVisualItemStyle = {};
       var designatedVisualModel = new Model_default({
@@ -51112,7 +51485,7 @@ var TreemapSeriesModel = (
       var levelModels = map(levels || [], function(levelDefine) {
         return new Model_default(levelDefine, designatedVisualModel, ecModel);
       }, this);
-      var tree = Tree_default.createTree(root47, this, beforeLink);
+      var tree = Tree_default.createTree(root51, this, beforeLink);
       function beforeLink(nodeData) {
         nodeData.wrapMethod("getItemModel", function(model, idx) {
           var node = tree.getNodeByDataIndex(idx);
@@ -51163,9 +51536,9 @@ var TreemapSeriesModel = (
     };
     TreemapSeriesModel2.prototype.resetViewRoot = function(viewRoot) {
       viewRoot ? this._viewRoot = viewRoot : viewRoot = this._viewRoot;
-      var root47 = this.getRawData().tree.root;
-      if (!viewRoot || viewRoot !== root47 && !root47.contains(viewRoot)) {
-        this._viewRoot = root47;
+      var root51 = this.getRawData().tree.root;
+      if (!viewRoot || viewRoot !== root51 && !root51.contains(viewRoot)) {
+        this._viewRoot = root51;
       }
     };
     TreemapSeriesModel2.prototype.enableAriaDecal = function() {
@@ -51295,19 +51668,19 @@ var TreemapSeriesModel = (
   })(Series_default)
 );
 function completeTreeValue(dataNode) {
-  var sum = 0;
+  var sum2 = 0;
   each2(dataNode.children, function(child2) {
     completeTreeValue(child2);
     var childValue = child2.value;
     isArray(childValue) && (childValue = childValue[0]);
-    sum += childValue;
+    sum2 += childValue;
   });
   var thisValue = dataNode.value;
   if (isArray(thisValue)) {
     thisValue = thisValue[0];
   }
   if (thisValue == null || isNaN(thisValue)) {
-    thisValue = sum;
+    thisValue = sum2;
   }
   if (thisValue < 0) {
     thisValue = 0;
@@ -51706,22 +52079,22 @@ function initChildren(node, nodeModel, totalArea, options, hideChildren, depth2)
   }, true);
   return viewChildren;
 }
-function filterByThreshold(nodeModel, totalArea, sum, orderBy, orderedChildren) {
+function filterByThreshold(nodeModel, totalArea, sum2, orderBy, orderedChildren) {
   if (!orderBy) {
-    return sum;
+    return sum2;
   }
   var visibleMin = nodeModel.get("visibleMin");
   var len2 = orderedChildren.length;
   var deletePoint = len2;
   for (var i2 = len2 - 1; i2 >= 0; i2--) {
     var value = orderedChildren[orderBy === "asc" ? len2 - i2 - 1 : i2].getValue();
-    if (value / sum * totalArea < visibleMin) {
+    if (value / sum2 * totalArea < visibleMin) {
       deletePoint = i2;
-      sum -= value;
+      sum2 -= value;
     }
   }
   orderBy === "asc" ? orderedChildren.splice(0, len2 - deletePoint) : orderedChildren.splice(deletePoint, len2 - deletePoint);
-  return sum;
+  return sum2;
 }
 function sort2(viewChildren, orderBy) {
   if (orderBy) {
@@ -51733,9 +52106,9 @@ function sort2(viewChildren, orderBy) {
   return viewChildren;
 }
 function statistic(nodeModel, children, orderBy) {
-  var sum = 0;
+  var sum2 = 0;
   for (var i2 = 0, len2 = children.length; i2 < len2; i2++) {
-    sum += children[i2].getValue();
+    sum2 += children[i2].getValue();
   }
   var dimension = nodeModel.get("visualDimension");
   var dataExtent;
@@ -51753,7 +52126,7 @@ function statistic(nodeModel, children, orderBy) {
     });
   }
   return {
-    sum,
+    sum: sum2,
     dataExtent
   };
 }
@@ -51809,16 +52182,16 @@ function estimateRootSize(seriesModel, targetInfo, viewRoot, containerSize) {
   var viewArea = containerWidth * containerHeight;
   var area = viewArea * seriesModel.option.zoomToNodeRatio;
   while (parent2 = currNode.parentNode) {
-    var sum = 0;
+    var sum2 = 0;
     var siblings = parent2.children;
     for (var i2 = 0, len2 = siblings.length; i2 < len2; i2++) {
-      sum += siblings[i2].getValue();
+      sum2 += siblings[i2].getValue();
     }
     var currNodeValue = currNode.getValue();
     if (currNodeValue === 0) {
       return defaultSize;
     }
-    area *= sum / currNodeValue;
+    area *= sum2 / currNodeValue;
     var parentModel = parent2.getModel();
     var borderWidth = parentModel.get(PATH_BORDER_WIDTH);
     var upperHeight = Math.max(borderWidth, getUpperLabelHeight(parentModel));
@@ -52163,11 +52536,11 @@ var TreemapView = (
     };
     TreemapView2.prototype._onPan = function(e2) {
       if (this._state !== "animating" && (Math.abs(e2.dx) > DRAG_THRESHOLD || Math.abs(e2.dy) > DRAG_THRESHOLD)) {
-        var root47 = this.seriesModel.getData().tree.root;
-        if (!root47) {
+        var root51 = this.seriesModel.getData().tree.root;
+        if (!root51) {
           return;
         }
-        var rootLayout = root47.getLayout();
+        var rootLayout = root51.getLayout();
         if (!rootLayout) {
           return;
         }
@@ -52190,11 +52563,11 @@ var TreemapView = (
       var zoomDelta = e2.scale;
       var seriesModel = this.seriesModel;
       if (this._state !== "animating") {
-        var root47 = seriesModel.getData().tree.root;
-        if (!root47) {
+        var root51 = seriesModel.getData().tree.root;
+        if (!root51) {
           return;
         }
-        var rootLayout = root47.getLayout();
+        var rootLayout = root51.getLayout();
         if (!rootLayout) {
           return;
         }
@@ -52964,12 +53337,12 @@ var treemapVisual_default = {
   seriesType: "treemap",
   reset: function(seriesModel) {
     var tree = seriesModel.getData().tree;
-    var root47 = tree.root;
-    if (root47.isRemoved()) {
+    var root51 = tree.root;
+    if (root51.isRemoved()) {
       return;
     }
     travelTree(
-      root47,
+      root51,
       // Visual should calculate from tree root but not view root.
       {},
       seriesModel.getViewRoot().getAncestors(),
@@ -53097,6 +53470,451 @@ function install6(registers) {
   registers.registerVisual(treemapVisual_default);
   registers.registerLayout(treemapLayout_default);
   installTreemapAction(registers);
+}
+
+// node_modules/echarts/lib/data/Graph.js
+function generateNodeKey(id) {
+  return "_EC_" + id;
+}
+var Graph = (
+  /** @class */
+  (function() {
+    function Graph2(directed) {
+      this.type = "graph";
+      this.nodes = [];
+      this.edges = [];
+      this._nodesMap = {};
+      this._edgesMap = {};
+      this._directed = directed || false;
+    }
+    Graph2.prototype.isDirected = function() {
+      return this._directed;
+    };
+    ;
+    Graph2.prototype.addNode = function(id, dataIndex) {
+      id = id == null ? "" + dataIndex : "" + id;
+      var nodesMap = this._nodesMap;
+      if (nodesMap[generateNodeKey(id)]) {
+        if (true) {
+          console.error("Graph nodes have duplicate name or id");
+        }
+        return;
+      }
+      var node = new GraphNode(id, dataIndex);
+      node.hostGraph = this;
+      this.nodes.push(node);
+      nodesMap[generateNodeKey(id)] = node;
+      return node;
+    };
+    ;
+    Graph2.prototype.getNodeByIndex = function(dataIndex) {
+      var rawIdx = this.data.getRawIndex(dataIndex);
+      return this.nodes[rawIdx];
+    };
+    ;
+    Graph2.prototype.getNodeById = function(id) {
+      return this._nodesMap[generateNodeKey(id)];
+    };
+    ;
+    Graph2.prototype.addEdge = function(n1, n2, dataIndex) {
+      var nodesMap = this._nodesMap;
+      var edgesMap = this._edgesMap;
+      if (isNumber(n1)) {
+        n1 = this.nodes[n1];
+      }
+      if (isNumber(n2)) {
+        n2 = this.nodes[n2];
+      }
+      if (!(n1 instanceof GraphNode)) {
+        n1 = nodesMap[generateNodeKey(n1)];
+      }
+      if (!(n2 instanceof GraphNode)) {
+        n2 = nodesMap[generateNodeKey(n2)];
+      }
+      if (!n1 || !n2) {
+        return;
+      }
+      var key2 = n1.id + "-" + n2.id;
+      var edge = new GraphEdge(n1, n2, dataIndex);
+      edge.hostGraph = this;
+      if (this._directed) {
+        n1.outEdges.push(edge);
+        n2.inEdges.push(edge);
+      }
+      n1.edges.push(edge);
+      if (n1 !== n2) {
+        n2.edges.push(edge);
+      }
+      this.edges.push(edge);
+      edgesMap[key2] = edge;
+      return edge;
+    };
+    ;
+    Graph2.prototype.getEdgeByIndex = function(dataIndex) {
+      var rawIdx = this.edgeData.getRawIndex(dataIndex);
+      return this.edges[rawIdx];
+    };
+    ;
+    Graph2.prototype.getEdge = function(n1, n2) {
+      if (n1 instanceof GraphNode) {
+        n1 = n1.id;
+      }
+      if (n2 instanceof GraphNode) {
+        n2 = n2.id;
+      }
+      var edgesMap = this._edgesMap;
+      if (this._directed) {
+        return edgesMap[n1 + "-" + n2];
+      } else {
+        return edgesMap[n1 + "-" + n2] || edgesMap[n2 + "-" + n1];
+      }
+    };
+    ;
+    Graph2.prototype.eachNode = function(cb, context) {
+      var nodes = this.nodes;
+      var len2 = nodes.length;
+      for (var i2 = 0; i2 < len2; i2++) {
+        if (nodes[i2].dataIndex >= 0) {
+          cb.call(context, nodes[i2], i2);
+        }
+      }
+    };
+    ;
+    Graph2.prototype.eachEdge = function(cb, context) {
+      var edges = this.edges;
+      var len2 = edges.length;
+      for (var i2 = 0; i2 < len2; i2++) {
+        if (edges[i2].dataIndex >= 0 && edges[i2].node1.dataIndex >= 0 && edges[i2].node2.dataIndex >= 0) {
+          cb.call(context, edges[i2], i2);
+        }
+      }
+    };
+    ;
+    Graph2.prototype.breadthFirstTraverse = function(cb, startNode, direction, context) {
+      if (!(startNode instanceof GraphNode)) {
+        startNode = this._nodesMap[generateNodeKey(startNode)];
+      }
+      if (!startNode) {
+        return;
+      }
+      var edgeType = direction === "out" ? "outEdges" : direction === "in" ? "inEdges" : "edges";
+      for (var i2 = 0; i2 < this.nodes.length; i2++) {
+        this.nodes[i2].__visited = false;
+      }
+      if (cb.call(context, startNode, null)) {
+        return;
+      }
+      var queue = [startNode];
+      while (queue.length) {
+        var currentNode = queue.shift();
+        var edges = currentNode[edgeType];
+        for (var i2 = 0; i2 < edges.length; i2++) {
+          var e2 = edges[i2];
+          var otherNode = e2.node1 === currentNode ? e2.node2 : e2.node1;
+          if (!otherNode.__visited) {
+            if (cb.call(context, otherNode, currentNode)) {
+              return;
+            }
+            queue.push(otherNode);
+            otherNode.__visited = true;
+          }
+        }
+      }
+    };
+    ;
+    Graph2.prototype.update = function() {
+      var data = this.data;
+      var edgeData = this.edgeData;
+      var nodes = this.nodes;
+      var edges = this.edges;
+      for (var i2 = 0, len2 = nodes.length; i2 < len2; i2++) {
+        nodes[i2].dataIndex = -1;
+      }
+      for (var i2 = 0, len2 = data.count(); i2 < len2; i2++) {
+        nodes[data.getRawIndex(i2)].dataIndex = i2;
+      }
+      edgeData.filterSelf(function(idx) {
+        var edge = edges[edgeData.getRawIndex(idx)];
+        return edge.node1.dataIndex >= 0 && edge.node2.dataIndex >= 0;
+      });
+      for (var i2 = 0, len2 = edges.length; i2 < len2; i2++) {
+        edges[i2].dataIndex = -1;
+      }
+      for (var i2 = 0, len2 = edgeData.count(); i2 < len2; i2++) {
+        edges[edgeData.getRawIndex(i2)].dataIndex = i2;
+      }
+    };
+    ;
+    Graph2.prototype.clone = function() {
+      var graph = new Graph2(this._directed);
+      var nodes = this.nodes;
+      var edges = this.edges;
+      for (var i2 = 0; i2 < nodes.length; i2++) {
+        graph.addNode(nodes[i2].id, nodes[i2].dataIndex);
+      }
+      for (var i2 = 0; i2 < edges.length; i2++) {
+        var e2 = edges[i2];
+        graph.addEdge(e2.node1.id, e2.node2.id, e2.dataIndex);
+      }
+      return graph;
+    };
+    ;
+    return Graph2;
+  })()
+);
+var GraphNode = (
+  /** @class */
+  (function() {
+    function GraphNode2(id, dataIndex) {
+      this.inEdges = [];
+      this.outEdges = [];
+      this.edges = [];
+      this.dataIndex = -1;
+      this.id = id == null ? "" : id;
+      this.dataIndex = dataIndex == null ? -1 : dataIndex;
+    }
+    GraphNode2.prototype.degree = function() {
+      return this.edges.length;
+    };
+    GraphNode2.prototype.inDegree = function() {
+      return this.inEdges.length;
+    };
+    GraphNode2.prototype.outDegree = function() {
+      return this.outEdges.length;
+    };
+    GraphNode2.prototype.getModel = function(path) {
+      if (this.dataIndex < 0) {
+        return;
+      }
+      var graph = this.hostGraph;
+      var itemModel = graph.data.getItemModel(this.dataIndex);
+      return itemModel.getModel(path);
+    };
+    GraphNode2.prototype.getAdjacentDataIndices = function() {
+      var dataIndices = {
+        edge: [],
+        node: []
+      };
+      for (var i2 = 0; i2 < this.edges.length; i2++) {
+        var adjacentEdge = this.edges[i2];
+        if (adjacentEdge.dataIndex < 0) {
+          continue;
+        }
+        dataIndices.edge.push(adjacentEdge.dataIndex);
+        dataIndices.node.push(adjacentEdge.node1.dataIndex, adjacentEdge.node2.dataIndex);
+      }
+      return dataIndices;
+    };
+    GraphNode2.prototype.getTrajectoryDataIndices = function() {
+      var connectedEdgesMap = createHashMap();
+      var connectedNodesMap = createHashMap();
+      for (var i2 = 0, len2 = this.edges.length; i2 < len2; i2++) {
+        var adjacentEdge = this.edges[i2];
+        if (adjacentEdge.dataIndex < 0) {
+          continue;
+        }
+        connectedEdgesMap.set(adjacentEdge.dataIndex, true);
+        var sourceNodesQueue = [adjacentEdge.node1];
+        var targetNodesQueue = [adjacentEdge.node2];
+        var nodeIteratorIndex = 0;
+        while (nodeIteratorIndex < sourceNodesQueue.length) {
+          var sourceNode = sourceNodesQueue[nodeIteratorIndex];
+          nodeIteratorIndex++;
+          connectedNodesMap.set(sourceNode.dataIndex, true);
+          var sourceNodeInEdges = sourceNode.inEdges;
+          for (var j = 0, len_1 = sourceNodeInEdges.length, inEdge = void 0, inEdgeDataIndex = void 0; j < len_1; j++) {
+            inEdge = sourceNodeInEdges[j];
+            inEdgeDataIndex = inEdge.dataIndex;
+            if (inEdgeDataIndex >= 0 && !connectedEdgesMap.hasKey(inEdgeDataIndex)) {
+              connectedEdgesMap.set(inEdgeDataIndex, true);
+              sourceNodesQueue.push(inEdge.node1);
+            }
+          }
+        }
+        nodeIteratorIndex = 0;
+        while (nodeIteratorIndex < targetNodesQueue.length) {
+          var targetNode = targetNodesQueue[nodeIteratorIndex];
+          nodeIteratorIndex++;
+          connectedNodesMap.set(targetNode.dataIndex, true);
+          var targetNodeOutEdges = targetNode.outEdges;
+          for (var j = 0, len_2 = targetNodeOutEdges.length, outEdge = void 0, outEdgeDataIndex = void 0; j < len_2; j++) {
+            outEdge = targetNodeOutEdges[j];
+            outEdgeDataIndex = outEdge.dataIndex;
+            if (outEdgeDataIndex >= 0 && !connectedEdgesMap.hasKey(outEdgeDataIndex)) {
+              connectedEdgesMap.set(outEdgeDataIndex, true);
+              targetNodesQueue.push(outEdge.node2);
+            }
+          }
+        }
+      }
+      return {
+        edge: connectedEdgesMap.keys(),
+        node: connectedNodesMap.keys()
+      };
+    };
+    return GraphNode2;
+  })()
+);
+var GraphEdge = (
+  /** @class */
+  (function() {
+    function GraphEdge2(n1, n2, dataIndex) {
+      this.dataIndex = -1;
+      this.node1 = n1;
+      this.node2 = n2;
+      this.dataIndex = dataIndex == null ? -1 : dataIndex;
+    }
+    GraphEdge2.prototype.getModel = function(path) {
+      if (this.dataIndex < 0) {
+        return;
+      }
+      var graph = this.hostGraph;
+      var itemModel = graph.edgeData.getItemModel(this.dataIndex);
+      return itemModel.getModel(path);
+    };
+    GraphEdge2.prototype.getAdjacentDataIndices = function() {
+      return {
+        edge: [this.dataIndex],
+        node: [this.node1.dataIndex, this.node2.dataIndex]
+      };
+    };
+    GraphEdge2.prototype.getTrajectoryDataIndices = function() {
+      var connectedEdgesMap = createHashMap();
+      var connectedNodesMap = createHashMap();
+      connectedEdgesMap.set(this.dataIndex, true);
+      var sourceNodes = [this.node1];
+      var targetNodes = [this.node2];
+      var nodeIteratorIndex = 0;
+      while (nodeIteratorIndex < sourceNodes.length) {
+        var sourceNode = sourceNodes[nodeIteratorIndex];
+        nodeIteratorIndex++;
+        connectedNodesMap.set(sourceNode.dataIndex, true);
+        var sourceNodeInEdges = sourceNode.inEdges;
+        for (var j = 0, len2 = sourceNodeInEdges.length, inEdge = void 0, inEdgeDataIndex = void 0; j < len2; j++) {
+          inEdge = sourceNode.inEdges[j];
+          inEdgeDataIndex = inEdge.dataIndex;
+          if (inEdgeDataIndex >= 0 && !connectedEdgesMap.hasKey(inEdgeDataIndex)) {
+            connectedEdgesMap.set(inEdgeDataIndex, true);
+            sourceNodes.push(inEdge.node1);
+          }
+        }
+      }
+      nodeIteratorIndex = 0;
+      while (nodeIteratorIndex < targetNodes.length) {
+        var targetNode = targetNodes[nodeIteratorIndex];
+        nodeIteratorIndex++;
+        connectedNodesMap.set(targetNode.dataIndex, true);
+        var targetNodeOutEdges = targetNode.outEdges;
+        for (var j = 0, len2 = targetNodeOutEdges.length, outEdge = void 0, outEdgeDataIndex = void 0; j < len2; j++) {
+          outEdge = targetNode.outEdges[j];
+          outEdgeDataIndex = outEdge.dataIndex;
+          if (outEdgeDataIndex >= 0 && !connectedEdgesMap.hasKey(outEdgeDataIndex)) {
+            connectedEdgesMap.set(outEdgeDataIndex, true);
+            targetNodes.push(outEdge.node2);
+          }
+        }
+      }
+      return {
+        edge: connectedEdgesMap.keys(),
+        node: connectedNodesMap.keys()
+      };
+    };
+    return GraphEdge2;
+  })()
+);
+function createGraphDataProxyMixin(hostName, dataName) {
+  return {
+    /**
+     * @param Default 'value'. can be 'a', 'b', 'c', 'd', 'e'.
+     */
+    getValue: function(dimension) {
+      var data = this[hostName][dataName];
+      return data.getStore().get(data.getDimensionIndex(dimension || "value"), this.dataIndex);
+    },
+    // TODO: TYPE stricter type.
+    setVisual: function(key2, value) {
+      this.dataIndex >= 0 && this[hostName][dataName].setItemVisual(this.dataIndex, key2, value);
+    },
+    getVisual: function(key2) {
+      return this[hostName][dataName].getItemVisual(this.dataIndex, key2);
+    },
+    setLayout: function(layout2, merge2) {
+      this.dataIndex >= 0 && this[hostName][dataName].setItemLayout(this.dataIndex, layout2, merge2);
+    },
+    getLayout: function() {
+      return this[hostName][dataName].getItemLayout(this.dataIndex);
+    },
+    getGraphicEl: function() {
+      return this[hostName][dataName].getItemGraphicEl(this.dataIndex);
+    },
+    getRawIndex: function() {
+      return this[hostName][dataName].getRawIndex(this.dataIndex);
+    }
+  };
+}
+mixin(GraphNode, createGraphDataProxyMixin("hostGraph", "data"));
+mixin(GraphEdge, createGraphDataProxyMixin("hostGraph", "edgeData"));
+var Graph_default = Graph;
+
+// node_modules/echarts/lib/chart/helper/createGraphFromNodeEdge.js
+function createGraphFromNodeEdge(nodes, edges, seriesModel, directed, beforeLink) {
+  var graph = new Graph_default(directed);
+  for (var i2 = 0; i2 < nodes.length; i2++) {
+    graph.addNode(retrieve(
+      // Id, name, dataIndex
+      nodes[i2].id,
+      nodes[i2].name,
+      i2
+    ), i2);
+  }
+  var linkNameList = [];
+  var validEdges = [];
+  var linkCount = 0;
+  for (var i2 = 0; i2 < edges.length; i2++) {
+    var link2 = edges[i2];
+    var source2 = link2.source;
+    var target2 = link2.target;
+    if (graph.addEdge(source2, target2, linkCount)) {
+      validEdges.push(link2);
+      linkNameList.push(retrieve(convertOptionIdName(link2.id, null), source2 + " > " + target2));
+      linkCount++;
+    }
+  }
+  var coordSys = seriesModel.get("coordinateSystem");
+  var nodeData;
+  if (coordSys === "cartesian2d" || coordSys === "polar" || coordSys === "matrix") {
+    nodeData = createSeriesData_default(nodes, seriesModel);
+  } else {
+    var coordSysCtor = CoordinateSystem_default.get(coordSys);
+    var coordDimensions = coordSysCtor ? coordSysCtor.dimensions || [] : [];
+    if (indexOf(coordDimensions, "value") < 0) {
+      coordDimensions.concat(["value"]);
+    }
+    var dimensions = prepareSeriesDataSchema(nodes, {
+      coordDimensions,
+      encodeDefine: seriesModel.getEncode()
+    }).dimensions;
+    nodeData = new SeriesData_default(dimensions, seriesModel);
+    nodeData.initData(nodes);
+  }
+  var edgeData = new SeriesData_default(["value"], seriesModel);
+  edgeData.initData(validEdges, linkNameList);
+  beforeLink && beforeLink(nodeData, edgeData);
+  linkSeriesData_default({
+    mainData: nodeData,
+    struct: graph,
+    structAttr: "graph",
+    datas: {
+      node: nodeData,
+      edge: edgeData
+    },
+    datasAttr: {
+      node: "data",
+      edge: "edgeData"
+    }
+  });
+  graph.update();
+  return graph;
 }
 
 // node_modules/echarts/lib/chart/helper/LinePath.js
@@ -53644,6 +54462,709 @@ function lineNeedsDraw(pts) {
   return pts && !isPointNaN(pts[0]) && !isPointNaN(pts[1]);
 }
 var LineDraw_default = LineDraw;
+
+// node_modules/echarts/lib/chart/gauge/PointerPath.js
+var PointerShape = (
+  /** @class */
+  /* @__PURE__ */ (function() {
+    function PointerShape2() {
+      this.angle = 0;
+      this.width = 10;
+      this.r = 10;
+      this.x = 0;
+      this.y = 0;
+    }
+    return PointerShape2;
+  })()
+);
+var PointerPath = (
+  /** @class */
+  (function(_super) {
+    __extends(PointerPath2, _super);
+    function PointerPath2(opts2) {
+      var _this = _super.call(this, opts2) || this;
+      _this.type = "pointer";
+      return _this;
+    }
+    PointerPath2.prototype.getDefaultShape = function() {
+      return new PointerShape();
+    };
+    PointerPath2.prototype.buildPath = function(ctx, shape) {
+      var mathCos5 = Math.cos;
+      var mathSin5 = Math.sin;
+      var r2 = shape.r;
+      var width = shape.width;
+      var angle = shape.angle;
+      var x = shape.x - mathCos5(angle) * width * (width >= r2 / 3 ? 1 : 2);
+      var y = shape.y - mathSin5(angle) * width * (width >= r2 / 3 ? 1 : 2);
+      angle = shape.angle - Math.PI / 2;
+      ctx.moveTo(x, y);
+      ctx.lineTo(shape.x + mathCos5(angle) * width, shape.y + mathSin5(angle) * width);
+      ctx.lineTo(shape.x + mathCos5(shape.angle) * r2, shape.y + mathSin5(shape.angle) * r2);
+      ctx.lineTo(shape.x - mathCos5(angle) * width, shape.y - mathSin5(angle) * width);
+      ctx.lineTo(x, y);
+    };
+    return PointerPath2;
+  })(Path_default)
+);
+var PointerPath_default = PointerPath;
+
+// node_modules/echarts/lib/chart/gauge/GaugeView.js
+function parsePosition(seriesModel, api) {
+  var center3 = seriesModel.get("center");
+  var width = api.getWidth();
+  var height = api.getHeight();
+  var size = Math.min(width, height);
+  var cx = parsePercent2(center3[0], api.getWidth());
+  var cy = parsePercent2(center3[1], api.getHeight());
+  var r2 = parsePercent2(seriesModel.get("radius"), size / 2);
+  return {
+    cx,
+    cy,
+    r: r2
+  };
+}
+function formatLabel(value, labelFormatter) {
+  var label = value == null ? "" : value + "";
+  if (labelFormatter) {
+    if (isString(labelFormatter)) {
+      label = labelFormatter.replace("{value}", label);
+    } else if (isFunction(labelFormatter)) {
+      label = labelFormatter(value);
+    }
+  }
+  return label;
+}
+var GaugeView = (
+  /** @class */
+  (function(_super) {
+    __extends(GaugeView2, _super);
+    function GaugeView2() {
+      var _this = _super !== null && _super.apply(this, arguments) || this;
+      _this.type = GaugeView2.type;
+      return _this;
+    }
+    GaugeView2.prototype.render = function(seriesModel, ecModel, api) {
+      this.group.removeAll();
+      var colorList = seriesModel.get(["axisLine", "lineStyle", "color"]);
+      var posInfo = parsePosition(seriesModel, api);
+      this._renderMain(seriesModel, ecModel, api, colorList, posInfo);
+      this._data = seriesModel.getData();
+    };
+    GaugeView2.prototype.dispose = function() {
+    };
+    GaugeView2.prototype._renderMain = function(seriesModel, ecModel, api, colorList, posInfo) {
+      var group = this.group;
+      var clockwise = seriesModel.get("clockwise");
+      var startAngle = -seriesModel.get("startAngle") / 180 * Math.PI;
+      var endAngle = -seriesModel.get("endAngle") / 180 * Math.PI;
+      var axisLineModel = seriesModel.getModel("axisLine");
+      var roundCap = axisLineModel.get("roundCap");
+      var MainPath = roundCap ? sausage_default : Sector_default;
+      var showAxis = axisLineModel.get("show");
+      var lineStyleModel = axisLineModel.getModel("lineStyle");
+      var axisLineWidth = lineStyleModel.get("width");
+      var angles = [startAngle, endAngle];
+      normalizeArcAngles(angles, !clockwise);
+      startAngle = angles[0];
+      endAngle = angles[1];
+      var angleRangeSpan = endAngle - startAngle;
+      var prevEndAngle = startAngle;
+      var sectors = [];
+      for (var i2 = 0; showAxis && i2 < colorList.length; i2++) {
+        var percent = Math.min(Math.max(colorList[i2][0], 0), 1);
+        endAngle = startAngle + angleRangeSpan * percent;
+        var sector = new MainPath({
+          shape: {
+            startAngle: prevEndAngle,
+            endAngle,
+            cx: posInfo.cx,
+            cy: posInfo.cy,
+            clockwise,
+            r0: posInfo.r - axisLineWidth,
+            r: posInfo.r
+          },
+          silent: true
+        });
+        sector.setStyle({
+          fill: colorList[i2][1]
+        });
+        sector.setStyle(lineStyleModel.getLineStyle(
+          // Because we use sector to simulate arc
+          // so the properties for stroking are useless
+          ["color", "width"]
+        ));
+        sectors.push(sector);
+        prevEndAngle = endAngle;
+      }
+      sectors.reverse();
+      each2(sectors, function(sector2) {
+        return group.add(sector2);
+      });
+      var getColor = function(percent2) {
+        if (percent2 <= 0) {
+          return colorList[0][1];
+        }
+        var i3;
+        for (i3 = 0; i3 < colorList.length; i3++) {
+          if (colorList[i3][0] >= percent2 && (i3 === 0 ? 0 : colorList[i3 - 1][0]) < percent2) {
+            return colorList[i3][1];
+          }
+        }
+        return colorList[i3 - 1][1];
+      };
+      this._renderTicks(seriesModel, ecModel, api, getColor, posInfo, startAngle, endAngle, clockwise, axisLineWidth);
+      this._renderTitleAndDetail(seriesModel, ecModel, api, getColor, posInfo);
+      this._renderAnchor(seriesModel, posInfo);
+      this._renderPointer(seriesModel, ecModel, api, getColor, posInfo, startAngle, endAngle, clockwise, axisLineWidth);
+    };
+    GaugeView2.prototype._renderTicks = function(seriesModel, ecModel, api, getColor, posInfo, startAngle, endAngle, clockwise, axisLineWidth) {
+      var group = this.group;
+      var cx = posInfo.cx;
+      var cy = posInfo.cy;
+      var r2 = posInfo.r;
+      var minVal = +seriesModel.get("min");
+      var maxVal = +seriesModel.get("max");
+      var splitLineModel = seriesModel.getModel("splitLine");
+      var tickModel = seriesModel.getModel("axisTick");
+      var labelModel = seriesModel.getModel("axisLabel");
+      var splitNumber = seriesModel.get("splitNumber");
+      var subSplitNumber = tickModel.get("splitNumber");
+      var splitLineLen = parsePercent2(splitLineModel.get("length"), r2);
+      var tickLen = parsePercent2(tickModel.get("length"), r2);
+      var angle = startAngle;
+      var step = (endAngle - startAngle) / splitNumber;
+      var subStep = step / subSplitNumber;
+      var splitLineStyle = splitLineModel.getModel("lineStyle").getLineStyle();
+      var tickLineStyle = tickModel.getModel("lineStyle").getLineStyle();
+      var splitLineDistance = splitLineModel.get("distance");
+      var unitX;
+      var unitY;
+      for (var i2 = 0; i2 <= splitNumber; i2++) {
+        unitX = Math.cos(angle);
+        unitY = Math.sin(angle);
+        if (splitLineModel.get("show")) {
+          var distance2 = splitLineDistance ? splitLineDistance + axisLineWidth : axisLineWidth;
+          var splitLine2 = new Line_default({
+            shape: {
+              x1: unitX * (r2 - distance2) + cx,
+              y1: unitY * (r2 - distance2) + cy,
+              x2: unitX * (r2 - splitLineLen - distance2) + cx,
+              y2: unitY * (r2 - splitLineLen - distance2) + cy
+            },
+            style: splitLineStyle,
+            silent: true
+          });
+          if (splitLineStyle.stroke === "auto") {
+            splitLine2.setStyle({
+              stroke: getColor(i2 / splitNumber)
+            });
+          }
+          group.add(splitLine2);
+        }
+        if (labelModel.get("show")) {
+          var distance2 = labelModel.get("distance") + splitLineDistance;
+          var label = formatLabel(
+            // multiply firstly to avoid rounding error.
+            round(i2 * (maxVal - minVal) / splitNumber + minVal, DEFAULT_PRECISION_FOR_ROUNDING_ERROR),
+            labelModel.get("formatter")
+          );
+          var autoColor = getColor(i2 / splitNumber);
+          var textStyleX = unitX * (r2 - splitLineLen - distance2) + cx;
+          var textStyleY = unitY * (r2 - splitLineLen - distance2) + cy;
+          var rotateType = labelModel.get("rotate");
+          var rotate2 = 0;
+          if (rotateType === "radial") {
+            rotate2 = -angle + 2 * Math.PI;
+            if (rotate2 > Math.PI / 2) {
+              rotate2 += Math.PI;
+            }
+          } else if (rotateType === "tangential") {
+            rotate2 = -angle - Math.PI / 2;
+          } else if (isNumber(rotateType)) {
+            rotate2 = rotateType * Math.PI / 180;
+          }
+          if (rotate2 === 0) {
+            group.add(new Text_default({
+              style: createTextStyle(labelModel, {
+                text: label,
+                x: textStyleX,
+                y: textStyleY,
+                verticalAlign: unitY < -0.8 ? "top" : unitY > 0.8 ? "bottom" : "middle",
+                align: unitX < -0.4 ? "left" : unitX > 0.4 ? "right" : "center"
+              }, {
+                inheritColor: autoColor
+              }),
+              silent: true
+            }));
+          } else {
+            group.add(new Text_default({
+              style: createTextStyle(labelModel, {
+                text: label,
+                x: textStyleX,
+                y: textStyleY,
+                verticalAlign: "middle",
+                align: "center"
+              }, {
+                inheritColor: autoColor
+              }),
+              silent: true,
+              originX: textStyleX,
+              originY: textStyleY,
+              rotation: rotate2
+            }));
+          }
+        }
+        if (tickModel.get("show") && i2 !== splitNumber) {
+          var distance2 = tickModel.get("distance");
+          distance2 = distance2 ? distance2 + axisLineWidth : axisLineWidth;
+          for (var j = 0; j <= subSplitNumber; j++) {
+            unitX = Math.cos(angle);
+            unitY = Math.sin(angle);
+            var tickLine = new Line_default({
+              shape: {
+                x1: unitX * (r2 - distance2) + cx,
+                y1: unitY * (r2 - distance2) + cy,
+                x2: unitX * (r2 - tickLen - distance2) + cx,
+                y2: unitY * (r2 - tickLen - distance2) + cy
+              },
+              silent: true,
+              style: tickLineStyle
+            });
+            if (tickLineStyle.stroke === "auto") {
+              tickLine.setStyle({
+                stroke: getColor((i2 + j / subSplitNumber) / splitNumber)
+              });
+            }
+            group.add(tickLine);
+            angle += subStep;
+          }
+          angle -= subStep;
+        } else {
+          angle += step;
+        }
+      }
+    };
+    GaugeView2.prototype._renderPointer = function(seriesModel, ecModel, api, getColor, posInfo, startAngle, endAngle, clockwise, axisLineWidth) {
+      var group = this.group;
+      var oldData = this._data;
+      var oldProgressData = this._progressEls;
+      var progressList = [];
+      var showPointer2 = seriesModel.get(["pointer", "show"]);
+      var progressModel = seriesModel.getModel("progress");
+      var showProgress = progressModel.get("show");
+      var data = seriesModel.getData();
+      var valueDim = data.mapDimension("value");
+      var minVal = +seriesModel.get("min");
+      var maxVal = +seriesModel.get("max");
+      var valueExtent = [minVal, maxVal];
+      var angleExtent = [startAngle, endAngle];
+      function createPointer(idx, angle) {
+        var itemModel = data.getItemModel(idx);
+        var pointerModel = itemModel.getModel("pointer");
+        var pointerWidth = parsePercent2(pointerModel.get("width"), posInfo.r);
+        var pointerLength = parsePercent2(pointerModel.get("length"), posInfo.r);
+        var pointerStr = seriesModel.get(["pointer", "icon"]);
+        var pointerOffset = pointerModel.get("offsetCenter");
+        var pointerOffsetX = parsePercent2(pointerOffset[0], posInfo.r);
+        var pointerOffsetY = parsePercent2(pointerOffset[1], posInfo.r);
+        var pointerKeepAspect = pointerModel.get("keepAspect");
+        var pointer;
+        if (pointerStr) {
+          pointer = createSymbol(pointerStr, pointerOffsetX - pointerWidth / 2, pointerOffsetY - pointerLength, pointerWidth, pointerLength, null, pointerKeepAspect);
+        } else {
+          pointer = new PointerPath_default({
+            shape: {
+              angle: -Math.PI / 2,
+              width: pointerWidth,
+              r: pointerLength,
+              x: pointerOffsetX,
+              y: pointerOffsetY
+            }
+          });
+        }
+        pointer.rotation = -(angle + Math.PI / 2);
+        pointer.x = posInfo.cx;
+        pointer.y = posInfo.cy;
+        return pointer;
+      }
+      function createProgress(idx, endAngle2) {
+        var roundCap = progressModel.get("roundCap");
+        var ProgressPath = roundCap ? sausage_default : Sector_default;
+        var isOverlap = progressModel.get("overlap");
+        var progressWidth = isOverlap ? progressModel.get("width") : axisLineWidth / data.count();
+        var r0 = isOverlap ? posInfo.r - progressWidth : posInfo.r - (idx + 1) * progressWidth;
+        var r2 = isOverlap ? posInfo.r : posInfo.r - idx * progressWidth;
+        var progress = new ProgressPath({
+          shape: {
+            startAngle,
+            endAngle: endAngle2,
+            cx: posInfo.cx,
+            cy: posInfo.cy,
+            clockwise,
+            r0,
+            r: r2
+          }
+        });
+        isOverlap && (progress.z2 = linearMap(data.get(valueDim, idx), [minVal, maxVal], [100, 0], true));
+        return progress;
+      }
+      if (showProgress || showPointer2) {
+        data.diff(oldData).add(function(idx) {
+          var val = data.get(valueDim, idx);
+          if (showPointer2) {
+            var pointer = createPointer(idx, startAngle);
+            initProps(pointer, {
+              rotation: -((isNaN(+val) ? angleExtent[0] : linearMap(val, valueExtent, angleExtent, true)) + Math.PI / 2)
+            }, seriesModel);
+            group.add(pointer);
+            data.setItemGraphicEl(idx, pointer);
+          }
+          if (showProgress) {
+            var progress = createProgress(idx, startAngle);
+            var isClip = progressModel.get("clip");
+            initProps(progress, {
+              shape: {
+                endAngle: linearMap(val, valueExtent, angleExtent, isClip)
+              }
+            }, seriesModel);
+            group.add(progress);
+            setCommonECData(seriesModel.seriesIndex, data.dataType, idx, progress);
+            progressList[idx] = progress;
+          }
+        }).update(function(newIdx, oldIdx) {
+          var val = data.get(valueDim, newIdx);
+          if (showPointer2) {
+            var previousPointer = oldData.getItemGraphicEl(oldIdx);
+            var previousRotate = previousPointer ? previousPointer.rotation : startAngle;
+            var pointer = createPointer(newIdx, previousRotate);
+            pointer.rotation = previousRotate;
+            updateProps(pointer, {
+              rotation: -((isNaN(+val) ? angleExtent[0] : linearMap(val, valueExtent, angleExtent, true)) + Math.PI / 2)
+            }, seriesModel);
+            group.add(pointer);
+            data.setItemGraphicEl(newIdx, pointer);
+          }
+          if (showProgress) {
+            var previousProgress = oldProgressData[oldIdx];
+            var previousEndAngle = previousProgress ? previousProgress.shape.endAngle : startAngle;
+            var progress = createProgress(newIdx, previousEndAngle);
+            var isClip = progressModel.get("clip");
+            updateProps(progress, {
+              shape: {
+                endAngle: linearMap(val, valueExtent, angleExtent, isClip)
+              }
+            }, seriesModel);
+            group.add(progress);
+            setCommonECData(seriesModel.seriesIndex, data.dataType, newIdx, progress);
+            progressList[newIdx] = progress;
+          }
+        }).execute();
+        data.each(function(idx) {
+          var itemModel = data.getItemModel(idx);
+          var emphasisModel = itemModel.getModel("emphasis");
+          var focus = emphasisModel.get("focus");
+          var blurScope = emphasisModel.get("blurScope");
+          var emphasisDisabled = emphasisModel.get("disabled");
+          var autoColor = getColor(linearMap(data.get(valueDim, idx), valueExtent, [0, 1], true));
+          if (showPointer2) {
+            var pointer = data.getItemGraphicEl(idx);
+            var symbolStyle = data.getItemVisual(idx, "style");
+            var visualColor = symbolStyle.fill;
+            if (pointer instanceof Image_default) {
+              var pathStyle = pointer.style;
+              pointer.useStyle(extend({
+                image: pathStyle.image,
+                x: pathStyle.x,
+                y: pathStyle.y,
+                width: pathStyle.width,
+                height: pathStyle.height
+              }, symbolStyle));
+            } else {
+              pointer.useStyle(symbolStyle);
+              pointer.type !== "pointer" && pointer.setColor(visualColor);
+            }
+            pointer.setStyle(itemModel.getModel(["pointer", "itemStyle"]).getItemStyle());
+            if (pointer.style.fill === "auto") {
+              pointer.setStyle("fill", autoColor);
+            }
+            pointer.z2EmphasisLift = 0;
+            setStatesStylesFromModel(pointer, itemModel);
+            toggleHoverEmphasis(pointer, focus, blurScope, emphasisDisabled);
+          }
+          if (showProgress) {
+            var progress = progressList[idx];
+            progress.useStyle(data.getItemVisual(idx, "style"));
+            progress.setStyle(itemModel.getModel(["progress", "itemStyle"]).getItemStyle());
+            if (progress.style.fill === "auto") {
+              progress.setStyle("fill", autoColor);
+            }
+            progress.z2EmphasisLift = 0;
+            setStatesStylesFromModel(progress, itemModel);
+            toggleHoverEmphasis(progress, focus, blurScope, emphasisDisabled);
+          }
+        });
+        this._progressEls = progressList;
+      }
+    };
+    GaugeView2.prototype._renderAnchor = function(seriesModel, posInfo) {
+      var anchorModel = seriesModel.getModel("anchor");
+      var showAnchor = anchorModel.get("show");
+      if (showAnchor) {
+        var anchorSize = anchorModel.get("size");
+        var anchorType = anchorModel.get("icon");
+        var offsetCenter = anchorModel.get("offsetCenter");
+        var anchorKeepAspect = anchorModel.get("keepAspect");
+        var anchor = createSymbol(anchorType, posInfo.cx - anchorSize / 2 + parsePercent2(offsetCenter[0], posInfo.r), posInfo.cy - anchorSize / 2 + parsePercent2(offsetCenter[1], posInfo.r), anchorSize, anchorSize, null, anchorKeepAspect);
+        anchor.z2 = anchorModel.get("showAbove") ? 1 : 0;
+        anchor.setStyle(anchorModel.getModel("itemStyle").getItemStyle());
+        this.group.add(anchor);
+      }
+    };
+    GaugeView2.prototype._renderTitleAndDetail = function(seriesModel, ecModel, api, getColor, posInfo) {
+      var _this = this;
+      var data = seriesModel.getData();
+      var valueDim = data.mapDimension("value");
+      var minVal = +seriesModel.get("min");
+      var maxVal = +seriesModel.get("max");
+      var contentGroup = new Group_default();
+      var newTitleEls = [];
+      var newDetailEls = [];
+      var hasAnimation = seriesModel.isAnimationEnabled();
+      var showPointerAbove = seriesModel.get(["pointer", "showAbove"]);
+      data.diff(this._data).add(function(idx) {
+        newTitleEls[idx] = new Text_default({
+          silent: true
+        });
+        newDetailEls[idx] = new Text_default({
+          silent: true
+        });
+      }).update(function(idx, oldIdx) {
+        newTitleEls[idx] = _this._titleEls[oldIdx];
+        newDetailEls[idx] = _this._detailEls[oldIdx];
+      }).execute();
+      data.each(function(idx) {
+        var itemModel = data.getItemModel(idx);
+        var value = data.get(valueDim, idx);
+        var itemGroup = new Group_default();
+        var autoColor = getColor(linearMap(value, [minVal, maxVal], [0, 1], true));
+        var itemTitleModel = itemModel.getModel("title");
+        if (itemTitleModel.get("show")) {
+          var titleOffsetCenter = itemTitleModel.get("offsetCenter");
+          var titleX = posInfo.cx + parsePercent2(titleOffsetCenter[0], posInfo.r);
+          var titleY = posInfo.cy + parsePercent2(titleOffsetCenter[1], posInfo.r);
+          var labelEl = newTitleEls[idx];
+          labelEl.attr({
+            z2: showPointerAbove ? 0 : 2,
+            style: createTextStyle(itemTitleModel, {
+              x: titleX,
+              y: titleY,
+              text: data.getName(idx),
+              align: "center",
+              verticalAlign: "middle"
+            }, {
+              inheritColor: autoColor
+            })
+          });
+          itemGroup.add(labelEl);
+        }
+        var itemDetailModel = itemModel.getModel("detail");
+        if (itemDetailModel.get("show")) {
+          var detailOffsetCenter = itemDetailModel.get("offsetCenter");
+          var detailX = posInfo.cx + parsePercent2(detailOffsetCenter[0], posInfo.r);
+          var detailY = posInfo.cy + parsePercent2(detailOffsetCenter[1], posInfo.r);
+          var width = parsePercent2(itemDetailModel.get("width"), posInfo.r);
+          var height = parsePercent2(itemDetailModel.get("height"), posInfo.r);
+          var detailColor = seriesModel.get(["progress", "show"]) ? data.getItemVisual(idx, "style").fill : autoColor;
+          var labelEl = newDetailEls[idx];
+          var formatter_1 = itemDetailModel.get("formatter");
+          labelEl.attr({
+            z2: showPointerAbove ? 0 : 2,
+            style: createTextStyle(itemDetailModel, {
+              x: detailX,
+              y: detailY,
+              text: formatLabel(value, formatter_1),
+              width: isNaN(width) ? null : width,
+              height: isNaN(height) ? null : height,
+              align: "center",
+              verticalAlign: "middle"
+            }, {
+              inheritColor: detailColor
+            })
+          });
+          setLabelValueAnimation(labelEl, {
+            normal: itemDetailModel
+          }, value, function(value2) {
+            return formatLabel(value2, formatter_1);
+          });
+          hasAnimation && animateLabelValue(labelEl, idx, data, seriesModel, {
+            getFormattedLabel: function(labelDataIndex, status, dataType, labelDimIndex, fmt, extendParams) {
+              return formatLabel(extendParams ? extendParams.interpolatedValue : value, formatter_1);
+            }
+          });
+          itemGroup.add(labelEl);
+        }
+        contentGroup.add(itemGroup);
+      });
+      this.group.add(contentGroup);
+      this._titleEls = newTitleEls;
+      this._detailEls = newDetailEls;
+    };
+    GaugeView2.type = "gauge";
+    return GaugeView2;
+  })(Chart_default)
+);
+var GaugeView_default = GaugeView;
+
+// node_modules/echarts/lib/chart/gauge/GaugeSeries.js
+var GaugeSeriesModel = (
+  /** @class */
+  (function(_super) {
+    __extends(GaugeSeriesModel2, _super);
+    function GaugeSeriesModel2() {
+      var _this = _super !== null && _super.apply(this, arguments) || this;
+      _this.type = GaugeSeriesModel2.type;
+      _this.visualStyleAccessPath = "itemStyle";
+      return _this;
+    }
+    GaugeSeriesModel2.prototype.getInitialData = function(option, ecModel) {
+      return createSeriesDataSimply(this, ["value"]);
+    };
+    GaugeSeriesModel2.type = "series.gauge";
+    GaugeSeriesModel2.defaultOption = {
+      // zlevel: 0,
+      z: 2,
+      colorBy: "data",
+      // 默认全局居中
+      center: ["50%", "50%"],
+      legendHoverLink: true,
+      radius: "75%",
+      startAngle: 225,
+      endAngle: -45,
+      clockwise: true,
+      // 最小值
+      min: 0,
+      // 最大值
+      max: 100,
+      // 分割段数，默认为10
+      splitNumber: 10,
+      // 坐标轴线
+      axisLine: {
+        // 默认显示，属性show控制显示与否
+        show: true,
+        roundCap: false,
+        lineStyle: {
+          color: [[1, tokens_default.color.neutral10]],
+          width: 10
+        }
+      },
+      // 坐标轴线
+      progress: {
+        // 默认显示，属性show控制显示与否
+        show: false,
+        overlap: true,
+        width: 10,
+        roundCap: false,
+        clip: true
+      },
+      // 分隔线
+      splitLine: {
+        // 默认显示，属性show控制显示与否
+        show: true,
+        // 属性length控制线长
+        length: 10,
+        distance: 10,
+        // 属性lineStyle（详见lineStyle）控制线条样式
+        lineStyle: {
+          color: tokens_default.color.axisTick,
+          width: 3,
+          type: "solid"
+        }
+      },
+      // 坐标轴小标记
+      axisTick: {
+        // 属性show控制显示与否，默认不显示
+        show: true,
+        // 每份split细分多少段
+        splitNumber: 5,
+        // 属性length控制线长
+        length: 6,
+        distance: 10,
+        // 属性lineStyle控制线条样式
+        lineStyle: {
+          color: tokens_default.color.axisTickMinor,
+          width: 1,
+          type: "solid"
+        }
+      },
+      axisLabel: {
+        show: true,
+        distance: 15,
+        // formatter: null,
+        color: tokens_default.color.axisLabel,
+        fontSize: 12,
+        rotate: 0
+      },
+      pointer: {
+        icon: null,
+        offsetCenter: [0, 0],
+        show: true,
+        showAbove: true,
+        length: "60%",
+        width: 6,
+        keepAspect: false
+      },
+      anchor: {
+        show: false,
+        showAbove: false,
+        size: 6,
+        icon: "circle",
+        offsetCenter: [0, 0],
+        keepAspect: false,
+        itemStyle: {
+          color: tokens_default.color.neutral00,
+          borderWidth: 0,
+          borderColor: tokens_default.color.theme[0]
+        }
+      },
+      title: {
+        show: true,
+        // x, y，单位px
+        offsetCenter: [0, "20%"],
+        // 其余属性默认使用全局文本样式，详见TEXTSTYLE
+        color: tokens_default.color.secondary,
+        fontSize: 16,
+        valueAnimation: false
+      },
+      detail: {
+        show: true,
+        backgroundColor: tokens_default.color.transparent,
+        borderWidth: 0,
+        borderColor: tokens_default.color.neutral40,
+        width: 100,
+        height: null,
+        padding: [5, 10],
+        // x, y，单位px
+        offsetCenter: [0, "40%"],
+        // formatter: null,
+        // 其余属性默认使用全局文本样式，详见TEXTSTYLE
+        color: tokens_default.color.primary,
+        fontSize: 30,
+        fontWeight: "bold",
+        lineHeight: 30,
+        valueAnimation: false
+      }
+    };
+    return GaugeSeriesModel2;
+  })(Series_default)
+);
+var GaugeSeries_default = GaugeSeriesModel;
+
+// node_modules/echarts/lib/chart/gauge/install.js
+function install7(registers) {
+  registers.registerChartView(GaugeView_default);
+  registers.registerSeriesModel(GaugeSeries_default);
+}
 
 // node_modules/echarts/lib/component/helper/sliderMove.js
 function sliderMove(delta, handleEnds, extent, handleIndex, minSpan, maxSpan) {
@@ -54363,6 +55884,922 @@ function normalizeRect(rect) {
   return BoundingRect_default.create(rect);
 }
 
+// node_modules/echarts/lib/chart/sankey/SankeySeries.js
+var SERIES_TYPE_SANKEY = "sankey";
+var SankeySeriesModel = (
+  /** @class */
+  (function(_super) {
+    __extends(SankeySeriesModel2, _super);
+    function SankeySeriesModel2() {
+      var _this = _super !== null && _super.apply(this, arguments) || this;
+      _this.type = SankeySeriesModel2.type;
+      return _this;
+    }
+    SankeySeriesModel2.prototype.getInitialData = function(option, ecModel) {
+      var links = option.edges || option.links || [];
+      var nodes = option.data || option.nodes || [];
+      var levels = option.levels || [];
+      this.levelModels = [];
+      var levelModels = this.levelModels;
+      for (var i2 = 0; i2 < levels.length; i2++) {
+        if (levels[i2].depth != null && levels[i2].depth >= 0) {
+          levelModels[levels[i2].depth] = new Model_default(levels[i2], this, ecModel);
+        } else {
+          if (true) {
+            throw new Error("levels[i].depth is mandatory and should be natural number");
+          }
+        }
+      }
+      var graph = createGraphFromNodeEdge(nodes, links, this, true, beforeLink);
+      return graph.data;
+      function beforeLink(nodeData, edgeData) {
+        nodeData.wrapMethod("getItemModel", function(model, idx) {
+          var seriesModel = model.parentModel;
+          var layout2 = seriesModel.getData().getItemLayout(idx);
+          if (layout2) {
+            var nodeDepth = layout2.depth;
+            var levelModel = seriesModel.levelModels[nodeDepth];
+            if (levelModel) {
+              model.parentModel = levelModel;
+            }
+          }
+          return model;
+        });
+        edgeData.wrapMethod("getItemModel", function(model, idx) {
+          var seriesModel = model.parentModel;
+          var edge = seriesModel.getGraph().getEdgeByIndex(idx);
+          var layout2 = edge.node1.getLayout();
+          if (layout2) {
+            var depth2 = layout2.depth;
+            var levelModel = seriesModel.levelModels[depth2];
+            if (levelModel) {
+              model.parentModel = levelModel;
+            }
+          }
+          return model;
+        });
+      }
+    };
+    SankeySeriesModel2.prototype.setNodePosition = function(dataIndex, localPosition) {
+      var nodes = this.option.data || this.option.nodes;
+      var dataItem = nodes[dataIndex];
+      dataItem.localX = localPosition[0];
+      dataItem.localY = localPosition[1];
+    };
+    SankeySeriesModel2.prototype.getGraph = function() {
+      return this.getData().graph;
+    };
+    SankeySeriesModel2.prototype.getEdgeData = function() {
+      return this.getGraph().edgeData;
+    };
+    SankeySeriesModel2.prototype.formatTooltip = function(dataIndex, multipleSeries, dataType) {
+      function noValue(val) {
+        return isNaN(val) || val == null;
+      }
+      if (dataType === "edge") {
+        var params = this.getDataParams(dataIndex, dataType);
+        var rawDataOpt = params.data;
+        var edgeValue = params.value;
+        var edgeName = rawDataOpt.source + " -- " + rawDataOpt.target;
+        return createTooltipMarkup("nameValue", {
+          name: edgeName,
+          value: edgeValue,
+          noValue: noValue(edgeValue)
+        });
+      } else {
+        var node = this.getGraph().getNodeByIndex(dataIndex);
+        var value = node.getLayout().value;
+        var name_1 = this.getDataParams(dataIndex, dataType).data.name;
+        return createTooltipMarkup("nameValue", {
+          name: name_1 != null ? name_1 + "" : null,
+          value,
+          noValue: noValue(value)
+        });
+      }
+    };
+    SankeySeriesModel2.prototype.optionUpdated = function() {
+    };
+    SankeySeriesModel2.prototype.getDataParams = function(dataIndex, dataType) {
+      var params = _super.prototype.getDataParams.call(this, dataIndex, dataType);
+      if (params.value == null && dataType === "node") {
+        var node = this.getGraph().getNodeByIndex(dataIndex);
+        var nodeValue = node.getLayout().value;
+        params.value = nodeValue;
+      }
+      return params;
+    };
+    SankeySeriesModel2.prototype.__ownRoamView = function() {
+      return this.coordinateSystem;
+    };
+    SankeySeriesModel2.type = "series." + SERIES_TYPE_SANKEY;
+    SankeySeriesModel2.layoutMode = "box";
+    SankeySeriesModel2.defaultOption = {
+      // zlevel: 0,
+      z: 2,
+      // `coordinateSystem` can be declared as 'matrix', 'calendar',
+      //  which provides box layout container.
+      coordinateSystemUsage: "box",
+      left: "5%",
+      top: "5%",
+      right: "20%",
+      bottom: "5%",
+      orient: "horizontal",
+      nodeWidth: 20,
+      nodeGap: 8,
+      draggable: true,
+      layoutIterations: 32,
+      // true | false | 'move' | 'scale', see module:component/helper/RoamController.
+      roam: false,
+      roamTrigger: "global",
+      center: null,
+      zoom: 1,
+      label: {
+        show: true,
+        position: "right",
+        fontSize: 12
+      },
+      edgeLabel: {
+        show: false,
+        fontSize: 12
+      },
+      levels: [],
+      nodeAlign: "justify",
+      lineStyle: {
+        color: tokens_default.color.neutral50,
+        opacity: 0.2,
+        curveness: 0.5
+      },
+      emphasis: {
+        label: {
+          show: true
+        },
+        lineStyle: {
+          opacity: 0.5
+        }
+      },
+      select: {
+        itemStyle: {
+          borderColor: tokens_default.color.primary
+        }
+      },
+      animationEasing: "linear",
+      animationDuration: 1e3
+    };
+    return SankeySeriesModel2;
+  })(Series_default)
+);
+var SankeySeries_default = SankeySeriesModel;
+
+// node_modules/echarts/lib/chart/sankey/SankeyView.js
+var SankeyPathShape = (
+  /** @class */
+  /* @__PURE__ */ (function() {
+    function SankeyPathShape2() {
+      this.x1 = 0;
+      this.y1 = 0;
+      this.x2 = 0;
+      this.y2 = 0;
+      this.cpx1 = 0;
+      this.cpy1 = 0;
+      this.cpx2 = 0;
+      this.cpy2 = 0;
+      this.extent = 0;
+    }
+    return SankeyPathShape2;
+  })()
+);
+var SankeyPath = (
+  /** @class */
+  (function(_super) {
+    __extends(SankeyPath2, _super);
+    function SankeyPath2(opts2) {
+      return _super.call(this, opts2) || this;
+    }
+    SankeyPath2.prototype.getDefaultShape = function() {
+      return new SankeyPathShape();
+    };
+    SankeyPath2.prototype.buildPath = function(ctx, shape) {
+      var extent = shape.extent;
+      ctx.moveTo(shape.x1, shape.y1);
+      ctx.bezierCurveTo(shape.cpx1, shape.cpy1, shape.cpx2, shape.cpy2, shape.x2, shape.y2);
+      if (shape.orient === "vertical") {
+        ctx.lineTo(shape.x2 + extent, shape.y2);
+        ctx.bezierCurveTo(shape.cpx2 + extent, shape.cpy2, shape.cpx1 + extent, shape.cpy1, shape.x1 + extent, shape.y1);
+      } else {
+        ctx.lineTo(shape.x2, shape.y2 + extent);
+        ctx.bezierCurveTo(shape.cpx2, shape.cpy2 + extent, shape.cpx1, shape.cpy1 + extent, shape.x1, shape.y1 + extent);
+      }
+      ctx.closePath();
+    };
+    SankeyPath2.prototype.highlight = function() {
+      enterEmphasis(this);
+    };
+    SankeyPath2.prototype.downplay = function() {
+      leaveEmphasis(this);
+    };
+    return SankeyPath2;
+  })(Path_default)
+);
+var SankeyView = (
+  /** @class */
+  (function(_super) {
+    __extends(SankeyView2, _super);
+    function SankeyView2() {
+      var _this = _super !== null && _super.apply(this, arguments) || this;
+      _this.type = SERIES_TYPE_SANKEY;
+      _this._mainGroup = new Group_default();
+      return _this;
+    }
+    SankeyView2.prototype.init = function(ecModel, api) {
+      this._controller = new RoamController_default(api.getZr());
+      this.group.add(this._mainGroup);
+      this._firstRender = true;
+    };
+    SankeyView2.prototype.render = function(seriesModel, ecModel, api) {
+      var graph = seriesModel.getGraph();
+      var mainGroup = this._mainGroup;
+      var layoutInfo = seriesModel.layoutInfo;
+      var width = layoutInfo.width;
+      var height = layoutInfo.height;
+      var nodeData = seriesModel.getData();
+      var edgeData = seriesModel.getData("edge");
+      var orient = seriesModel.get("orient");
+      mainGroup.removeAll();
+      mainGroup.x = layoutInfo.x;
+      mainGroup.y = layoutInfo.y;
+      this._updateViewCoordSys(seriesModel, api);
+      updateRoamControllerSimply(seriesModel, api, this._controller, createIsInSelfByPointerCheckerEl(mainGroup), null);
+      graph.eachEdge(function(edge) {
+        var curve = new SankeyPath();
+        var ecData = getECData(curve);
+        ecData.dataIndex = edge.dataIndex;
+        ecData.seriesIndex = seriesModel.seriesIndex;
+        ecData.dataType = "edge";
+        var edgeModel = edge.getModel();
+        var lineStyleModel = edgeModel.getModel("lineStyle");
+        var curvature = lineStyleModel.get("curveness");
+        var n1Layout = edge.node1.getLayout();
+        var node1Model = edge.node1.getModel();
+        var dragX1 = node1Model.get("localX");
+        var dragY1 = node1Model.get("localY");
+        var n2Layout = edge.node2.getLayout();
+        var node2Model = edge.node2.getModel();
+        var dragX2 = node2Model.get("localX");
+        var dragY2 = node2Model.get("localY");
+        var edgeLayout = edge.getLayout();
+        var x1;
+        var y1;
+        var x2;
+        var y2;
+        var cpx1;
+        var cpy1;
+        var cpx2;
+        var cpy2;
+        curve.shape.extent = Math.max(1, edgeLayout.dy);
+        curve.shape.orient = orient;
+        if (orient === "vertical") {
+          x1 = (dragX1 != null ? dragX1 * width : n1Layout.x) + edgeLayout.sy;
+          y1 = (dragY1 != null ? dragY1 * height : n1Layout.y) + n1Layout.dy;
+          x2 = (dragX2 != null ? dragX2 * width : n2Layout.x) + edgeLayout.ty;
+          y2 = dragY2 != null ? dragY2 * height : n2Layout.y;
+          cpx1 = x1;
+          cpy1 = y1 * (1 - curvature) + y2 * curvature;
+          cpx2 = x2;
+          cpy2 = y1 * curvature + y2 * (1 - curvature);
+        } else {
+          x1 = (dragX1 != null ? dragX1 * width : n1Layout.x) + n1Layout.dx;
+          y1 = (dragY1 != null ? dragY1 * height : n1Layout.y) + edgeLayout.sy;
+          x2 = dragX2 != null ? dragX2 * width : n2Layout.x;
+          y2 = (dragY2 != null ? dragY2 * height : n2Layout.y) + edgeLayout.ty;
+          cpx1 = x1 * (1 - curvature) + x2 * curvature;
+          cpy1 = y1;
+          cpx2 = x1 * curvature + x2 * (1 - curvature);
+          cpy2 = y2;
+        }
+        curve.setShape({
+          x1,
+          y1,
+          x2,
+          y2,
+          cpx1,
+          cpy1,
+          cpx2,
+          cpy2
+        });
+        curve.useStyle(lineStyleModel.getItemStyle());
+        applyCurveStyle(curve.style, orient, edge);
+        var defaultEdgeLabelText = "" + edgeModel.get("value");
+        var edgeLabelStateModels = getLabelStatesModels(edgeModel, "edgeLabel");
+        setLabelStyle(curve, edgeLabelStateModels, {
+          labelFetcher: {
+            getFormattedLabel: function(dataIndex, stateName, dataType, labelDimIndex, formatter, extendParams) {
+              return seriesModel.getFormattedLabel(
+                dataIndex,
+                stateName,
+                "edge",
+                labelDimIndex,
+                // ensure edgeLabel formatter is provided
+                // to prevent the inheritance from `label.formatter` of the series
+                retrieve3(formatter, edgeLabelStateModels.normal && edgeLabelStateModels.normal.get("formatter"), defaultEdgeLabelText),
+                extendParams
+              );
+            }
+          },
+          labelDataIndex: edge.dataIndex,
+          defaultText: defaultEdgeLabelText
+        });
+        curve.setTextConfig({
+          position: "inside"
+        });
+        var emphasisModel = edgeModel.getModel("emphasis");
+        setStatesStylesFromModel(curve, edgeModel, "lineStyle", function(model) {
+          var style = model.getItemStyle();
+          applyCurveStyle(style, orient, edge);
+          return style;
+        });
+        mainGroup.add(curve);
+        edgeData.setItemGraphicEl(edge.dataIndex, curve);
+        var focus = emphasisModel.get("focus");
+        toggleHoverEmphasis(curve, focus === "adjacency" ? edge.getAdjacentDataIndices() : focus === "trajectory" ? edge.getTrajectoryDataIndices() : focus, emphasisModel.get("blurScope"), emphasisModel.get("disabled"));
+      });
+      graph.eachNode(function(node) {
+        var layout2 = node.getLayout();
+        var itemModel = node.getModel();
+        var dragX = itemModel.get("localX");
+        var dragY = itemModel.get("localY");
+        var emphasisModel = itemModel.getModel("emphasis");
+        var borderRadius = itemModel.get(["itemStyle", "borderRadius"]) || 0;
+        var rect = new Rect_default({
+          shape: {
+            x: dragX != null ? dragX * width : layout2.x,
+            y: dragY != null ? dragY * height : layout2.y,
+            width: layout2.dx,
+            height: layout2.dy,
+            r: borderRadius
+          },
+          style: itemModel.getModel("itemStyle").getItemStyle(),
+          z2: 10
+        });
+        setLabelStyle(rect, getLabelStatesModels(itemModel), {
+          labelFetcher: {
+            getFormattedLabel: function(dataIndex, stateName) {
+              return seriesModel.getFormattedLabel(dataIndex, stateName, "node");
+            }
+          },
+          labelDataIndex: node.dataIndex,
+          defaultText: node.id
+        });
+        rect.disableLabelAnimation = true;
+        rect.setStyle("fill", node.getVisual("color"));
+        rect.setStyle("decal", node.getVisual("style").decal);
+        setStatesStylesFromModel(rect, itemModel);
+        mainGroup.add(rect);
+        nodeData.setItemGraphicEl(node.dataIndex, rect);
+        getECData(rect).dataType = "node";
+        var focus = emphasisModel.get("focus");
+        toggleHoverEmphasis(rect, focus === "adjacency" ? node.getAdjacentDataIndices() : focus === "trajectory" ? node.getTrajectoryDataIndices() : focus, emphasisModel.get("blurScope"), emphasisModel.get("disabled"));
+      });
+      nodeData.eachItemGraphicEl(function(el, dataIndex) {
+        var itemModel = nodeData.getItemModel(dataIndex);
+        if (itemModel.get("draggable")) {
+          el.drift = function(dx, dy) {
+            this.shape.x += dx;
+            this.shape.y += dy;
+            this.dirty();
+            api.dispatchAction({
+              type: "dragNode",
+              seriesId: seriesModel.id,
+              dataIndex: nodeData.getRawIndex(dataIndex),
+              localX: this.shape.x / width,
+              localY: this.shape.y / height
+            });
+          };
+          el.draggable = true;
+          el.cursor = "move";
+        }
+      });
+      if (!this._data && seriesModel.isAnimationEnabled()) {
+        mainGroup.setClipPath(createGridClipShape(mainGroup.getBoundingRect(), seriesModel, function() {
+          mainGroup.removeClipPath();
+        }));
+      }
+      this._data = seriesModel.getData();
+      this._firstRender = false;
+    };
+    SankeyView2.prototype.__updateOnOwnRoam = function(payload, seriesModel, api) {
+      applyViewCoordSysTransToElement(this.group, VIEW_COORD_SYS_TRANS_OVERALL, seriesModel.coordinateSystem, null);
+    };
+    SankeyView2.prototype.dispose = function() {
+      this._controller && this._controller.dispose();
+    };
+    SankeyView2.prototype._updateViewCoordSys = function(seriesModel, api) {
+      var layoutInfo = seriesModel.layoutInfo;
+      var ownCoordSys = seriesModel.coordinateSystem = createViewCoordSysSimply(
+        seriesModel,
+        api,
+        layoutInfo.x,
+        layoutInfo.y,
+        layoutInfo.width,
+        layoutInfo.height
+        // 0, 0, layoutInfo.width, layoutInfo.height
+      );
+      applyViewCoordSysTransToElement(this.group, VIEW_COORD_SYS_TRANS_OVERALL, ownCoordSys, this._firstRender ? null : seriesModel);
+    };
+    SankeyView2.type = SERIES_TYPE_SANKEY;
+    return SankeyView2;
+  })(Chart_default)
+);
+function applyCurveStyle(curveProps, orient, edge) {
+  switch (curveProps.fill) {
+    case "source":
+      curveProps.fill = edge.node1.getVisual("color");
+      curveProps.decal = edge.node1.getVisual("style").decal;
+      break;
+    case "target":
+      curveProps.fill = edge.node2.getVisual("color");
+      curveProps.decal = edge.node2.getVisual("style").decal;
+      break;
+    case "gradient":
+      var sourceColor = edge.node1.getVisual("color");
+      var targetColor = edge.node2.getVisual("color");
+      if (isString(sourceColor) && isString(targetColor)) {
+        curveProps.fill = new LinearGradient_default(0, 0, +(orient === "horizontal"), +(orient === "vertical"), [{
+          color: sourceColor,
+          offset: 0
+        }, {
+          color: targetColor,
+          offset: 1
+        }]);
+      }
+  }
+}
+function createGridClipShape(rect, seriesModel, cb) {
+  var rectEl = new Rect_default({
+    shape: {
+      x: rect.x - 10,
+      y: rect.y - 10,
+      width: 0,
+      height: rect.height + 20
+    }
+  });
+  initProps(rectEl, {
+    shape: {
+      width: rect.width + 20
+    }
+  }, seriesModel, cb);
+  return rectEl;
+}
+var SankeyView_default = SankeyView;
+
+// node_modules/echarts/lib/chart/sankey/sankeyLayout.js
+var sankeyLayoutStageHandler = createSimpleOverallStageHandler(SERIES_TYPE_SANKEY, sankeyLayout);
+function sankeyLayout(ecModel, api) {
+  ecModel.eachSeriesByType(SERIES_TYPE_SANKEY, function(seriesModel) {
+    var nodeWidth = seriesModel.get("nodeWidth");
+    var nodeGap = seriesModel.get("nodeGap");
+    var refContainer = createBoxLayoutReference(seriesModel, api).refContainer;
+    var layoutInfo = getLayoutRect(seriesModel.getBoxLayoutParams(), refContainer);
+    seriesModel.layoutInfo = layoutInfo;
+    var width = layoutInfo.width;
+    var height = layoutInfo.height;
+    var graph = seriesModel.getGraph();
+    var nodes = graph.nodes;
+    var edges = graph.edges;
+    computeNodeValues(nodes);
+    var filteredNodes = filter(nodes, function(node) {
+      return node.getLayout().value === 0;
+    });
+    var iterations = filteredNodes.length !== 0 ? 0 : seriesModel.get("layoutIterations");
+    var orient = seriesModel.get("orient");
+    var nodeAlign = seriesModel.get("nodeAlign");
+    layoutSankey(nodes, edges, nodeWidth, nodeGap, width, height, iterations, orient, nodeAlign);
+  });
+}
+function layoutSankey(nodes, edges, nodeWidth, nodeGap, width, height, iterations, orient, nodeAlign) {
+  computeNodeBreadths(nodes, edges, nodeWidth, width, height, orient, nodeAlign);
+  computeNodeDepths(nodes, edges, height, width, nodeGap, iterations, orient);
+  computeEdgeDepths(nodes, orient);
+}
+function computeNodeValues(nodes) {
+  each2(nodes, function(node) {
+    var value1 = sum(node.outEdges, getEdgeValue);
+    var value2 = sum(node.inEdges, getEdgeValue);
+    var nodeRawValue = node.getValue() || 0;
+    var value = Math.max(value1, value2, nodeRawValue);
+    node.setLayout({
+      value
+    }, true);
+  });
+}
+function computeNodeBreadths(nodes, edges, nodeWidth, width, height, orient, nodeAlign) {
+  var remainEdges = [];
+  var indegreeArr = [];
+  var zeroIndegrees = [];
+  var nextTargetNode = [];
+  var x = 0;
+  for (var i2 = 0; i2 < edges.length; i2++) {
+    remainEdges[i2] = 1;
+  }
+  for (var i2 = 0; i2 < nodes.length; i2++) {
+    indegreeArr[i2] = nodes[i2].inEdges.length;
+    if (indegreeArr[i2] === 0) {
+      zeroIndegrees.push(nodes[i2]);
+    }
+  }
+  var maxNodeDepth = -1;
+  while (zeroIndegrees.length) {
+    for (var idx = 0; idx < zeroIndegrees.length; idx++) {
+      var node = zeroIndegrees[idx];
+      var item = node.hostGraph.data.getRawDataItem(node.dataIndex);
+      var isItemDepth = item.depth != null && item.depth >= 0;
+      if (isItemDepth && item.depth > maxNodeDepth) {
+        maxNodeDepth = item.depth;
+      }
+      node.setLayout({
+        depth: isItemDepth ? item.depth : x
+      }, true);
+      orient === "vertical" ? node.setLayout({
+        dy: nodeWidth
+      }, true) : node.setLayout({
+        dx: nodeWidth
+      }, true);
+      for (var edgeIdx = 0; edgeIdx < node.outEdges.length; edgeIdx++) {
+        var edge = node.outEdges[edgeIdx];
+        var indexEdge = indexOf(edges, edge);
+        remainEdges[indexEdge] = 0;
+        var targetNode = edge.node2;
+        var nodeIndex = indexOf(nodes, targetNode);
+        if (--indegreeArr[nodeIndex] === 0 && indexOf(nextTargetNode, targetNode) < 0) {
+          nextTargetNode.push(targetNode);
+        }
+      }
+    }
+    ++x;
+    zeroIndegrees = nextTargetNode;
+    nextTargetNode = [];
+  }
+  for (var i2 = 0; i2 < remainEdges.length; i2++) {
+    if (remainEdges[i2] === 1) {
+      throw new Error("Sankey is a DAG, the original data has cycle!");
+    }
+  }
+  var maxDepth = maxNodeDepth > x - 1 ? maxNodeDepth : x - 1;
+  if (nodeAlign && nodeAlign !== "left") {
+    adjustNodeWithNodeAlign(nodes, nodeAlign, orient, maxDepth);
+  }
+  var kx = orient === "vertical" ? (height - nodeWidth) / maxDepth : (width - nodeWidth) / maxDepth;
+  scaleNodeBreadths(nodes, kx, orient);
+}
+function isNodeDepth(node) {
+  var item = node.hostGraph.data.getRawDataItem(node.dataIndex);
+  return item.depth != null && item.depth >= 0;
+}
+function adjustNodeWithNodeAlign(nodes, nodeAlign, orient, maxDepth) {
+  if (nodeAlign === "right") {
+    var nextSourceNode = [];
+    var remainNodes = nodes;
+    var nodeHeight = 0;
+    while (remainNodes.length) {
+      for (var i2 = 0; i2 < remainNodes.length; i2++) {
+        var node = remainNodes[i2];
+        node.setLayout({
+          skNodeHeight: nodeHeight
+        }, true);
+        for (var j = 0; j < node.inEdges.length; j++) {
+          var edge = node.inEdges[j];
+          if (indexOf(nextSourceNode, edge.node1) < 0) {
+            nextSourceNode.push(edge.node1);
+          }
+        }
+      }
+      remainNodes = nextSourceNode;
+      nextSourceNode = [];
+      ++nodeHeight;
+    }
+    each2(nodes, function(node2) {
+      if (!isNodeDepth(node2)) {
+        node2.setLayout({
+          depth: Math.max(0, maxDepth - node2.getLayout().skNodeHeight)
+        }, true);
+      }
+    });
+  } else if (nodeAlign === "justify") {
+    moveSinksRight(nodes, maxDepth);
+  }
+}
+function moveSinksRight(nodes, maxDepth) {
+  each2(nodes, function(node) {
+    if (!isNodeDepth(node) && !node.outEdges.length) {
+      node.setLayout({
+        depth: maxDepth
+      }, true);
+    }
+  });
+}
+function scaleNodeBreadths(nodes, kx, orient) {
+  each2(nodes, function(node) {
+    var nodeDepth = node.getLayout().depth * kx;
+    orient === "vertical" ? node.setLayout({
+      y: nodeDepth
+    }, true) : node.setLayout({
+      x: nodeDepth
+    }, true);
+  });
+}
+function computeNodeDepths(nodes, edges, height, width, nodeGap, iterations, orient) {
+  var nodesByBreadth = prepareNodesByBreadth(nodes, orient);
+  initializeNodeDepth(nodesByBreadth, edges, height, width, nodeGap, orient);
+  resolveCollisions(nodesByBreadth, nodeGap, height, width, orient);
+  for (var alpha = 1; iterations > 0; iterations--) {
+    alpha *= 0.99;
+    relaxRightToLeft(nodesByBreadth, alpha, orient);
+    resolveCollisions(nodesByBreadth, nodeGap, height, width, orient);
+    relaxLeftToRight(nodesByBreadth, alpha, orient);
+    resolveCollisions(nodesByBreadth, nodeGap, height, width, orient);
+  }
+}
+function prepareNodesByBreadth(nodes, orient) {
+  var nodesByBreadth = [];
+  var keyAttr = orient === "vertical" ? "y" : "x";
+  var groupResult = groupData(nodes, function(node) {
+    return node.getLayout()[keyAttr];
+  });
+  asc(groupResult.keys);
+  each2(groupResult.keys, function(key2) {
+    nodesByBreadth.push(groupResult.buckets.get(key2));
+  });
+  return nodesByBreadth;
+}
+function initializeNodeDepth(nodesByBreadth, edges, height, width, nodeGap, orient) {
+  var minKy = Infinity;
+  each2(nodesByBreadth, function(nodes) {
+    var n = nodes.length;
+    var sum2 = 0;
+    each2(nodes, function(node) {
+      sum2 += node.getLayout().value;
+    });
+    var ky = orient === "vertical" ? (width - (n - 1) * nodeGap) / sum2 : (height - (n - 1) * nodeGap) / sum2;
+    if (ky < minKy) {
+      minKy = ky;
+    }
+  });
+  each2(nodesByBreadth, function(nodes) {
+    each2(nodes, function(node, i2) {
+      var nodeDy = node.getLayout().value * minKy;
+      if (orient === "vertical") {
+        node.setLayout({
+          x: i2
+        }, true);
+        node.setLayout({
+          dx: nodeDy
+        }, true);
+      } else {
+        node.setLayout({
+          y: i2
+        }, true);
+        node.setLayout({
+          dy: nodeDy
+        }, true);
+      }
+    });
+  });
+  each2(edges, function(edge) {
+    var edgeDy = +edge.getValue() * minKy;
+    edge.setLayout({
+      dy: edgeDy
+    }, true);
+  });
+}
+function resolveCollisions(nodesByBreadth, nodeGap, height, width, orient) {
+  var keyAttr = orient === "vertical" ? "x" : "y";
+  each2(nodesByBreadth, function(nodes) {
+    nodes.sort(function(a, b) {
+      return a.getLayout()[keyAttr] - b.getLayout()[keyAttr];
+    });
+    var nodeX;
+    var node;
+    var dy;
+    var y0 = 0;
+    var n = nodes.length;
+    var nodeDyAttr = orient === "vertical" ? "dx" : "dy";
+    for (var i2 = 0; i2 < n; i2++) {
+      node = nodes[i2];
+      dy = y0 - node.getLayout()[keyAttr];
+      if (dy > 0) {
+        nodeX = node.getLayout()[keyAttr] + dy;
+        orient === "vertical" ? node.setLayout({
+          x: nodeX
+        }, true) : node.setLayout({
+          y: nodeX
+        }, true);
+      }
+      y0 = node.getLayout()[keyAttr] + node.getLayout()[nodeDyAttr] + nodeGap;
+    }
+    var viewWidth = orient === "vertical" ? width : height;
+    dy = y0 - nodeGap - viewWidth;
+    if (dy > 0) {
+      nodeX = node.getLayout()[keyAttr] - dy;
+      orient === "vertical" ? node.setLayout({
+        x: nodeX
+      }, true) : node.setLayout({
+        y: nodeX
+      }, true);
+      y0 = nodeX;
+      for (var i2 = n - 2; i2 >= 0; --i2) {
+        node = nodes[i2];
+        dy = node.getLayout()[keyAttr] + node.getLayout()[nodeDyAttr] + nodeGap - y0;
+        if (dy > 0) {
+          nodeX = node.getLayout()[keyAttr] - dy;
+          orient === "vertical" ? node.setLayout({
+            x: nodeX
+          }, true) : node.setLayout({
+            y: nodeX
+          }, true);
+        }
+        y0 = node.getLayout()[keyAttr];
+      }
+    }
+  });
+}
+function relaxRightToLeft(nodesByBreadth, alpha, orient) {
+  each2(nodesByBreadth.slice().reverse(), function(nodes) {
+    each2(nodes, function(node) {
+      if (node.outEdges.length) {
+        var y = sum(node.outEdges, weightedTarget, orient) / sum(node.outEdges, getEdgeValue);
+        if (isNaN(y)) {
+          var len2 = node.outEdges.length;
+          y = len2 ? sum(node.outEdges, centerTarget, orient) / len2 : 0;
+        }
+        if (orient === "vertical") {
+          var nodeX = node.getLayout().x + (y - center2(node, orient)) * alpha;
+          node.setLayout({
+            x: nodeX
+          }, true);
+        } else {
+          var nodeY = node.getLayout().y + (y - center2(node, orient)) * alpha;
+          node.setLayout({
+            y: nodeY
+          }, true);
+        }
+      }
+    });
+  });
+}
+function weightedTarget(edge, orient) {
+  return center2(edge.node2, orient) * edge.getValue();
+}
+function centerTarget(edge, orient) {
+  return center2(edge.node2, orient);
+}
+function weightedSource(edge, orient) {
+  return center2(edge.node1, orient) * edge.getValue();
+}
+function centerSource(edge, orient) {
+  return center2(edge.node1, orient);
+}
+function center2(node, orient) {
+  return orient === "vertical" ? node.getLayout().x + node.getLayout().dx / 2 : node.getLayout().y + node.getLayout().dy / 2;
+}
+function getEdgeValue(edge) {
+  return edge.getValue();
+}
+function sum(array, cb, orient) {
+  var sum2 = 0;
+  var len2 = array.length;
+  var i2 = -1;
+  while (++i2 < len2) {
+    var value = +cb(array[i2], orient);
+    if (!isNaN(value)) {
+      sum2 += value;
+    }
+  }
+  return sum2;
+}
+function relaxLeftToRight(nodesByBreadth, alpha, orient) {
+  each2(nodesByBreadth, function(nodes) {
+    each2(nodes, function(node) {
+      if (node.inEdges.length) {
+        var y = sum(node.inEdges, weightedSource, orient) / sum(node.inEdges, getEdgeValue);
+        if (isNaN(y)) {
+          var len2 = node.inEdges.length;
+          y = len2 ? sum(node.inEdges, centerSource, orient) / len2 : 0;
+        }
+        if (orient === "vertical") {
+          var nodeX = node.getLayout().x + (y - center2(node, orient)) * alpha;
+          node.setLayout({
+            x: nodeX
+          }, true);
+        } else {
+          var nodeY = node.getLayout().y + (y - center2(node, orient)) * alpha;
+          node.setLayout({
+            y: nodeY
+          }, true);
+        }
+      }
+    });
+  });
+}
+function computeEdgeDepths(nodes, orient) {
+  var keyAttr = orient === "vertical" ? "x" : "y";
+  each2(nodes, function(node) {
+    node.outEdges.sort(function(a, b) {
+      return a.node2.getLayout()[keyAttr] - b.node2.getLayout()[keyAttr];
+    });
+    node.inEdges.sort(function(a, b) {
+      return a.node1.getLayout()[keyAttr] - b.node1.getLayout()[keyAttr];
+    });
+  });
+  each2(nodes, function(node) {
+    var sy = 0;
+    var ty = 0;
+    each2(node.outEdges, function(edge) {
+      edge.setLayout({
+        sy
+      }, true);
+      sy += edge.getLayout().dy;
+    });
+    each2(node.inEdges, function(edge) {
+      edge.setLayout({
+        ty
+      }, true);
+      ty += edge.getLayout().dy;
+    });
+  });
+}
+
+// node_modules/echarts/lib/chart/sankey/sankeyVisual.js
+var sankeyVisualStageHandler = createSimpleOverallStageHandler(SERIES_TYPE_SANKEY, sankeyVisual);
+function sankeyVisual(ecModel) {
+  ecModel.eachSeriesByType(SERIES_TYPE_SANKEY, function(seriesModel) {
+    var graph = seriesModel.getGraph();
+    var nodes = graph.nodes;
+    var edges = graph.edges;
+    if (nodes.length) {
+      var minValue_1 = Infinity;
+      var maxValue_1 = -Infinity;
+      each2(nodes, function(node) {
+        var nodeValue = node.getLayout().value;
+        if (nodeValue < minValue_1) {
+          minValue_1 = nodeValue;
+        }
+        if (nodeValue > maxValue_1) {
+          maxValue_1 = nodeValue;
+        }
+      });
+      each2(nodes, function(node) {
+        var mapping = new VisualMapping_default({
+          type: "color",
+          mappingMethod: "linear",
+          dataExtent: [minValue_1, maxValue_1],
+          visual: seriesModel.get("color")
+        });
+        var mapValueToColor = mapping.mapValueToVisual(node.getLayout().value);
+        var customColor = node.getModel().get(["itemStyle", "color"]);
+        if (customColor != null) {
+          node.setVisual("color", customColor);
+          node.setVisual("style", {
+            fill: customColor
+          });
+        } else {
+          node.setVisual("color", mapValueToColor);
+          node.setVisual("style", {
+            fill: mapValueToColor
+          });
+        }
+      });
+    }
+    if (edges.length) {
+      each2(edges, function(edge) {
+        var edgeStyle = edge.getModel().get("lineStyle");
+        edge.setVisual("style", edgeStyle);
+      });
+    }
+  });
+}
+
+// node_modules/echarts/lib/chart/sankey/install.js
+function install8(registers) {
+  registers.registerChartView(SankeyView_default);
+  registers.registerSeriesModel(SankeySeries_default);
+  registers.registerLayout(sankeyLayoutStageHandler);
+  registers.registerVisual(sankeyVisualStageHandler);
+  registers.registerAction({
+    type: "dragNode",
+    event: "dragnode",
+    // here can only use 'update' now, other value is not support in echarts.
+    update: "update"
+  }, function(payload, ecModel) {
+    ecModel.eachComponent({
+      mainType: COMPONENT_MAIN_TYPE_SERIES,
+      subType: SERIES_TYPE_SANKEY,
+      query: payload
+    }, function(seriesModel) {
+      seriesModel.setNodePosition(payload.dataIndex, [payload.localX, payload.localY]);
+    });
+  });
+  registerRoamActionSimply(registers, COMPONENT_MAIN_TYPE_SERIES, SERIES_TYPE_SANKEY);
+}
+
 // node_modules/echarts/lib/chart/sunburst/SunburstPiece.js
 var DEFAULT_SECTOR_Z = 2;
 var DEFAULT_TEXT_Z = 4;
@@ -54544,15 +56981,15 @@ var SunburstSeriesModel = (
       return _this;
     }
     SunburstSeriesModel2.prototype.getInitialData = function(option, ecModel) {
-      var root47 = {
+      var root51 = {
         name: option.name,
         children: option.data
       };
-      completeTreeValue2(root47);
+      completeTreeValue2(root51);
       var levelModels = this._levelModels = map(option.levels || [], function(levelDefine) {
         return new Model_default(levelDefine, this, ecModel);
       }, this);
-      var tree = Tree_default.createTree(root47, this, beforeLink);
+      var tree = Tree_default.createTree(root51, this, beforeLink);
       function beforeLink(nodeData) {
         nodeData.wrapMethod("getItemModel", function(model, idx) {
           var node = tree.getNodeByDataIndex(idx);
@@ -54580,9 +57017,9 @@ var SunburstSeriesModel = (
     };
     SunburstSeriesModel2.prototype.resetViewRoot = function(viewRoot) {
       viewRoot ? this._viewRoot = viewRoot : viewRoot = this._viewRoot;
-      var root47 = this.getRawData().tree.root;
-      if (!viewRoot || viewRoot !== root47 && !root47.contains(viewRoot)) {
-        this._viewRoot = root47;
+      var root51 = this.getRawData().tree.root;
+      if (!viewRoot || viewRoot !== root51 && !root51.contains(viewRoot)) {
+        this._viewRoot = root51;
       }
     };
     SunburstSeriesModel2.prototype.enableAriaDecal = function() {
@@ -54660,19 +57097,19 @@ var SunburstSeriesModel = (
   })(Series_default)
 );
 function completeTreeValue2(dataNode) {
-  var sum = 0;
+  var sum2 = 0;
   each2(dataNode.children, function(child2) {
     completeTreeValue2(child2);
     var childValue = child2.value;
     isArray(childValue) && (childValue = childValue[0]);
-    sum += childValue;
+    sum2 += childValue;
   });
   var thisValue = dataNode.value;
   if (isArray(thisValue)) {
     thisValue = thisValue[0];
   }
   if (thisValue == null || isNaN(thisValue)) {
-    thisValue = sum;
+    thisValue = sum2;
   }
   if (thisValue < 0) {
     thisValue = 0;
@@ -54920,19 +57357,19 @@ var RADIAN3 = Math.PI / 180;
 var sunburstLayoutStageHandler = createSimpleOverallStageHandler(SERIES_TYPE_SUNBURST, sunburstLayout);
 function sunburstLayout(ecModel, api) {
   ecModel.eachSeriesByType(SERIES_TYPE_SUNBURST, function(seriesModel) {
-    var center2 = seriesModel.get("center");
+    var center3 = seriesModel.get("center");
     var radius = seriesModel.get("radius");
     if (!isArray(radius)) {
       radius = [0, radius];
     }
-    if (!isArray(center2)) {
-      center2 = [center2, center2];
+    if (!isArray(center3)) {
+      center3 = [center3, center3];
     }
     var width = api.getWidth();
     var height = api.getHeight();
     var size = Math.min(width, height);
-    var cx = parsePercent2(center2[0], width);
-    var cy = parsePercent2(center2[1], height);
+    var cx = parsePercent2(center3[0], width);
+    var cy = parsePercent2(center3[1], height);
     var r0 = parsePercent2(radius[0], size / 2);
     var r2 = parsePercent2(radius[1], size / 2);
     var startAngle = -seriesModel.get("startAngle") * RADIAN3;
@@ -54948,8 +57385,8 @@ function sunburstLayout(ecModel, api) {
     each2(treeRoot.children, function(child2) {
       !isNaN(child2.getValue()) && validDataCount++;
     });
-    var sum = treeRoot.getValue();
-    var unitRadian = Math.PI / (sum || validDataCount) * 2;
+    var sum2 = treeRoot.getValue();
+    var unitRadian = Math.PI / (sum2 || validDataCount) * 2;
     var renderRollupNode = treeRoot.depth > 0;
     var levels = treeRoot.height - (renderRollupNode ? -1 : 1);
     var rPerLevel = (r2 - r0) / (levels || 1);
@@ -54963,7 +57400,7 @@ function sunburstLayout(ecModel, api) {
       var endAngle = startAngle2;
       if (node !== virtualRoot) {
         var value = node.getValue();
-        var angle2 = sum === 0 && stillShowZeroSum ? unitRadian : value * unitRadian;
+        var angle2 = sum2 === 0 && stillShowZeroSum ? unitRadian : value * unitRadian;
         if (angle2 < minAngle) {
           angle2 = minAngle;
         }
@@ -55061,7 +57498,7 @@ function sort3(children, sortOrder) {
 }
 
 // node_modules/echarts/lib/chart/sunburst/install.js
-function install7(registers) {
+function install9(registers) {
   registers.registerChartView(SunburstView_default);
   registers.registerSeriesModel(SunburstSeries_default);
   registers.registerLayout(sunburstLayoutStageHandler);
@@ -56110,7 +58547,7 @@ function illegalPoint(point) {
 }
 
 // node_modules/echarts/lib/component/axisPointer/install.js
-function install8(registers) {
+function install10(registers) {
   AxisView_default.registerAxisPointerClass("CartesianAxisPointer", CartesianAxisPointer_default);
   registers.registerComponentModel(AxisPointerModel_default);
   registers.registerComponentView(AxisPointerView_default);
@@ -56136,9 +58573,9 @@ function install8(registers) {
 }
 
 // node_modules/echarts/lib/component/grid/install.js
-function install9(registers) {
+function install11(registers) {
   use(install4);
-  use(install8);
+  use(install10);
 }
 
 // node_modules/echarts/lib/component/dataZoom/helper.js
@@ -56913,7 +59350,7 @@ function installCommon(registers) {
 }
 
 // node_modules/echarts/lib/component/dataZoom/installDataZoomSelect.js
-function install10(registers) {
+function install12(registers) {
   registers.registerComponentModel(SelectZoomModel_default);
   registers.registerComponentView(SelectZoomView_default);
   installCommon(registers);
@@ -57708,9 +60145,9 @@ var DataView2 = (
       if (this._dom) {
         container.removeChild(this._dom);
       }
-      var root47 = document.createElement("div");
-      root47.style.cssText = "position:absolute;top:0;bottom:0;left:0;right:0;padding:5px";
-      root47.style.backgroundColor = model.get("backgroundColor") || tokens_default.color.neutral00;
+      var root51 = document.createElement("div");
+      root51.style.cssText = "position:absolute;top:0;bottom:0;left:0;right:0;padding:5px";
+      root51.style.backgroundColor = model.get("backgroundColor") || tokens_default.color.neutral00;
       var header = document.createElement("h4");
       var lang = model.get("lang") || [];
       header.innerHTML = lang[0] || model.get("title");
@@ -57749,7 +60186,7 @@ var DataView2 = (
       buttonStyle += ";color:" + model.get("buttonTextColor");
       var self3 = this;
       function close() {
-        container.removeChild(root47);
+        container.removeChild(root51);
         self3._dom = null;
       }
       addEventListener2(closeButton, "click", close);
@@ -57785,12 +60222,12 @@ var DataView2 = (
       refreshButton.style.cssText = closeButton.style.cssText = buttonStyle;
       !model.get("readOnly") && buttonContainer.appendChild(refreshButton);
       buttonContainer.appendChild(closeButton);
-      root47.appendChild(header);
-      root47.appendChild(viewMain);
-      root47.appendChild(buttonContainer);
+      root51.appendChild(header);
+      root51.appendChild(viewMain);
+      root51.appendChild(buttonContainer);
       viewMain.style.height = container.clientHeight - 80 + "px";
-      container.appendChild(root47);
-      this._dom = root47;
+      container.appendChild(root51);
+      this._dom = root51;
     };
     DataView3.prototype.dispose = function(ecModel, api) {
       this._dom && api.getDom().removeChild(this._dom);
@@ -58425,7 +60862,7 @@ registerInternalOptionCreator("dataZoom", function(ecModel) {
 var DataZoom_default = DataZoomFeature;
 
 // node_modules/echarts/lib/component/toolbox/install.js
-function install11(registers) {
+function install13(registers) {
   registers.registerComponentModel(ToolboxModel_default);
   registers.registerComponentView(ToolboxView_default);
   registerFeature("saveAsImage", SaveAsImage_default);
@@ -58433,7 +60870,7 @@ function install11(registers) {
   registerFeature("dataView", DataView_default);
   registerFeature("dataZoom", DataZoom_default);
   registerFeature("restore", Restore_default);
-  use(install10);
+  use(install12);
 }
 
 // node_modules/echarts/lib/component/tooltip/TooltipModel.js
@@ -59696,8 +62133,8 @@ function findComponentReference(payload, ecModel, api) {
 var TooltipView_default = TooltipView;
 
 // node_modules/echarts/lib/component/tooltip/install.js
-function install12(registers) {
-  use(install8);
+function install14(registers) {
+  use(install10);
   registers.registerComponentModel(TooltipModel_default);
   registers.registerComponentView(TooltipView_default);
   registers.registerAction({
@@ -60209,7 +62646,7 @@ function createData(coordSys, seriesModel, mpModel) {
 var MarkPointView_default = MarkPointView;
 
 // node_modules/echarts/lib/component/marker/installMarkPoint.js
-function install13(registers) {
+function install15(registers) {
   registers.registerComponentModel(MarkPointModel_default);
   registers.registerComponentView(MarkPointView_default);
   registers.registerPreprocessor(function(opt) {
@@ -60537,7 +62974,7 @@ function createList2(coordSys, seriesModel, mlModel) {
 var MarkLineView_default = MarkLineView;
 
 // node_modules/echarts/lib/component/marker/installMarkLine.js
-function install14(registers) {
+function install16(registers) {
   registers.registerComponentModel(MarkLineModel_default);
   registers.registerComponentView(MarkLineView_default);
   registers.registerPreprocessor(function(opt) {
@@ -61302,7 +63739,7 @@ function legendFilter(ecModel) {
 }
 
 // node_modules/echarts/lib/component/legend/installLegendPlain.js
-function install15(registers) {
+function install17(registers) {
   registers.registerComponentModel(LegendModel_default);
   registers.registerComponentView(LegendView_default);
   registers.registerProcessor(registers.PRIORITY.PROCESSOR.SERIES_FILTER, legendFilterStageHandler);
@@ -61686,17 +64123,17 @@ function installScrollableLegendAction(registers) {
 }
 
 // node_modules/echarts/lib/component/legend/installLegendScroll.js
-function install16(registers) {
-  use(install15);
+function install18(registers) {
+  use(install17);
   registers.registerComponentModel(ScrollableLegendModel_default);
   registers.registerComponentView(ScrollableLegendView_default);
   installScrollableLegendAction(registers);
 }
 
 // node_modules/echarts/lib/component/legend/install.js
-function install17(registers) {
-  use(install15);
-  use(install16);
+function install19(registers) {
+  use(install17);
+  use(install18);
 }
 
 // node_modules/echarts/lib/component/dataZoom/InsideZoomModel.js
@@ -62034,7 +64471,7 @@ var getDirectionInfo = {
 var InsideZoomView_default = InsideZoomView;
 
 // node_modules/echarts/lib/component/dataZoom/installDataZoomInside.js
-function install18(registers) {
+function install20(registers) {
   installCommon(registers);
   registers.registerComponentModel(InsideZoomModel_default);
   registers.registerComponentView(InsideZoomView_default);
@@ -62671,7 +65108,7 @@ var SliderZoomView = (
           } else {
             window_1 = axisProxy.getWindow();
           }
-          labelTexts = [formatLabel(dataZoomModel, 0, window_1, scale3), formatLabel(dataZoomModel, 1, window_1, scale3)];
+          labelTexts = [formatLabel2(dataZoomModel, 0, window_1, scale3), formatLabel2(dataZoomModel, 1, window_1, scale3)];
         }
       }
       var orderedHandleEnds = asc(this._handleEnds.slice());
@@ -62744,8 +65181,8 @@ var SliderZoomView = (
         return;
       }
       var handleEnds = this._handleEnds;
-      var center2 = (handleEnds[0] + handleEnds[1]) / 2;
-      var changed = this._updateInterval("all", localPoint[0] - center2);
+      var center3 = (handleEnds[0] + handleEnds[1]) / 2;
+      var changed = this._updateInterval("all", localPoint[0] - center3);
       this._updateView();
       changed && this._dispatchZoomAction(false);
     };
@@ -62845,7 +65282,7 @@ var SliderZoomView = (
     return SliderZoomView2;
   })(DataZoomView_default)
 );
-function formatLabel(dataZoomModel, extentIdx, window2, scale3) {
+function formatLabel2(dataZoomModel, extentIdx, window2, scale3) {
   var labelFormatter = dataZoomModel.get("labelFormatter");
   var labelPrecision = dataZoomModel.get("labelPrecision");
   if (labelPrecision == null || labelPrecision === "auto") {
@@ -62872,16 +65309,16 @@ function getCursor(orient) {
 var SliderZoomView_default = SliderZoomView;
 
 // node_modules/echarts/lib/component/dataZoom/installDataZoomSlider.js
-function install19(registers) {
+function install21(registers) {
   registers.registerComponentModel(SliderZoomModel_default);
   registers.registerComponentView(SliderZoomView_default);
   installCommon(registers);
 }
 
 // node_modules/echarts/lib/component/dataZoom/install.js
-function install20(registers) {
-  use(install18);
-  use(install19);
+function install22(registers) {
+  use(install20);
+  use(install21);
 }
 
 // node_modules/zrender/lib/canvas/Layer.js
@@ -63245,7 +65682,7 @@ var EACH_LAYER_NOT_BUILTIN = 2;
 var EACH_LAYER_NOT_HOVER = 4;
 var EACH_LAYER_BUILTIN_NOT_HOVER = EACH_LAYER_BUILTIN | EACH_LAYER_NOT_HOVER;
 var CanvasPainter = (function() {
-  function CanvasPainter2(root47, storage, opts2, id) {
+  function CanvasPainter2(root51, storage, opts2, id) {
     this.type = "canvas";
     this._prevDisplayList = [];
     this._layerConfig = {};
@@ -63255,25 +65692,25 @@ var CanvasPainter = (function() {
       layerStack: [],
       layers: []
     };
-    var singleCanvas = !root47.nodeName || root47.nodeName.toUpperCase() === "CANVAS";
+    var singleCanvas = !root51.nodeName || root51.nodeName.toUpperCase() === "CANVAS";
     this._opts = opts2 = extend({}, opts2 || {});
     this.dpr = opts2.devicePixelRatio || devicePixelRatio;
     this._singleCanvas = singleCanvas;
-    this.root = root47;
-    var rootStyle = root47.style;
+    this.root = root51;
+    var rootStyle = root51.style;
     if (rootStyle) {
-      disableUserSelect(root47);
-      root47.innerHTML = "";
+      disableUserSelect(root51);
+      root51.innerHTML = "";
     }
     this.storage = storage;
     this._prevDisplayList = [];
     if (!singleCanvas) {
-      this._width = getSize(root47, 0, opts2);
-      this._height = getSize(root47, 1, opts2);
+      this._width = getSize(root51, 0, opts2);
+      this._height = getSize(root51, 1, opts2);
       var domRoot = this._domRoot = createRoot(this._width, this._height);
-      root47.appendChild(domRoot);
+      root51.appendChild(domRoot);
     } else {
-      var rootCanvas = root47;
+      var rootCanvas = root51;
       var width = rootCanvas.width;
       var height = rootCanvas.height;
       if (opts2.width != null) {
@@ -63290,7 +65727,7 @@ var CanvasPainter = (function() {
       var singleLayer = createBuiltinLayer(rootCanvas, this, CANVAS_ZLEVEL, ZLEVEL2_NORMAL_BELOW);
       singleLayer.initContext();
       this._insertLayer(singleLayer, CANVAS_ZLEVEL, ZLEVEL2_NORMAL_BELOW, true);
-      this._domRoot = root47;
+      this._domRoot = root51;
     }
   }
   CanvasPainter2.prototype.getType = function() {
@@ -63784,11 +66221,11 @@ var CanvasPainter = (function() {
       var domRoot = this._domRoot;
       domRoot.style.display = "none";
       var opts2 = this._opts;
-      var root47 = this.root;
+      var root51 = this.root;
       width != null && (opts2.width = width);
       height != null && (opts2.height = height);
-      width = getSize(root47, 0, opts2);
-      height = getSize(root47, 1, opts2);
+      width = getSize(root51, 0, opts2);
+      height = getSize(root51, 1, opts2);
       domRoot.style.display = "";
       if (this._width !== width || height !== this._height) {
         domRoot.style.width = width + "px";
@@ -63863,7 +66300,7 @@ var CanvasPainter = (function() {
 var Painter_default = CanvasPainter;
 
 // node_modules/echarts/lib/renderer/installCanvasRenderer.js
-function install21(registers) {
+function install23(registers) {
   registers.registerPainter("canvas", Painter_default);
 }
 
@@ -63893,15 +66330,15 @@ function ModernChart($$anchor, $$props) {
     install,
     install2,
     install6,
-    install7,
     install9,
-    install12,
-    install17,
-    install20,
-    install13,
-    install14,
     install11,
-    install21
+    install14,
+    install19,
+    install22,
+    install15,
+    install16,
+    install13,
+    install23
   ]);
   let chart2 = prop($$props, "chart", 8);
   let locale = prop($$props, "locale", 8, "en");
@@ -63995,11 +66432,11 @@ function ModernChart($$anchor, $$props) {
   }
   function buildHierarchyData(nodes, tokens2) {
     const roots2 = [...new Set(nodes.map((node) => node.name.split(":")[0]))].sort();
-    const total = nodes.reduce((sum, node) => sum + Math.abs(numberValue(node.value)), 0) || 1;
-    function convert(node, depth2, root47) {
+    const total = nodes.reduce((sum2, node) => sum2 + Math.abs(numberValue(node.value)), 0) || 1;
+    function convert(node, depth2, root51) {
       const rawValue = Math.abs(numberValue(node.value));
-      const baseColor = PALETTE[Math.max(0, roots2.indexOf(root47)) % PALETTE.length];
-      const children = (node.children ?? []).map((child2) => convert(child2, depth2 + 1, root47)).filter((child2) => child2 !== null);
+      const baseColor = PALETTE[Math.max(0, roots2.indexOf(root51)) % PALETTE.length];
+      const children = (node.children ?? []).map((child2) => convert(child2, depth2 + 1, root51)).filter((child2) => child2 !== null);
       if (rawValue <= 0 && !children.length) return null;
       const itemStyle = get(hierarchyView) === "sunburst" ? {
         color: new graphic_exports2.LinearGradient(0, 0, 1, 1, [
@@ -64019,7 +66456,7 @@ function ModernChart($$anchor, $$props) {
         display: node.value.display,
         rawValue,
         baseColor,
-        root: root47,
+        root: root51,
         depth: depth2,
         value: children.length ? void 0 : rawValue,
         itemStyle,
@@ -66741,7 +69178,7 @@ function StatisticsReport($$anchor, $$props) {
     set(t2, (key2) => translate(locale(), key2));
   });
   legacy_pre_effect(() => deep_read_state(entriesByType()), () => {
-    set(total, entriesByType().reduce((sum, [, count2]) => sum + count2, 0));
+    set(total, entriesByType().reduce((sum2, [, count2]) => sum2 + count2, 0));
   });
   legacy_pre_effect(() => (StringColumn, get(t2), NumberColumn), () => {
     set(entryColumns, [
@@ -67880,8 +70317,8 @@ function stackIterator(tree, pos, side) {
     } else {
       let mount2 = MountedTree.get(scan.tree);
       if (mount2 && mount2.overlay && mount2.overlay[0].from <= pos && mount2.overlay[mount2.overlay.length - 1].to >= pos) {
-        let root47 = new TreeNode2(mount2.tree, mount2.overlay[0].from + scan.from, -1, scan);
-        (layers || (layers = [inner20])).push(resolveNode(root47, pos, side, false));
+        let root51 = new TreeNode2(mount2.tree, mount2.overlay[0].from + scan.from, -1, scan);
+        (layers || (layers = [inner20])).push(resolveNode(root51, pos, side, false));
       }
     }
   }
@@ -72129,20 +74566,20 @@ var StyleModule = class {
   //
   // If a Content Security Policy nonce is provided, it is added to
   // the `<style>` tag generated by the library.
-  static mount(root47, modules, options) {
-    let set4 = root47[SET], nonce = options && options.nonce;
-    if (!set4) set4 = new StyleSet(root47, nonce);
+  static mount(root51, modules, options) {
+    let set4 = root51[SET], nonce = options && options.nonce;
+    if (!set4) set4 = new StyleSet(root51, nonce);
     else if (nonce) set4.setNonce(nonce);
-    set4.mount(Array.isArray(modules) ? modules : [modules], root47);
+    set4.mount(Array.isArray(modules) ? modules : [modules], root51);
   }
 };
 var adoptedSet = /* @__PURE__ */ new Map();
 var StyleSet = class {
-  constructor(root47, nonce) {
-    let doc2 = root47.ownerDocument || root47, win = doc2.defaultView;
-    if (!root47.head && root47.adoptedStyleSheets && win.CSSStyleSheet) {
+  constructor(root51, nonce) {
+    let doc2 = root51.ownerDocument || root51, win = doc2.defaultView;
+    if (!root51.head && root51.adoptedStyleSheets && win.CSSStyleSheet) {
       let adopted = adoptedSet.get(doc2);
-      if (adopted) return root47[SET] = adopted;
+      if (adopted) return root51[SET] = adopted;
       this.sheet = new win.CSSStyleSheet();
       adoptedSet.set(doc2, this);
     } else {
@@ -72150,9 +74587,9 @@ var StyleSet = class {
       if (nonce) this.styleTag.setAttribute("nonce", nonce);
     }
     this.modules = [];
-    root47[SET] = this;
+    root51[SET] = this;
   }
-  mount(modules, root47) {
+  mount(modules, root51) {
     let sheet = this.sheet;
     let pos = 0, j = 0;
     for (let i2 = 0; i2 < modules.length; i2++) {
@@ -72173,14 +74610,14 @@ var StyleSet = class {
       }
     }
     if (sheet) {
-      if (root47.adoptedStyleSheets.indexOf(this.sheet) < 0)
-        root47.adoptedStyleSheets = [this.sheet, ...root47.adoptedStyleSheets];
+      if (root51.adoptedStyleSheets.indexOf(this.sheet) < 0)
+        root51.adoptedStyleSheets = [this.sheet, ...root51.adoptedStyleSheets];
     } else {
       let text2 = "";
       for (let i2 = 0; i2 < this.modules.length; i2++)
         text2 += this.modules[i2].getRules() + "\n";
       this.styleTag.textContent = text2;
-      let target2 = root47.head || root47;
+      let target2 = root51.head || root51;
       if (this.styleTag.parentNode != target2)
         target2.insertBefore(this.styleTag, target2.firstChild);
     }
@@ -72696,12 +75133,12 @@ var BlockWrapper = class _BlockWrapper extends RangeValue {
   }
 };
 BlockWrapper.prototype.startSide = BlockWrapper.prototype.endSide = -1;
-function getSelection(root47) {
+function getSelection(root51) {
   let target2;
-  if (root47.nodeType == 11) {
-    target2 = root47.getSelection ? root47 : root47.ownerDocument;
+  if (root51.nodeType == 11) {
+    target2 = root51.getSelection ? root51 : root51.ownerDocument;
   } else {
-    target2 = root47;
+    target2 = root51;
   }
   return target2.getSelection();
 }
@@ -74231,11 +76668,11 @@ var WidgetTile = class _WidgetTile extends Tile {
   get overrideDOMText() {
     if (!this.length)
       return Text2.empty;
-    let { root: root47 } = this;
-    if (!root47)
+    let { root: root51 } = this;
+    if (!root51)
       return Text2.empty;
     let start3 = this.posAtStart;
-    return root47.view.state.doc.slice(start3, start3 + this.length);
+    return root51.view.state.doc.slice(start3, start3 + this.length);
   }
   destroy() {
     super.destroy();
@@ -74346,9 +76783,9 @@ var OpenWrapper = class {
   }
 };
 var TileBuilder = class {
-  constructor(cache, root47, blockWrappers2) {
+  constructor(cache, root51, blockWrappers2) {
     this.cache = cache;
-    this.root = root47;
+    this.root = root51;
     this.blockWrappers = blockWrappers2;
     this.curLine = null;
     this.lastBlock = null;
@@ -80283,10 +82720,10 @@ var EditorView = class _EditorView {
   Update the [root](https://codemirror.net/6/docs/ref/##view.EditorViewConfig.root) in which the editor lives. This is only
   necessary when moving the editor's existing DOM to a new window or shadow root.
   */
-  setRoot(root47) {
-    if (this._root != root47) {
-      this._root = root47;
-      this.observer.setWindow((root47.nodeType == 9 ? root47 : root47.ownerDocument).defaultView || window);
+  setRoot(root51) {
+    if (this._root != root51) {
+      this._root = root51;
+      this.observer.setWindow((root51.nodeType == 9 ? root51 : root51.ownerDocument).defaultView || window);
       this.mountStyles();
     }
   }
@@ -82958,7 +85395,7 @@ function styleTags(spec) {
 }
 var ruleNodeProp = new NodeProp({
   combine(a, b) {
-    let cur2, root47, take2;
+    let cur2, root51, take2;
     while (a || b) {
       if (!a || b && a.depth >= b.depth) {
         take2 = b;
@@ -82973,10 +85410,10 @@ var ruleNodeProp = new NodeProp({
       if (cur2)
         cur2.next = copy3;
       else
-        root47 = copy3;
+        root51 = copy3;
       cur2 = copy3;
     }
-    return root47;
+    return root51;
   }
 });
 var Rule = class {
@@ -90640,13 +93077,13 @@ function LineChart_1($$anchor, $$props) {
   const deltaFmt = mutable_source();
   use([
     install,
-    install9,
-    install12,
-    install20,
-    install13,
-    install14,
     install11,
-    install21
+    install14,
+    install22,
+    install15,
+    install16,
+    install13,
+    install23
   ]);
   let points2 = prop($$props, "points", 24, () => []);
   let formatTip = prop($$props, "formatTip", 8, (point) => `${point.date}: ${point.display}`);
@@ -90714,7 +93151,7 @@ function LineChart_1($$anchor, $$props) {
     };
     const minPoint = get(data).reduce((best, point) => point.value < best.value ? point : best, get(data)[0]);
     const maxPoint = get(data).reduce((best, point) => point.value > best.value ? point : best, get(data)[0]);
-    const average = get(data).reduce((sum, point) => sum + point.value, 0) / get(data).length;
+    const average = get(data).reduce((sum2, point) => sum2 + point.value, 0) / get(data).length;
     const hasExtrema = get(data).length >= 2 && minPoint.value !== maxPoint.value;
     const showZoom = get(data).length > 1;
     const markPointData = [];
@@ -95955,9 +98392,9 @@ function dirnameBasename(path) {
 
 // src/fava/lib/tree.ts
 function stratify(data, id, init5, parent2) {
-  const root47 = { children: [], ...init5("") };
+  const root51 = { children: [], ...init5("") };
   const map3 = /* @__PURE__ */ new Map();
-  map3.set("", root47);
+  map3.set("", root51);
   function addNode(name3, datum) {
     const existing = map3.get(name3);
     if (existing) {
@@ -95974,13 +98411,13 @@ function stratify(data, id, init5, parent2) {
   [...data].forEach((datum) => {
     addNode(id(datum), datum);
   });
-  return root47;
+  return root51;
 }
-function* all_matching(root47, predicate) {
-  if (predicate(root47)) {
-    yield root47;
+function* all_matching(root51, predicate) {
+  if (predicate(root51)) {
+    yield root51;
   }
-  for (const child2 of root47.children) {
+  for (const child2 of root51.children) {
     for (const match of all_matching(child2, predicate)) {
       yield match;
     }
@@ -95992,13 +98429,13 @@ function is_directory(node) {
   return node.children.length > 0;
 }
 function build_compressed_sources_tree(sources) {
-  const root47 = stratify(
+  const root51 = stratify(
     sources,
     (path) => path,
     (path) => ({ name: basename(path), path }),
     (path) => parent(path)
   );
-  return compress_tree(root47);
+  return compress_tree(root51);
 }
 function basename(path) {
   const [_, basename2] = dirnameBasename(path);
@@ -97034,8 +99471,8 @@ function DocumentsReport($$anchor, $$props) {
   function buildTree2(rows) {
     const counts = /* @__PURE__ */ new Map();
     for (const row of rows) counts.set(row.account, (counts.get(row.account) ?? 0) + 1);
-    const root47 = { name: "", count: 0, children: [] };
-    const map3 = /* @__PURE__ */ new Map([["", root47]]);
+    const root51 = { name: "", count: 0, children: [] };
+    const map3 = /* @__PURE__ */ new Map([["", root51]]);
     const addNode = (name3) => {
       const existing = map3.get(name3);
       if (existing) return existing;
@@ -97047,7 +99484,7 @@ function DocumentsReport($$anchor, $$props) {
       return node;
     };
     [...counts.keys()].sort((a, b) => a.localeCompare(b)).forEach(addNode);
-    return root47;
+    return root51;
   }
   let selected = mutable_source(null);
   let accountFilter = mutable_source("");
@@ -97783,12 +100220,12 @@ function ScatterPlot($$anchor, $$props) {
   const today = mutable_source();
   use([
     install5,
-    install9,
-    install12,
-    install17,
-    install20,
     install11,
-    install21
+    install14,
+    install19,
+    install22,
+    install13,
+    install23
   ]);
   let events = prop($$props, "events", 24, () => []);
   const PALETTE = [
@@ -101648,14 +104085,14 @@ function PortfolioReport($$anchor, $$props) {
   use([
     install,
     install3,
-    install9,
-    install12,
-    install17,
-    install20,
-    install13,
-    install14,
     install11,
-    install21
+    install14,
+    install19,
+    install22,
+    install15,
+    install16,
+    install13,
+    install23
   ]);
   const BLUE = "#2563eb";
   const BLUE_LIGHT = "#60a5fa";
@@ -101716,18 +104153,18 @@ function PortfolioReport($$anchor, $$props) {
   }
   function normalize2(payload) {
     if (!isRecord3(payload)) throw new Error("Invalid portfolio response");
-    const root47 = isRecord3(payload.data) ? payload.data : payload;
-    let summaryRows = rowsFrom(root47.summary);
-    let positionRows = rowsFrom(root47.positions);
-    if (Array.isArray(root47.tables)) {
-      for (const table of root47.tables) {
+    const root51 = isRecord3(payload.data) ? payload.data : payload;
+    let summaryRows = rowsFrom(root51.summary);
+    let positionRows = rowsFrom(root51.positions);
+    if (Array.isArray(root51.tables)) {
+      for (const table of root51.tables) {
         if (!isRecord3(table)) continue;
         const id = typeof table.id === "string" ? table.id : "";
         if (id === "summary" && summaryRows.length === 0) summaryRows = rowsFrom(table);
         if (id === "positions" && positionRows.length === 0) positionRows = rowsFrom(table);
       }
     }
-    const rawAnalytics = isRecord3(root47.analytics) ? root47.analytics : {};
+    const rawAnalytics = isRecord3(root51.analytics) ? root51.analytics : {};
     return {
       summary: summaryRows[0] ?? {},
       positions: positionRows,
@@ -102262,7 +104699,7 @@ function PortfolioReport($$anchor, $$props) {
       get(donutInstance).clear();
       return;
     }
-    const total = items.reduce((sum, item) => sum + item.value, 0);
+    const total = items.reduce((sum2, item) => sum2 + item.value, 0);
     const totalText = valueFmt.format(total);
     const option = {
       animationDuration: 520,
@@ -103287,10 +105724,3573 @@ function PortfolioReport($$anchor, $$props) {
 }
 delegate(["change", "click", "keydown"]);
 
+// src/fava/reports/DashboardReport.svelte
+var root40 = from_html(`<span class="period-chip svelte-102s70q"> </span>`);
+var root_151 = from_html(`<div class="dash-error svelte-102s70q" role="alert"><span> </span> <button type="button" class="svelte-102s70q">\u91CD\u8BD5</button></div>`);
+var root_236 = from_html(`<div class="empty-state svelte-102s70q">\u672C\u6708\u6682\u65E0\u652F\u51FA\u8BB0\u5F55</div>`);
+var root_326 = from_html(`<li class="svelte-102s70q"><div class="rank-top svelte-102s70q"><span class="rank-index svelte-102s70q"> </span> <span class="rank-name svelte-102s70q"> </span> <span class="rank-amount svelte-102s70q"> </span></div> <div class="rank-track svelte-102s70q"><i class="svelte-102s70q"></i></div> <div class="rank-pct svelte-102s70q"> </div></li>`);
+var root_423 = from_html(`<ul class="rank-list svelte-102s70q"></ul>`);
+var root_519 = from_html(`<div class="empty-state svelte-102s70q">\u5F53\u524D\u6CA1\u6709\u5F85\u8FD8\u4FE1\u7528\u5361</div>`);
+var root_615 = from_html(`<li class="svelte-102s70q"><div class="card-info svelte-102s70q"><span class="card-name svelte-102s70q"> </span> <span class="card-account svelte-102s70q"> </span></div> <div class="card-balance svelte-102s70q"><strong class="svelte-102s70q"> </strong> <span class="svelte-102s70q"> </span></div></li>`);
+var root_714 = from_html(`<ul class="card-list svelte-102s70q"></ul>`);
+var root_813 = from_html(`<div><header class="dash-toolbar svelte-102s70q"><div class="toolbar-title svelte-102s70q"><span class="title-badge svelte-102s70q">FINANCE OVERVIEW</span> <h1 class="svelte-102s70q">\u5BB6\u5EAD\u8D22\u52A1\u603B\u89C8</h1> <!></div> <div class="toolbar-controls svelte-102s70q"><label class="control-field svelte-102s70q"><span>\u6708\u4EFD</span> <input type="month" class="svelte-102s70q"/></label> <div class="control-field segmented svelte-102s70q" role="group" aria-label="\u6851\u57FA\u56FE\u5468\u671F"><span>\u5468\u671F</span> <div class="segmented-buttons svelte-102s70q"><button type="button">\u672C\u6708</button> <button type="button">\u5168\u5E74</button></div></div> <label class="control-field svelte-102s70q"><span>\u5E01\u79CD</span> <input type="text" placeholder="\u9ED8\u8BA4\u5E01\u79CD" maxlength="8" class="svelte-102s70q"/></label> <button type="button" class="refresh-button svelte-102s70q"><span aria-hidden="true">\u27F3</span> </button></div></header> <!> <section class="kpi-grid svelte-102s70q" aria-label="\u5173\u952E\u6307\u6807"><article class="kpi-card kpi-blue svelte-102s70q"><div class="kpi-label svelte-102s70q">\u51C0\u8D44\u4EA7</div> <div class="kpi-value svelte-102s70q"> </div> <div class="kpi-sub svelte-102s70q"><span> </span> <span> </span></div></article> <article class="kpi-card kpi-emerald svelte-102s70q"><div class="kpi-label svelte-102s70q">\u672C\u6708\u6536\u5165</div> <div class="kpi-value svelte-102s70q"> </div> <div class="kpi-sub svelte-102s70q"><span>\u672C\u6708\u6B63\u5411\u73B0\u91D1\u6D41</span></div></article> <article class="kpi-card kpi-rose svelte-102s70q"><div class="kpi-label svelte-102s70q">\u672C\u6708\u652F\u51FA</div> <div class="kpi-value svelte-102s70q"> </div> <div class="kpi-sub svelte-102s70q"><span><!></span> <span> </span></div></article> <article class="kpi-card kpi-violet svelte-102s70q"><div class="kpi-label svelte-102s70q">\u672C\u6708\u51C0\u7ED3\u4F59</div> <div> </div> <div class="kpi-sub svelte-102s70q"><span> </span> <div class="mini-bar svelte-102s70q"><i class="svelte-102s70q"></i></div></div></article> <article class="kpi-card kpi-cyan svelte-102s70q"><div class="kpi-label svelte-102s70q">\u7EAF\u6295\u8D44\u5E02\u503C</div> <div class="kpi-value svelte-102s70q"> </div> <div class="kpi-sub svelte-102s70q"><span> </span> <span> </span></div></article> <article class="kpi-card kpi-amber svelte-102s70q"><div class="kpi-label svelte-102s70q">\u4FE1\u7528\u5361\u5F85\u8FD8\u603B\u989D</div> <div class="kpi-value svelte-102s70q"> </div> <div class="kpi-sub svelte-102s70q"><span> </span></div></article></section> <section class="chart-grid svelte-102s70q"><article class="panel panel-wide svelte-102s70q"><div class="panel-head svelte-102s70q"><div><h2 class="svelte-102s70q">\u51C0\u8D44\u4EA7\u4E0E\u6536\u652F\u6708\u5EA6\u8D70\u52BF</h2> <p class="svelte-102s70q">\u5207\u6362\u9762\u79EF\u8D70\u52BF\u6216\u6536\u5165 / \u652F\u51FA / \u7ED3\u4F59\u5BF9\u6BD4</p></div> <div class="segmented-buttons svelte-102s70q"><button type="button">\u51C0\u8D44\u4EA7\u8D70\u52BF</button> <button type="button">\u6536\u652F\u5BF9\u6BD4</button></div></div> <div class="chart-box svelte-102s70q"></div></article> <article class="panel panel-sankey svelte-102s70q"><div class="panel-head svelte-102s70q"><div><h2 class="svelte-102s70q">\u5BB6\u5EAD\u73B0\u91D1\u6D41\u6851\u57FA\u56FE</h2> <p class="svelte-102s70q">\u6536\u5165\u6765\u6E90 \u2192 \u603B\u6536\u5165 \u2192 \u652F\u51FA\u5927\u7C7B\u4E0E\u51C0\u50A8\u84C4</p></div> <div class="segmented-buttons svelte-102s70q"><button type="button">\u672C\u6708</button> <button type="button">\u5168\u5E74</button></div></div> <div class="chart-box sankey-box svelte-102s70q"></div></article> <article class="panel panel-gauge svelte-102s70q"><div class="panel-head svelte-102s70q"><div><h2 class="svelte-102s70q">\u50A8\u84C4\u7387\u4EEA\u8868\u76D8</h2> <p class="svelte-102s70q">\u672C\u6708\u51C0\u7ED3\u4F59 / \u672C\u6708\u6536\u5165</p></div></div> <div class="chart-box gauge-box svelte-102s70q"></div></article> <article class="panel panel-rank svelte-102s70q"><div class="panel-head svelte-102s70q"><div><h2 class="svelte-102s70q">\u672C\u6708\u524D 8 \u5927\u652F\u51FA\u6392\u884C</h2> <p class="svelte-102s70q">\u6309\u652F\u51FA\u5927\u7C7B\u5360\u6BD4\u6392\u5E8F</p></div></div> <!></article> <article class="panel panel-cards svelte-102s70q"><div class="panel-head svelte-102s70q"><div><h2 class="svelte-102s70q">\u4FE1\u7528\u5361\u5F85\u8FD8\u660E\u7EC6</h2> <p class="svelte-102s70q"> </p></div></div> <!></article></section></div>`);
+function DashboardReport($$anchor, $$props) {
+  push($$props, false);
+  const kpis = mutable_source();
+  const summary = mutable_source();
+  const currencyCode = mutable_source();
+  const totalCardDebt = mutable_source();
+  const topExpenses = mutable_source();
+  const momPositive = mutable_source();
+  const momZero = mutable_source();
+  use([
+    install,
+    install2,
+    install8,
+    install7,
+    install11,
+    install14,
+    install19,
+    install22,
+    install13,
+    install23
+  ]);
+  const EMPTY_KPIS = {
+    net_worth: 0,
+    total_assets: 0,
+    total_liabilities: 0,
+    month_income: 0,
+    month_expense: 0,
+    month_savings: 0,
+    savings_rate_pct: 0,
+    prev_month_expense: 0,
+    expense_mom_pct: 0,
+    investment_market_value: 0,
+    investment_total_gain: 0,
+    investment_return_pct: 0
+  };
+  function currentMonth() {
+    const now = /* @__PURE__ */ new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  }
+  let month = mutable_source(currentMonth());
+  let currency = mutable_source("");
+  let period = mutable_source("month");
+  let trendView = mutable_source("area");
+  let loading = mutable_source(false);
+  let refreshing = mutable_source(false);
+  let error3 = mutable_source("");
+  let data = mutable_source(null);
+  let dark = mutable_source(false);
+  let mounted = mutable_source(false);
+  let networthEl = mutable_source();
+  let sankeyEl = mutable_source();
+  let gaugeEl = mutable_source();
+  let networthChart = null;
+  let sankeyChart = null;
+  let gaugeChart = null;
+  let resizeObserver = null;
+  let themeObserver = null;
+  let mediaQuery = null;
+  function n(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  }
+  function numberFormat(value, digits = 2) {
+    return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n(value));
+  }
+  function money(value, digits = 2) {
+    const code = get(currencyCode);
+    if (code) {
+      try {
+        return new Intl.NumberFormat("zh-CN", {
+          style: "currency",
+          currency: code,
+          currencyDisplay: "narrowSymbol",
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits
+        }).format(n(value));
+      } catch {
+      }
+    }
+    return `${numberFormat(value, digits)} ${code}`.trim();
+  }
+  function compactMoney(value) {
+    const abs2 = Math.abs(n(value));
+    if (abs2 >= 1e8) return `${numberFormat(value / 1e8, 2)}\u4EBF`;
+    if (abs2 >= 1e4) return `${numberFormat(value / 1e4, 2)}\u4E07`;
+    return numberFormat(value, 0);
+  }
+  function percent(value) {
+    return `${numberFormat(value, 1)}%`;
+  }
+  function detectDark() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === "dark") return true;
+    if (explicit === "light") return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function palette() {
+    if (get(dark)) {
+      return {
+        text: "#e5e7eb",
+        subtext: "#9ca3af",
+        axis: "#374151",
+        split: "rgba(148,163,184,0.16)",
+        tooltipBg: "rgba(15,23,42,0.94)",
+        tooltipBorder: "rgba(96,165,250,0.35)",
+        tooltipText: "#f8fafc",
+        surface: "#111827"
+      };
+    }
+    return {
+      text: "#1f2937",
+      subtext: "#6b7280",
+      axis: "#d1d5db",
+      split: "rgba(100,116,139,0.18)",
+      tooltipBg: "rgba(255,255,255,0.96)",
+      tooltipBorder: "rgba(59,130,246,0.28)",
+      tooltipText: "#0f172a",
+      surface: "#ffffff"
+    };
+  }
+  function tooltipBase() {
+    const p = palette();
+    return {
+      backgroundColor: p.tooltipBg,
+      borderColor: p.tooltipBorder,
+      borderWidth: 1,
+      textStyle: { color: p.tooltipText, fontSize: 12 },
+      extraCssText: "border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,0.22);backdrop-filter:blur(8px);padding:10px 12px;"
+    };
+  }
+  async function load() {
+    if (get(loading)) return;
+    set(loading, true);
+    set(refreshing, true);
+    try {
+      const params = new URLSearchParams();
+      if (get(month).trim()) params.set("month", get(month).trim());
+      if (get(currency).trim()) params.set("currency", get(currency).trim());
+      params.set("period", get(period));
+      const response = await fetch(`/api/v1/reports/dashboard?${params.toString()}`, { headers: { Accept: "application/json" } });
+      if (!response.ok) {
+        const body2 = await response.text().catch(() => "");
+        throw new Error(body2 || `HTTP ${response.status}`);
+      }
+      const payload = await response.json();
+      if (!payload || !payload.dashboard) throw new Error("\u54CD\u5E94\u7F3A\u5C11 dashboard \u6570\u636E");
+      set(data, payload);
+      set(error3, "");
+      if (payload.dashboard.month) set(month, payload.dashboard.month);
+      await tick();
+      renderAll();
+    } catch (err2) {
+      set(error3, err2 instanceof Error ? err2.message : "\u4EEA\u8868\u76D8\u6570\u636E\u52A0\u8F7D\u5931\u8D25");
+    } finally {
+      set(loading, false);
+      set(refreshing, false);
+    }
+  }
+  function disposeCharts() {
+    networthChart?.dispose();
+    sankeyChart?.dispose();
+    gaugeChart?.dispose();
+    networthChart = null;
+    sankeyChart = null;
+    gaugeChart = null;
+  }
+  function ensureCharts() {
+    if (!get(mounted)) return;
+    if (!networthChart && get(networthEl)) {
+      networthChart = init4(get(networthEl), void 0, { renderer: "canvas" });
+    }
+    if (!sankeyChart && get(sankeyEl)) {
+      sankeyChart = init4(get(sankeyEl), void 0, { renderer: "canvas" });
+    }
+    if (!gaugeChart && get(gaugeEl)) {
+      gaugeChart = init4(get(gaugeEl), void 0, { renderer: "canvas" });
+    }
+  }
+  function renderNetworth() {
+    if (!networthChart || !get(summary)) return;
+    const p = palette();
+    const history2 = get(summary).net_worth_history ?? [];
+    const months = history2.map((point) => point.month);
+    const lineOption = {
+      animationDuration: 750,
+      animationEasing: "cubicOut",
+      tooltip: {
+        trigger: "axis",
+        ...tooltipBase(),
+        axisPointer: {
+          type: "line",
+          lineStyle: { color: "rgba(59,130,246,0.55)", width: 1.5 }
+        },
+        valueFormatter: (value) => money(Number(value ?? 0))
+      },
+      legend: {
+        top: 4,
+        right: 12,
+        icon: "roundRect",
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: p.subtext, fontSize: 11 }
+      },
+      grid: { left: 14, right: 20, top: 42, bottom: 70, containLabel: true },
+      toolbox: {
+        top: 0,
+        left: 4,
+        feature: {
+          saveAsImage: {
+            title: "\u5BFC\u51FA PNG",
+            name: `\u51C0\u8D44\u4EA7\u8D70\u52BF-${get(summary).month}`,
+            pixelRatio: 2,
+            iconStyle: { borderColor: p.subtext }
+          }
+        },
+        iconStyle: { borderColor: p.subtext }
+      },
+      xAxis: {
+        type: "category",
+        boundaryGap: false,
+        data: months,
+        axisLine: { lineStyle: { color: p.axis } },
+        axisLabel: { color: p.subtext, fontSize: 11 },
+        axisTick: { show: false }
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: {
+          color: p.subtext,
+          fontSize: 11,
+          formatter: (value) => compactMoney(value)
+        },
+        splitLine: { lineStyle: { color: p.split, type: "dashed" } }
+      },
+      dataZoom: [
+        { type: "inside", start: months.length > 12 ? 40 : 0, end: 100 },
+        {
+          type: "slider",
+          height: 16,
+          bottom: 8,
+          borderColor: "transparent",
+          backgroundColor: get(dark) ? "rgba(148,163,184,0.10)" : "rgba(148,163,184,0.16)",
+          fillerColor: "rgba(59,130,246,0.22)",
+          handleStyle: { color: "#3b82f6", borderColor: "#3b82f6" },
+          textStyle: { color: p.subtext, fontSize: 10 }
+        }
+      ],
+      series: [
+        {
+          name: "\u51C0\u8D44\u4EA7",
+          type: "line",
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 6,
+          showSymbol: months.length <= 24,
+          emphasis: { scale: 1.6 },
+          lineStyle: {
+            width: 3,
+            color: "#3b82f6",
+            shadowColor: "rgba(59,130,246,0.45)",
+            shadowBlur: 14,
+            shadowOffsetY: 6
+          },
+          itemStyle: { color: "#3b82f6", borderColor: "#ffffff", borderWidth: 1.5 },
+          areaStyle: {
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: "rgba(59,130,246,0.42)" },
+                { offset: 0.65, color: "rgba(59,130,246,0.12)" },
+                { offset: 1, color: "rgba(59,130,246,0.0)" }
+              ]
+            }
+          },
+          data: history2.map((point) => n(point.net_worth))
+        },
+        {
+          name: "\u603B\u8D44\u4EA7",
+          type: "line",
+          smooth: true,
+          symbol: "none",
+          lineStyle: { width: 1.8, color: "#10b981", type: "dashed", opacity: 0.85 },
+          itemStyle: { color: "#10b981" },
+          data: history2.map((point) => n(point.assets))
+        },
+        {
+          name: "\u603B\u8D1F\u503A",
+          type: "line",
+          smooth: true,
+          symbol: "none",
+          lineStyle: { width: 1.8, color: "#f59e0b", type: "dashed", opacity: 0.85 },
+          itemStyle: { color: "#f59e0b" },
+          data: history2.map((point) => n(point.liabilities))
+        }
+      ]
+    };
+    const barOption = {
+      animationDuration: 750,
+      animationEasing: "cubicOut",
+      tooltip: {
+        trigger: "axis",
+        ...tooltipBase(),
+        axisPointer: {
+          type: "shadow",
+          shadowStyle: { color: "rgba(59,130,246,0.08)" }
+        },
+        valueFormatter: (value) => money(Number(value ?? 0))
+      },
+      legend: {
+        top: 4,
+        right: 12,
+        icon: "roundRect",
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: p.subtext, fontSize: 11 }
+      },
+      grid: { left: 14, right: 20, top: 42, bottom: 70, containLabel: true },
+      toolbox: {
+        top: 0,
+        left: 4,
+        feature: {
+          saveAsImage: {
+            title: "\u5BFC\u51FA PNG",
+            name: `\u6536\u652F\u5BF9\u6BD4-${get(summary).month}`,
+            pixelRatio: 2,
+            iconStyle: { borderColor: p.subtext }
+          }
+        },
+        iconStyle: { borderColor: p.subtext }
+      },
+      xAxis: {
+        type: "category",
+        data: months,
+        axisLine: { lineStyle: { color: p.axis } },
+        axisLabel: { color: p.subtext, fontSize: 11 },
+        axisTick: { show: false }
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: {
+          color: p.subtext,
+          fontSize: 11,
+          formatter: (value) => compactMoney(value)
+        },
+        splitLine: { lineStyle: { color: p.split, type: "dashed" } }
+      },
+      dataZoom: [
+        { type: "inside", start: months.length > 12 ? 40 : 0, end: 100 },
+        {
+          type: "slider",
+          height: 16,
+          bottom: 8,
+          borderColor: "transparent",
+          backgroundColor: get(dark) ? "rgba(148,163,184,0.10)" : "rgba(148,163,184,0.16)",
+          fillerColor: "rgba(16,185,129,0.22)",
+          handleStyle: { color: "#10b981", borderColor: "#10b981" },
+          textStyle: { color: p.subtext, fontSize: 10 }
+        }
+      ],
+      series: [
+        {
+          name: "\u6536\u5165",
+          type: "bar",
+          barMaxWidth: 22,
+          itemStyle: {
+            borderRadius: [6, 6, 0, 0],
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: "#34d399" },
+                { offset: 1, color: "rgba(16,185,129,0.55)" }
+              ]
+            }
+          },
+          emphasis: {
+            itemStyle: { shadowBlur: 12, shadowColor: "rgba(16,185,129,0.4)" }
+          },
+          data: history2.map((point) => n(point.income))
+        },
+        {
+          name: "\u652F\u51FA",
+          type: "bar",
+          barMaxWidth: 22,
+          itemStyle: {
+            borderRadius: [6, 6, 0, 0],
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: "#fb7185" },
+                { offset: 1, color: "rgba(244,63,94,0.55)" }
+              ]
+            }
+          },
+          emphasis: {
+            itemStyle: { shadowBlur: 12, shadowColor: "rgba(244,63,94,0.4)" }
+          },
+          data: history2.map((point) => n(point.expense))
+        },
+        {
+          name: "\u51C0\u7ED3\u4F59",
+          type: "bar",
+          barMaxWidth: 22,
+          itemStyle: {
+            borderRadius: [6, 6, 0, 0],
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: "#60a5fa" },
+                { offset: 1, color: "rgba(59,130,246,0.5)" }
+              ]
+            }
+          },
+          emphasis: {
+            itemStyle: { shadowBlur: 12, shadowColor: "rgba(59,130,246,0.4)" }
+          },
+          data: history2.map((point) => n(point.savings))
+        }
+      ]
+    };
+    networthChart.setOption(get(trendView) === "area" ? lineOption : barOption, true);
+  }
+  function sankeyColors(category) {
+    switch (category) {
+      case "income":
+        return "#10b981";
+      case "total":
+        return "#3b82f6";
+      case "savings":
+        return "#8b5cf6";
+      case "expense":
+        return "#f59e0b";
+      default:
+        return "#06b6d4";
+    }
+  }
+  function renderSankey() {
+    if (!sankeyChart || !get(summary)) return;
+    const p = palette();
+    const nodes = get(summary).sankey?.nodes ?? [];
+    const links = get(summary).sankey?.links ?? [];
+    const colorByName = /* @__PURE__ */ new Map();
+    for (const node of nodes) colorByName.set(node.name, sankeyColors(node.category));
+    const option = {
+      animationDuration: 900,
+      animationEasing: "cubicOut",
+      tooltip: {
+        trigger: "item",
+        ...tooltipBase(),
+        formatter: (params) => {
+          if (params.dataType === "edge") {
+            const value = money(n(Number(params.data?.value)));
+            return `${params.data.source} \u2192 ${params.data.target}<br/><strong>${value}</strong>`;
+          }
+          const total = n(Number(params.value));
+          return `<strong>${params.name}</strong><br/><span style="opacity:.75">${get(summary)?.period === "year" ? "\u5168\u5E74" : "\u672C\u6708"}\u7D2F\u8BA1\uFF1A</span>${money(total)}`;
+        }
+      },
+      graphic: nodes.length ? [] : [
+        {
+          type: "text",
+          left: "center",
+          top: "middle",
+          style: { text: "\u5F53\u524D\u5468\u671F\u6CA1\u6709\u53EF\u5C55\u793A\u7684\u73B0\u91D1\u6D41", fill: p.subtext, fontSize: 13 }
+        }
+      ],
+      series: [
+        {
+          type: "sankey",
+          left: 12,
+          right: 16,
+          top: 16,
+          bottom: 16,
+          nodeWidth: 16,
+          nodeGap: 12,
+          draggable: true,
+          emphasis: { focus: "adjacency", lineStyle: { opacity: 0.75 } },
+          label: { color: p.text, fontSize: 11, fontWeight: 600 },
+          lineStyle: { color: "gradient", curveness: 0.52, opacity: 0.42 },
+          itemStyle: { borderWidth: 0, borderRadius: 4 },
+          data: nodes.map((node) => ({
+            name: node.name,
+            value: node.category === "total" ? Math.max(links.filter((link2) => link2.target === node.name).reduce((acc, link2) => acc + n(link2.value), 0), 1) : links.filter((link2) => link2.source === node.name).reduce((acc, link2) => acc + n(link2.value), 0) || links.filter((link2) => link2.target === node.name).reduce((acc, link2) => acc + n(link2.value), 0),
+            itemStyle: {
+              color: colorByName.get(node.name) ?? "#3b82f6",
+              shadowColor: (colorByName.get(node.name) ?? "#3b82f6") + "66",
+              shadowBlur: 12
+            }
+          })),
+          links: links.map((link2) => ({
+            source: link2.source,
+            target: link2.target,
+            value: n(link2.value)
+          }))
+        }
+      ]
+    };
+    sankeyChart.setOption(option, true);
+  }
+  function renderGauge() {
+    if (!gaugeChart || !get(summary)) return;
+    const p = palette();
+    const rate = n(get(summary).kpis.savings_rate_pct);
+    const clamped = Math.max(-50, Math.min(100, rate));
+    const positive = rate >= 0;
+    const option = {
+      animationDuration: 900,
+      animationEasing: "cubicOut",
+      tooltip: {
+        trigger: "item",
+        ...tooltipBase(),
+        formatter: () => `\u50A8\u84C4\u7387 <strong>${percent(rate)}</strong><br/>\u51C0\u7ED3\u4F59\uFF1A${money(n(get(summary)?.kpis.month_savings ?? 0))}`
+      },
+      series: [
+        {
+          type: "gauge",
+          min: -50,
+          max: 100,
+          startAngle: 210,
+          endAngle: -30,
+          radius: "96%",
+          center: ["50%", "58%"],
+          progress: {
+            show: true,
+            roundCap: true,
+            width: 16,
+            itemStyle: {
+              color: {
+                type: "linear",
+                x: 0,
+                y: 0,
+                x2: 1,
+                y2: 0,
+                colorStops: [
+                  { offset: 0, color: positive ? "#34d399" : "#fb7185" },
+                  { offset: 1, color: positive ? "#3b82f6" : "#f97316" }
+                ]
+              },
+              shadowBlur: 16,
+              shadowColor: positive ? "rgba(52,211,153,0.5)" : "rgba(251,113,133,0.45)"
+            }
+          },
+          axisLine: {
+            roundCap: true,
+            lineStyle: {
+              width: 16,
+              color: [
+                [
+                  1,
+                  get(dark) ? "rgba(148,163,184,0.18)" : "rgba(148,163,184,0.22)"
+                ]
+              ]
+            }
+          },
+          pointer: {
+            show: true,
+            length: "58%",
+            width: 5,
+            itemStyle: {
+              color: positive ? "#10b981" : "#ef4444",
+              shadowBlur: 10,
+              shadowColor: positive ? "rgba(16,185,129,0.55)" : "rgba(239,68,68,0.45)"
+            }
+          },
+          anchor: {
+            show: true,
+            size: 12,
+            showAbove: true,
+            itemStyle: {
+              color: positive ? "#10b981" : "#ef4444",
+              borderColor: p.surface,
+              borderWidth: 3
+            }
+          },
+          splitLine: {
+            length: 10,
+            distance: -20,
+            lineStyle: { color: p.subtext, width: 1.5 }
+          },
+          axisTick: {
+            distance: -16,
+            length: 5,
+            lineStyle: { color: p.subtext, width: 1 }
+          },
+          axisLabel: {
+            distance: 22,
+            color: p.subtext,
+            fontSize: 10,
+            formatter: (value) => `${Math.round(value)}%`
+          },
+          title: {
+            show: true,
+            offsetCenter: [0, "34%"],
+            color: p.subtext,
+            fontSize: 12
+          },
+          detail: {
+            valueAnimation: true,
+            offsetCenter: [0, "-4%"],
+            color: positive ? "#10b981" : "#ef4444",
+            fontSize: 26,
+            fontWeight: 700,
+            formatter: (value) => `${numberFormat(value, 1)}%`
+          },
+          data: [{ value: clamped, name: "\u672C\u6708\u50A8\u84C4\u7387" }]
+        }
+      ]
+    };
+    gaugeChart.setOption(option, true);
+  }
+  function renderAll() {
+    if (!get(mounted) || !get(summary)) return;
+    ensureCharts();
+    renderNetworth();
+    renderSankey();
+    renderGauge();
+  }
+  function resizeAll() {
+    networthChart?.resize();
+    sankeyChart?.resize();
+    gaugeChart?.resize();
+  }
+  function handleThemeChange() {
+    const next2 = detectDark();
+    if (next2 === get(dark)) return;
+    set(dark, next2);
+    renderAll();
+  }
+  function setTrendView(view) {
+    if (get(trendView) === view) return;
+    set(trendView, view);
+    renderNetworth();
+  }
+  function setPeriod(next2) {
+    if (get(period) === next2) return;
+    set(period, next2);
+    void load();
+  }
+  function handleMonthChange() {
+    if (!/^\d{4}-\d{2}$/.test(get(month))) return;
+    void load();
+  }
+  onMount(() => {
+    set(mounted, true);
+    set(dark, detectDark());
+    mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const onMedia = () => handleThemeChange();
+    mediaQuery.addEventListener("change", onMedia);
+    themeObserver = new MutationObserver(() => handleThemeChange());
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => resizeAll());
+      if (get(networthEl)) resizeObserver.observe(get(networthEl));
+      if (get(sankeyEl)) resizeObserver.observe(get(sankeyEl));
+      if (get(gaugeEl)) resizeObserver.observe(get(gaugeEl));
+    }
+    const cleanupMedia = () => mediaQuery?.removeEventListener("change", onMedia);
+    void load().then(() => {
+      if (resizeObserver) {
+        if (get(networthEl)) resizeObserver.observe(get(networthEl));
+        if (get(sankeyEl)) resizeObserver.observe(get(sankeyEl));
+        if (get(gaugeEl)) resizeObserver.observe(get(gaugeEl));
+      }
+    });
+    return () => {
+      cleanupMedia();
+    };
+  });
+  onDestroy(() => {
+    themeObserver?.disconnect();
+    resizeObserver?.disconnect();
+    themeObserver = null;
+    resizeObserver = null;
+    disposeCharts();
+  });
+  legacy_pre_effect(() => get(data), () => {
+    set(kpis, get(data)?.dashboard.kpis ?? EMPTY_KPIS);
+  });
+  legacy_pre_effect(() => get(data), () => {
+    set(summary, get(data)?.dashboard ?? null);
+  });
+  legacy_pre_effect(() => (get(summary), get(currency)), () => {
+    set(currencyCode, get(summary)?.currency || get(currency) || "");
+  });
+  legacy_pre_effect(() => get(summary), () => {
+    set(totalCardDebt, (get(summary)?.credit_cards ?? []).reduce((acc, card) => acc + (card.balance || 0), 0));
+  });
+  legacy_pre_effect(() => get(summary), () => {
+    set(topExpenses, (get(summary)?.top_expenses ?? []).slice(0, 8));
+  });
+  legacy_pre_effect(() => get(kpis), () => {
+    set(momPositive, get(kpis).expense_mom_pct > 0);
+  });
+  legacy_pre_effect(() => get(kpis), () => {
+    set(momZero, Math.abs(get(kpis).expense_mom_pct) < 1e-4);
+  });
+  legacy_pre_effect(() => (get(mounted), get(summary), tick), () => {
+    if (get(mounted) && get(summary)) {
+      void tick().then(() => renderAll());
+    }
+  });
+  legacy_pre_effect(() => (get(mounted), get(trendView), tick), () => {
+    if (get(mounted) && get(trendView)) {
+      void tick().then(() => renderNetworth());
+    }
+  });
+  legacy_pre_effect_reset();
+  init2();
+  var div2 = root_813();
+  head("102s70q", ($$anchor2) => {
+    effect(() => {
+      $document.title = "\u5BB6\u5EAD\u8D22\u52A1\u603B\u89C8";
+    });
+  });
+  let classes;
+  var header = child(div2);
+  var div_1 = child(header);
+  var node_1 = sibling(child(div_1), 4);
+  {
+    var consequent = ($$anchor2) => {
+      var span = root40();
+      var text2 = only_child(span);
+      template_effect(() => set_text(text2, `${(get(summary), untrack(() => get(summary).month)) ?? ""} \xB7 ${(get(summary), untrack(() => get(summary).period === "year" ? "\u5168\u5E74" : "\u672C\u6708")) ?? ""}${(get(summary), untrack(() => get(summary).currency ? ` \xB7 ${get(summary).currency}` : "")) ?? ""}`));
+      append($$anchor2, span);
+    };
+    if_block(node_1, ($$render) => {
+      if (get(summary)) $$render(consequent);
+    });
+  }
+  reset(div_1);
+  var div_2 = sibling(div_1, 2);
+  var label = child(div_2);
+  var input = sibling(child(label), 2);
+  remove_input_defaults(input);
+  reset(label);
+  var div_3 = sibling(label, 2);
+  var div_4 = sibling(child(div_3), 2);
+  var button = child(div_4);
+  let classes_1;
+  var button_1 = sibling(button, 2);
+  let classes_2;
+  reset(div_4);
+  reset(div_3);
+  var label_1 = sibling(div_3, 2);
+  var input_1 = sibling(child(label_1), 2);
+  remove_input_defaults(input_1);
+  reset(label_1);
+  var button_2 = sibling(label_1, 2);
+  var span_1 = child(button_2);
+  let classes_3;
+  var text_1 = sibling(span_1);
+  reset(button_2);
+  reset(div_2);
+  reset(header);
+  var node_2 = sibling(header, 2);
+  {
+    var consequent_1 = ($$anchor2) => {
+      var div_5 = root_151();
+      var span_2 = child(div_5);
+      var text_2 = only_child(span_2);
+      var button_3 = sibling(span_2, 2);
+      reset(div_5);
+      template_effect(() => set_text(text_2, `\u6570\u636E\u52A0\u8F7D\u5931\u8D25\uFF1A${get(error3) ?? ""}`));
+      event("click", button_3, () => load());
+      append($$anchor2, div_5);
+    };
+    if_block(node_2, ($$render) => {
+      if (get(error3)) $$render(consequent_1);
+    });
+  }
+  var section = sibling(node_2, 2);
+  var article = child(section);
+  var div_6 = sibling(child(article), 2);
+  var text_3 = only_child(div_6, true);
+  var div_7 = sibling(div_6, 2);
+  var span_3 = child(div_7);
+  var text_4 = only_child(span_3);
+  var span_4 = sibling(span_3, 2);
+  var text_5 = only_child(span_4);
+  reset(div_7);
+  reset(article);
+  var article_1 = sibling(article, 2);
+  var div_8 = sibling(child(article_1), 2);
+  var text_6 = only_child(div_8, true);
+  next(2);
+  reset(article_1);
+  var article_2 = sibling(article_1, 2);
+  var div_9 = sibling(child(article_2), 2);
+  var text_7 = only_child(div_9, true);
+  var div_10 = sibling(div_9, 2);
+  var span_5 = child(div_10);
+  let classes_4;
+  var node_3 = child(span_5);
+  {
+    var consequent_2 = ($$anchor2) => {
+      var text_8 = text("\u73AF\u6BD4\u6301\u5E73");
+      append($$anchor2, text_8);
+    };
+    var alternate = ($$anchor2) => {
+      var text_9 = text();
+      template_effect(($0) => set_text(text_9, `${get(momPositive) ? "\u25B2" : "\u25BC"} ${$0 ?? ""}`), [
+        () => (get(kpis), untrack(() => percent(Math.abs(get(kpis).expense_mom_pct))))
+      ]);
+      append($$anchor2, text_9);
+    };
+    if_block(node_3, ($$render) => {
+      if (get(momZero)) $$render(consequent_2);
+      else $$render(alternate, -1);
+    });
+  }
+  reset(span_5);
+  var span_6 = sibling(span_5, 2);
+  var text_10 = only_child(span_6);
+  reset(div_10);
+  reset(article_2);
+  var article_3 = sibling(article_2, 2);
+  var div_11 = sibling(child(article_3), 2);
+  let classes_5;
+  var text_11 = only_child(div_11, true);
+  var div_12 = sibling(div_11, 2);
+  var span_7 = child(div_12);
+  var text_12 = only_child(span_7);
+  var div_13 = sibling(span_7, 2);
+  var i2 = only_child(div_13);
+  reset(div_12);
+  reset(article_3);
+  var article_4 = sibling(article_3, 2);
+  var div_14 = sibling(child(article_4), 2);
+  var text_13 = only_child(div_14, true);
+  var div_15 = sibling(div_14, 2);
+  var span_8 = child(div_15);
+  let classes_6;
+  var text_14 = only_child(span_8);
+  var span_9 = sibling(span_8, 2);
+  let classes_7;
+  var text_15 = only_child(span_9, true);
+  reset(div_15);
+  reset(article_4);
+  var article_5 = sibling(article_4, 2);
+  var div_16 = sibling(child(article_5), 2);
+  var text_16 = only_child(div_16, true);
+  var div_17 = sibling(div_16, 2);
+  var span_10 = child(div_17);
+  var text_17 = only_child(span_10);
+  reset(div_17);
+  reset(article_5);
+  reset(section);
+  var section_1 = sibling(section, 2);
+  var article_6 = child(section_1);
+  var div_18 = child(article_6);
+  var div_19 = sibling(child(div_18), 2);
+  var button_4 = child(div_19);
+  let classes_8;
+  var button_5 = sibling(button_4, 2);
+  let classes_9;
+  reset(div_19);
+  reset(div_18);
+  var div_20 = sibling(div_18, 2);
+  bind_this(div_20, ($$value) => set(networthEl, $$value), () => get(networthEl));
+  reset(article_6);
+  var article_7 = sibling(article_6, 2);
+  var div_21 = child(article_7);
+  var div_22 = sibling(child(div_21), 2);
+  var button_6 = child(div_22);
+  let classes_10;
+  var button_7 = sibling(button_6, 2);
+  let classes_11;
+  reset(div_22);
+  reset(div_21);
+  var div_23 = sibling(div_21, 2);
+  bind_this(div_23, ($$value) => set(sankeyEl, $$value), () => get(sankeyEl));
+  reset(article_7);
+  var article_8 = sibling(article_7, 2);
+  var div_24 = sibling(child(article_8), 2);
+  bind_this(div_24, ($$value) => set(gaugeEl, $$value), () => get(gaugeEl));
+  reset(article_8);
+  var article_9 = sibling(article_8, 2);
+  var node_4 = sibling(child(article_9), 2);
+  {
+    var consequent_3 = ($$anchor2) => {
+      var div_25 = root_236();
+      append($$anchor2, div_25);
+    };
+    var alternate_1 = ($$anchor2) => {
+      var ul = root_423();
+      each(ul, 7, () => get(topExpenses), (item) => item.category || item.name, ($$anchor3, item, index2) => {
+        var li = root_326();
+        var div_26 = child(li);
+        var span_11 = child(div_26);
+        var text_18 = only_child(span_11, true);
+        var span_12 = sibling(span_11, 2);
+        var text_19 = only_child(span_12, true);
+        var span_13 = sibling(span_12, 2);
+        var text_20 = only_child(span_13, true);
+        reset(div_26);
+        var div_27 = sibling(div_26, 2);
+        var i_1 = only_child(div_27);
+        var div_28 = sibling(div_27, 2);
+        var text_21 = only_child(div_28, true);
+        reset(li);
+        template_effect(
+          ($0, $1, $2) => {
+            set_text(text_18, get(index2) + 1);
+            set_attribute2(span_12, "title", (get(item), untrack(() => get(item).name)));
+            set_text(text_19, (get(item), untrack(() => get(item).name)));
+            set_text(text_20, $0);
+            set_style(i_1, $1);
+            set_text(text_21, $2);
+          },
+          [
+            () => (get(item), untrack(() => money(get(item).amount))),
+            () => (get(item), untrack(() => `width:${Math.max(0, Math.min(100, n(get(item).percentage || get(item).pct)))}%`)),
+            () => (get(item), untrack(() => percent(n(get(item).percentage || get(item).pct))))
+          ]
+        );
+        append($$anchor3, li);
+      });
+      reset(ul);
+      append($$anchor2, ul);
+    };
+    if_block(node_4, ($$render) => {
+      if (get(topExpenses), untrack(() => get(topExpenses).length === 0)) $$render(consequent_3);
+      else $$render(alternate_1, -1);
+    });
+  }
+  reset(article_9);
+  var article_10 = sibling(article_9, 2);
+  var div_29 = child(article_10);
+  var div_30 = child(div_29);
+  var p_1 = sibling(child(div_30), 2);
+  var text_22 = only_child(p_1);
+  reset(div_30);
+  reset(div_29);
+  var node_5 = sibling(div_29, 2);
+  {
+    var consequent_4 = ($$anchor2) => {
+      var div_31 = root_519();
+      append($$anchor2, div_31);
+    };
+    var alternate_2 = ($$anchor2) => {
+      var ul_1 = root_714();
+      each(
+        ul_1,
+        5,
+        () => (get(summary), untrack(() => get(summary)?.credit_cards ?? [])),
+        (card) => card.account || card.name,
+        ($$anchor3, card) => {
+          var li_1 = root_615();
+          var div_32 = child(li_1);
+          var span_14 = child(div_32);
+          var text_23 = only_child(span_14, true);
+          var span_15 = sibling(span_14, 2);
+          var text_24 = only_child(span_15, true);
+          reset(div_32);
+          var div_33 = sibling(div_32, 2);
+          var strong = child(div_33);
+          var text_25 = only_child(strong, true);
+          var span_16 = sibling(strong, 2);
+          var text_26 = only_child(span_16, true);
+          reset(div_33);
+          reset(li_1);
+          template_effect(
+            ($0) => {
+              set_text(text_23, (get(card), untrack(() => get(card).name || get(card).account)));
+              set_text(text_24, (get(card), untrack(() => get(card).account)));
+              set_text(text_25, $0);
+              set_text(text_26, (get(card), get(summary), untrack(() => get(card).currency || get(summary)?.currency)));
+            },
+            [
+              () => (get(card), untrack(() => money(get(card).balance)))
+            ]
+          );
+          append($$anchor3, li_1);
+        }
+      );
+      reset(ul_1);
+      append($$anchor2, ul_1);
+    };
+    if_block(node_5, ($$render) => {
+      if (get(summary), untrack(() => (get(summary)?.credit_cards ?? []).length === 0)) $$render(consequent_4);
+      else $$render(alternate_2, -1);
+    });
+  }
+  reset(article_10);
+  reset(section_1);
+  reset(div2);
+  template_effect(
+    ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => {
+      classes = set_class(div2, 1, "dash-shell svelte-102s70q", null, classes, { dark: get(dark) });
+      classes_1 = set_class(button, 1, "svelte-102s70q", null, classes_1, { active: get(period) === "month" });
+      classes_2 = set_class(button_1, 1, "svelte-102s70q", null, classes_2, { active: get(period) === "year" });
+      button_2.disabled = get(loading);
+      classes_3 = set_class(span_1, 1, "svelte-102s70q", null, classes_3, { spinning: get(refreshing) });
+      set_text(text_1, ` ${get(loading) ? "\u52A0\u8F7D\u4E2D" : "\u5237\u65B0"}`);
+      set_text(text_3, $0);
+      set_text(text_4, `\u603B\u8D44\u4EA7 ${$1 ?? ""}`);
+      set_text(text_5, `\u603B\u8D1F\u503A ${$2 ?? ""}`);
+      set_text(text_6, $3);
+      set_text(text_7, $4);
+      classes_4 = set_class(span_5, 1, "mom-badge svelte-102s70q", null, classes_4, {
+        up: get(momPositive),
+        down: !get(momPositive) && !get(momZero),
+        flat: get(momZero)
+      });
+      set_text(text_10, `\u4E0A\u6708 ${$5 ?? ""}`);
+      classes_5 = set_class(div_11, 1, "kpi-value svelte-102s70q", null, classes_5, { negative: get(kpis).month_savings < 0 });
+      set_text(text_11, $6);
+      set_text(text_12, `\u50A8\u84C4\u7387 ${$7 ?? ""}`);
+      set_style(i2, $8);
+      set_text(text_13, $9);
+      classes_6 = set_class(span_8, 1, "svelte-102s70q", null, classes_6, { negative: get(kpis).investment_total_gain < 0 });
+      set_text(text_14, `\u603B\u76C8\u4E8F ${$10 ?? ""}`);
+      classes_7 = set_class(span_9, 1, "svelte-102s70q", null, classes_7, { negative: get(kpis).investment_return_pct < 0 });
+      set_text(text_15, $11);
+      set_text(text_16, $12);
+      set_text(text_17, `${(get(summary), untrack(() => (get(summary)?.credit_cards ?? []).length)) ?? ""} \u5F20\u5361\u7247\u5F85\u8FD8`);
+      classes_8 = set_class(button_4, 1, "svelte-102s70q", null, classes_8, { active: get(trendView) === "area" });
+      classes_9 = set_class(button_5, 1, "svelte-102s70q", null, classes_9, { active: get(trendView) === "bars" });
+      classes_10 = set_class(button_6, 1, "svelte-102s70q", null, classes_10, { active: get(period) === "month" });
+      classes_11 = set_class(button_7, 1, "svelte-102s70q", null, classes_11, { active: get(period) === "year" });
+      set_text(text_22, `\u5171 ${$13 ?? ""} \u5F85\u8FD8`);
+    },
+    [
+      () => (get(kpis), untrack(() => money(get(kpis).net_worth))),
+      () => (get(kpis), untrack(() => money(get(kpis).total_assets))),
+      () => (get(kpis), untrack(() => money(get(kpis).total_liabilities))),
+      () => (get(kpis), untrack(() => money(get(kpis).month_income))),
+      () => (get(kpis), untrack(() => money(get(kpis).month_expense))),
+      () => (get(kpis), untrack(() => money(get(kpis).prev_month_expense))),
+      () => (get(kpis), untrack(() => money(get(kpis).month_savings))),
+      () => (get(kpis), untrack(() => percent(get(kpis).savings_rate_pct))),
+      () => (get(kpis), untrack(() => `width:${Math.max(0, Math.min(100, get(kpis).savings_rate_pct))}%`)),
+      () => (get(kpis), untrack(() => money(get(kpis).investment_market_value))),
+      () => (get(kpis), untrack(() => money(get(kpis).investment_total_gain))),
+      () => (get(kpis), untrack(() => percent(get(kpis).investment_return_pct))),
+      () => (get(totalCardDebt), untrack(() => money(get(totalCardDebt)))),
+      () => (get(totalCardDebt), untrack(() => money(get(totalCardDebt))))
+    ]
+  );
+  bind_value(input, () => get(month), ($$value) => set(month, $$value));
+  event("change", input, handleMonthChange);
+  event("click", button, () => setPeriod("month"));
+  event("click", button_1, () => setPeriod("year"));
+  bind_value(input_1, () => get(currency), ($$value) => set(currency, $$value));
+  event("change", input_1, () => load());
+  event("click", button_2, () => load());
+  event("click", button_4, () => setTrendView("area"));
+  event("click", button_5, () => setTrendView("bars"));
+  event("click", button_6, () => setPeriod("month"));
+  event("click", button_7, () => setPeriod("year"));
+  append($$anchor, div2);
+  pop();
+}
+
+// src/fava/reports/BudgetReport.svelte
+var root41 = from_html(`<form class="bw-form svelte-1w2jd0p"><div class="bw-form-head svelte-1w2jd0p"><h3 class="svelte-1w2jd0p">Add budget rule</h3> <button type="button" class="bw-link-btn svelte-1w2jd0p">Close</button></div> <div class="bw-form-grid svelte-1w2jd0p"><label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Account</span> <input placeholder="Expenses:Food" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Period</span> <select class="svelte-1w2jd0p"><option>Monthly</option><option>Yearly</option></select></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Limit</span> <input inputmode="decimal" placeholder="500" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Currency</span> <input placeholder="USD" autocomplete="off" class="svelte-1w2jd0p"/></label></div> <div class="bw-form-actions svelte-1w2jd0p"><button type="submit" class="bw-btn primary svelte-1w2jd0p"> </button> <span class="bw-hint svelte-1w2jd0p">Saves to orangecount.budget.json</span></div></form>`);
+var root_157 = from_html(`<form class="bw-form svelte-1w2jd0p"><div class="bw-form-head svelte-1w2jd0p"><h3 class="svelte-1w2jd0p">Add recurring template</h3> <button type="button" class="bw-link-btn svelte-1w2jd0p">Close</button></div> <div class="bw-form-grid svelte-1w2jd0p"><label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Template ID</span> <input placeholder="rent" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Name</span> <input placeholder="Monthly rent" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Day of month</span> <input inputmode="numeric" placeholder="1" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Amount</span> <input inputmode="decimal" placeholder="1200" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Currency</span> <input placeholder="USD" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Payee</span> <input placeholder="Landlord" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Narration</span> <input placeholder="Monthly rent" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">From account</span> <input placeholder="Assets:Bank" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">To account</span> <input placeholder="Expenses:Housing:Rent" autocomplete="off" class="svelte-1w2jd0p"/></label> <label class="bw-field svelte-1w2jd0p"><span class="svelte-1w2jd0p">Tags (comma separated)</span> <input placeholder="housing, fixed" autocomplete="off" class="svelte-1w2jd0p"/></label></div> <div class="bw-form-actions svelte-1w2jd0p"><button type="submit" class="bw-btn primary svelte-1w2jd0p"> </button> <span class="bw-hint svelte-1w2jd0p">Saves to orangecount.budget.json</span></div></form>`);
+var root_237 = from_html(`<p class="bw-alert bw-alert-error svelte-1w2jd0p" role="alert"> </p>`);
+var root_327 = from_html(`<p class="bw-alert bw-alert-success svelte-1w2jd0p" role="status"> </p>`);
+var root_424 = from_html(`<section class="bw-state svelte-1w2jd0p" role="status">Loading budget report\u2026</section>`);
+var root_520 = from_html(`<section class="bw-state bw-state-error svelte-1w2jd0p" role="alert"><p class="svelte-1w2jd0p"> </p> <button type="button" class="bw-btn svelte-1w2jd0p">Retry</button></section>`);
+var root_616 = from_html(`<p class="bw-empty svelte-1w2jd0p">No budget rules yet. Use \u201C+ Add Budget\u201D to create one.</p>`);
+var root_715 = from_html(`<article><div class="bw-card-head svelte-1w2jd0p"><div class="bw-card-title svelte-1w2jd0p"><h4 class="svelte-1w2jd0p"> </h4> <span class="bw-period-pill svelte-1w2jd0p"> </span></div> <div class="bw-card-actions svelte-1w2jd0p"><span> </span> <button type="button" class="bw-icon-btn danger svelte-1w2jd0p" title="Delete budget rule">\xD7</button></div></div> <div class="bw-amounts svelte-1w2jd0p"><span><strong class="svelte-1w2jd0p"> </strong> </span> <span class="bw-pct svelte-1w2jd0p"> </span></div> <div class="bw-progress svelte-1w2jd0p" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div></div> <div class="bw-card-foot svelte-1w2jd0p"> </div></article>`);
+var root_814 = from_html(`<div class="bw-budget-grid svelte-1w2jd0p"></div>`);
+var root_910 = from_html(`<span class="bw-selected svelte-1w2jd0p"> </span>`);
+var root_108 = from_html(`<p class="bw-empty svelte-1w2jd0p">No recurring templates yet. Use \u201C+ Add Recurring\u201D to create one.</p>`);
+var root_1114 = from_html(`<span> </span>`);
+var root_1214 = from_html(`<div class="bw-preview svelte-1w2jd0p"><div class="bw-preview-title svelte-1w2jd0p"> </div> <pre class="bw-preview-code svelte-1w2jd0p"> </pre></div>`);
+var root_1314 = from_html(`<article><div class="bw-recurring-main svelte-1w2jd0p"><label class="bw-check svelte-1w2jd0p"><input type="checkbox" class="svelte-1w2jd0p"/></label> <div class="bw-recurring-info svelte-1w2jd0p"><div class="bw-recurring-name svelte-1w2jd0p"><strong class="svelte-1w2jd0p"> </strong> <span> </span></div> <div class="bw-recurring-meta svelte-1w2jd0p"><span> </span> <span> </span> <span class="bw-flow svelte-1w2jd0p"> </span> <!> <!></div></div> <div class="bw-recurring-actions svelte-1w2jd0p"><button type="button" class="bw-icon-btn danger svelte-1w2jd0p" title="Delete recurring template">\xD7</button></div></div> <!></article>`);
+var root_1412 = from_html(`<div class="bw-recurring-list svelte-1w2jd0p"></div>`);
+var root_158 = from_html(`<!> <section class="bw-kpi-grid svelte-1w2jd0p" aria-label="Budget overview"><article class="bw-kpi svelte-1w2jd0p"><span class="bw-kpi-label svelte-1w2jd0p">Total monthly budget</span> <strong class="bw-kpi-value svelte-1w2jd0p"> </strong></article> <article class="bw-kpi svelte-1w2jd0p"><span class="bw-kpi-label svelte-1w2jd0p">Spent this month</span> <strong class="bw-kpi-value svelte-1w2jd0p"> </strong></article> <article class="bw-kpi svelte-1w2jd0p"><span class="bw-kpi-label svelte-1w2jd0p">Remaining</span> <strong class="bw-kpi-value svelte-1w2jd0p"> </strong></article> <article class="bw-kpi bw-kpi-usage svelte-1w2jd0p"><div class="bw-kpi-usage-top svelte-1w2jd0p"><span class="bw-kpi-label svelte-1w2jd0p">Overall usage</span> <strong class="bw-kpi-value svelte-1w2jd0p"> </strong></div> <div class="bw-progress svelte-1w2jd0p" role="progressbar" aria-label="Overall budget usage" aria-valuemin="0" aria-valuemax="100"><div></div></div></article></section> <section class="bw-panel svelte-1w2jd0p" aria-label="Category budgets"><div class="bw-section-head svelte-1w2jd0p"><div class="bw-section-title svelte-1w2jd0p"><h3 class="svelte-1w2jd0p">Category budgets</h3> <span class="bw-count svelte-1w2jd0p"> </span></div> <span class="bw-file-state svelte-1w2jd0p"> </span></div> <!></section> <section class="bw-panel svelte-1w2jd0p" aria-label="Recurring transaction templates"><div class="bw-section-head svelte-1w2jd0p"><div class="bw-section-title svelte-1w2jd0p"><h3 class="svelte-1w2jd0p">Recurring transactions</h3> <span class="bw-count svelte-1w2jd0p"> </span></div> <div class="bw-section-actions svelte-1w2jd0p"><!> <button type="button" class="bw-btn primary svelte-1w2jd0p"> </button></div></div> <!></section>`, 1);
+var root_167 = from_html(`<section class="budget-workbench svelte-1w2jd0p"><header class="bw-toolbar svelte-1w2jd0p"><div class="bw-title svelte-1w2jd0p"><h2 class="svelte-1w2jd0p">Budget</h2> <p class="bw-subtitle svelte-1w2jd0p">Monthly limits and recurring transaction templates</p></div> <div class="bw-controls svelte-1w2jd0p"><label class="bw-month svelte-1w2jd0p"><span>Month</span> <input type="month" aria-label="Budget month" class="svelte-1w2jd0p"/></label> <button type="button" class="bw-btn svelte-1w2jd0p">Refresh</button> <button type="button">+ Add Budget</button> <button type="button">+ Add Recurring</button></div></header> <!> <!> <!> <!> <!></section>`);
+function BudgetReport($$anchor, $$props) {
+  push($$props, false);
+  const report = mutable_source();
+  const currencies = mutable_source();
+  const primaryCurrency = mutable_source();
+  const overallStatus = mutable_source();
+  const pendingSelected = mutable_source();
+  let adapter = prop($$props, "adapter", 8);
+  let payload = mutable_source(null);
+  let month = mutable_source("");
+  let loading = mutable_source(true);
+  let saving = mutable_source(false);
+  let committing = mutable_source(false);
+  let error3 = mutable_source("");
+  let actionError = mutable_source("");
+  let actionStatus = mutable_source("");
+  let activeForm = mutable_source(null);
+  let selectedIDs = mutable_source([]);
+  let budgetAccount = mutable_source("");
+  let budgetPeriod = mutable_source("monthly");
+  let budgetLimit = mutable_source("");
+  let budgetCurrency = mutable_source("");
+  let recurringID = mutable_source("");
+  let recurringName = mutable_source("");
+  let recurringDay = mutable_source("1");
+  let recurringPayee = mutable_source("");
+  let recurringNarration = mutable_source("");
+  let recurringFrom = mutable_source("");
+  let recurringTo = mutable_source("");
+  let recurringAmount = mutable_source("");
+  let recurringCurrency = mutable_source("");
+  let recurringTags = mutable_source("");
+  function isRecord3(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function isBudgetResponse(value) {
+    if (!isRecord3(value)) return false;
+    if (typeof value.snapshot_id !== "string" || typeof value.has_config !== "boolean") return false;
+    const report2 = value.report;
+    if (!isRecord3(report2)) return false;
+    return typeof report2.month === "string" && Array.isArray(report2.items) && Array.isArray(report2.recurring) && typeof report2.total_monthly_budget === "number" && typeof report2.total_used === "number" && typeof report2.total_remaining === "number" && typeof report2.total_monthly_usage_pct === "number";
+  }
+  async function parseJson(response, context) {
+    const raw = await response.text();
+    let parsed = {};
+    if (raw.trim() !== "") {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error(context + ": expected JSON response");
+      }
+    }
+    if (!response.ok) {
+      const message = isRecord3(parsed) && typeof parsed.error === "string" && parsed.error.trim() !== "" ? parsed.error : context + " (" + String(response.status) + (response.statusText ? " " + response.statusText : "") + ")";
+      throw new Error(message);
+    }
+    return parsed;
+  }
+  async function load(showLoading = true) {
+    if (showLoading) {
+      set(loading, true);
+      set(actionStatus, "");
+      set(actionError, "");
+    }
+    set(error3, "");
+    try {
+      const trimmed = get(month).trim();
+      const url = trimmed === "" ? "/api/v1/budget" : "/api/v1/budget?month=" + encodeURIComponent(trimmed);
+      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      const data = await parseJson(response, "Budget request failed");
+      if (!isBudgetResponse(data)) throw new Error("Invalid budget response");
+      set(payload, data);
+      if (data.report.month !== "") set(month, data.report.month);
+      set(selectedIDs, []);
+      const fallbackCurrency = inferCurrency();
+      if (get(budgetCurrency).trim() === "") set(budgetCurrency, fallbackCurrency);
+      if (get(recurringCurrency).trim() === "") set(recurringCurrency, fallbackCurrency);
+    } catch (failure) {
+      set(error3, failure instanceof Error ? failure.message : "Budget report could not be loaded.");
+    } finally {
+      set(loading, false);
+    }
+  }
+  function inferCurrency() {
+    const report2 = get(payload)?.report;
+    if (!report2) return "USD";
+    for (const item of report2.items) {
+      if (item.currency.trim() !== "") return item.currency.trim();
+    }
+    for (const item of report2.recurring) {
+      if (item.currency.trim() !== "") return item.currency.trim();
+    }
+    return "USD";
+  }
+  function clampPct(value) {
+    if (!Number.isFinite(value)) return 0;
+    return Math.min(100, Math.max(0, value));
+  }
+  function formatPct(value) {
+    if (!Number.isFinite(value)) return "0.0%";
+    return value.toFixed(1) + "%";
+  }
+  function formatAmount2(value, currency) {
+    const numeric = Number.isFinite(value) ? value : 0;
+    const formatted = numeric.toLocaleString(void 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const code = currency.trim();
+    return code === "" ? formatted : formatted + " " + code;
+  }
+  function statusClass(status) {
+    if (status === "warning" || status === "exceeded") return status;
+    return "ok";
+  }
+  function statusLabel(status) {
+    const normalized = statusClass(status);
+    if (normalized === "warning") return "Warning";
+    if (normalized === "exceeded") return "Exceeded";
+    return "OK";
+  }
+  function periodLabel(period) {
+    return period.toLowerCase() === "yearly" ? "Yearly" : "Monthly";
+  }
+  function toggleForm(kind) {
+    set(actionError, "");
+    if (get(activeForm) === kind) {
+      set(activeForm, null);
+      return;
+    }
+    set(activeForm, kind);
+    const fallback2 = inferCurrency();
+    if (kind === "budget" && get(budgetCurrency).trim() === "") set(budgetCurrency, fallback2);
+    if (kind === "recurring" && get(recurringCurrency).trim() === "") set(recurringCurrency, fallback2);
+  }
+  function resetBudgetForm() {
+    set(budgetAccount, "");
+    set(budgetPeriod, "monthly");
+    set(budgetLimit, "");
+    set(budgetCurrency, inferCurrency());
+  }
+  function resetRecurringForm() {
+    set(recurringID, "");
+    set(recurringName, "");
+    set(recurringDay, "1");
+    set(recurringPayee, "");
+    set(recurringNarration, "");
+    set(recurringFrom, "");
+    set(recurringTo, "");
+    set(recurringAmount, "");
+    set(recurringCurrency, inferCurrency());
+    set(recurringTags, "");
+  }
+  function templateFromItem(item) {
+    const template = {
+      id: item.id,
+      name: item.name,
+      day: item.day,
+      payee: item.payee,
+      narration: item.narration,
+      from_account: item.from_account,
+      to_account: item.to_account,
+      amount: item.amount,
+      currency: item.currency
+    };
+    if (Array.isArray(item.tags) && item.tags.length > 0) template.tags = [...item.tags];
+    return template;
+  }
+  function baseConfig() {
+    const current = get(payload)?.report;
+    return {
+      budgets: current ? current.items.map((item) => ({
+        account: item.account,
+        period: item.period,
+        limit: item.limit,
+        currency: item.currency
+      })) : [],
+      recurring: current ? current.recurring.map(templateFromItem) : []
+    };
+  }
+  async function persistConfig(config2, message) {
+    if (get(saving)) return false;
+    set(saving, true);
+    set(actionError, "");
+    set(actionStatus, "");
+    try {
+      const response = await adapter().postJson("/api/v1/budget/config", config2);
+      await load(false);
+      const file = response.file || "orangecount.budget.json";
+      set(actionStatus, message + " Saved to " + file + ".");
+      return true;
+    } catch (failure) {
+      set(actionError, failure instanceof Error ? failure.message : "Budget configuration could not be saved.");
+      return false;
+    } finally {
+      set(saving, false);
+    }
+  }
+  function parseTags(raw) {
+    return raw.split(/[\s,]+/).map((tag2) => tag2.trim().replace(/^#+/, "")).filter((tag2) => tag2 !== "");
+  }
+  async function submitBudget() {
+    if (!get(payload) || get(saving)) return;
+    const account = get(budgetAccount).trim();
+    const limit = Number(get(budgetLimit).trim());
+    const currency = get(budgetCurrency).trim();
+    const period = get(budgetPeriod) === "yearly" ? "yearly" : "monthly";
+    set(actionError, "");
+    if (account === "") {
+      set(actionError, "Account is required.");
+      return;
+    }
+    if (/[\r\n]/.test(get(budgetAccount))) {
+      set(actionError, "Account must not contain newlines.");
+      return;
+    }
+    if (!Number.isFinite(limit) || limit <= 0) {
+      set(actionError, "Limit must be a positive number.");
+      return;
+    }
+    if (currency === "" || /\s/.test(currency)) {
+      set(actionError, "Currency is required and must not contain whitespace.");
+      return;
+    }
+    const config2 = baseConfig();
+    if (config2.budgets.some((rule) => rule.account === account && rule.period.toLowerCase() === period)) {
+      set(actionError, "A budget for " + account + " (" + period + ") already exists.");
+      return;
+    }
+    config2.budgets = [...config2.budgets, { account, period, limit, currency }];
+    const saved = await persistConfig(config2, "Added budget for " + account + ".");
+    if (saved) {
+      set(activeForm, null);
+      resetBudgetForm();
+    }
+  }
+  async function deleteBudget(item) {
+    if (!get(payload) || get(saving)) return;
+    const config2 = baseConfig();
+    const period = item.period.toLowerCase();
+    config2.budgets = config2.budgets.filter((rule) => !(rule.account === item.account && rule.period.toLowerCase() === period));
+    await persistConfig(config2, "Removed budget for " + item.account + ".");
+  }
+  async function submitRecurring() {
+    if (!get(payload) || get(saving)) return;
+    const id = get(recurringID).trim();
+    const day = Number(get(recurringDay).trim());
+    const amount = Number(get(recurringAmount).trim());
+    const currency = get(recurringCurrency).trim();
+    const from = get(recurringFrom).trim();
+    const to = get(recurringTo).trim();
+    const name3 = get(recurringName).trim();
+    const payee = get(recurringPayee).trim();
+    const narration = get(recurringNarration).trim();
+    set(actionError, "");
+    if (id === "") {
+      set(actionError, "Template ID is required.");
+      return;
+    }
+    if (/[\r\n]/.test(get(recurringID))) {
+      set(actionError, "Template ID must not contain newlines.");
+      return;
+    }
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      set(actionError, "Day must be an integer between 1 and 31.");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      set(actionError, "Amount must be a positive number.");
+      return;
+    }
+    if (currency === "" || /\s/.test(currency)) {
+      set(actionError, "Currency is required and must not contain whitespace.");
+      return;
+    }
+    if (from === "" || to === "") {
+      set(actionError, "From and to accounts are required.");
+      return;
+    }
+    if (from === to) {
+      set(actionError, "From and to accounts must differ.");
+      return;
+    }
+    if (/[\r\n]/.test(get(recurringName)) || /[\r\n]/.test(get(recurringPayee)) || /[\r\n]/.test(get(recurringNarration))) {
+      set(actionError, "Name, payee and narration must not contain newlines.");
+      return;
+    }
+    const config2 = baseConfig();
+    if (config2.recurring.some((template2) => template2.id === id)) {
+      set(actionError, 'A recurring template with id "' + id + '" already exists.');
+      return;
+    }
+    const template = {
+      id,
+      name: name3,
+      day,
+      payee,
+      narration,
+      from_account: from,
+      to_account: to,
+      amount,
+      currency
+    };
+    const tags2 = parseTags(get(recurringTags));
+    if (tags2.length > 0) template.tags = tags2;
+    config2.recurring = [...config2.recurring, template];
+    const saved = await persistConfig(config2, 'Added recurring template "' + (name3 || id) + '".');
+    if (saved) {
+      set(activeForm, null);
+      resetRecurringForm();
+    }
+  }
+  async function deleteRecurring(item) {
+    if (!get(payload) || get(saving)) return;
+    const config2 = baseConfig();
+    config2.recurring = config2.recurring.filter((template) => template.id !== item.id);
+    const saved = await persistConfig(config2, 'Removed recurring template "' + (item.name || item.id) + '".');
+    if (saved) set(selectedIDs, get(selectedIDs).filter((value) => value !== item.id));
+  }
+  function onToggleSelected(event2, id) {
+    const input = event2.currentTarget;
+    const checked = input ? input.checked : false;
+    set(selectedIDs, checked ? get(selectedIDs).includes(id) ? get(selectedIDs) : [...get(selectedIDs), id] : get(selectedIDs).filter((value) => value !== id));
+  }
+  async function commitSelected() {
+    if (!get(payload) || get(committing)) return;
+    const current = get(payload);
+    const ids = current.report.recurring.filter((item) => !item.already_posted && get(selectedIDs).includes(item.id)).map((item) => item.id);
+    set(actionError, "");
+    set(actionStatus, "");
+    if (ids.length === 0) {
+      set(actionError, "Select at least one pending recurring template to post.");
+      return;
+    }
+    set(committing, true);
+    try {
+      const response = await adapter().postJson("/api/v1/budget/recurring/commit", {
+        snapshot_id: current.snapshot_id,
+        template_ids: ids,
+        month: get(month).trim() || current.report.month
+      });
+      set(selectedIDs, []);
+      await load(false);
+      const skipped = response.skipped ?? [];
+      const written = Number.isFinite(response.written) ? response.written : 0;
+      const parts2 = [];
+      if (written > 0) parts2.push("Posted " + String(written) + " recurring transaction" + (written === 1 ? "" : "s"));
+      if (skipped.length > 0) parts2.push(String(skipped.length) + " skipped as already posted");
+      set(actionStatus, parts2.length > 0 ? parts2.join(" \xB7 ") + "." : "No transactions needed to be posted.");
+    } catch (failure) {
+      set(actionError, failure instanceof Error ? failure.message : "Recurring transactions could not be posted.");
+    } finally {
+      set(committing, false);
+    }
+  }
+  onMount(() => {
+    void load(true);
+  });
+  legacy_pre_effect(() => get(payload), () => {
+    set(report, get(payload)?.report ?? null);
+  });
+  legacy_pre_effect(() => get(report), () => {
+    set(currencies, (() => {
+      const found = /* @__PURE__ */ new Set();
+      if (get(report)) {
+        for (const item of get(report).items) if (item.currency.trim() !== "") found.add(item.currency.trim());
+        for (const item of get(report).recurring) if (item.currency.trim() !== "") found.add(item.currency.trim());
+      }
+      return [...found];
+    })());
+  });
+  legacy_pre_effect(() => get(currencies), () => {
+    set(primaryCurrency, get(currencies).length === 1 ? get(currencies)[0] : "");
+  });
+  legacy_pre_effect(() => get(report), () => {
+    set(overallStatus, (() => {
+      if (!get(report)) return "ok";
+      if (get(report).total_monthly_budget > 0) {
+        if (get(report).total_monthly_usage_pct < 80) return "ok";
+        if (get(report).total_monthly_usage_pct <= 100) return "warning";
+        return "exceeded";
+      }
+      return get(report).total_used > 0 ? "exceeded" : "ok";
+    })());
+  });
+  legacy_pre_effect(() => (get(report), get(selectedIDs)), () => {
+    set(pendingSelected, get(report) ? get(report).recurring.filter((item) => !item.already_posted && get(selectedIDs).includes(item.id)).map((item) => item.id) : []);
+  });
+  legacy_pre_effect_reset();
+  init2();
+  var section = root_167();
+  var header = child(section);
+  var div2 = sibling(child(header), 2);
+  var label = child(div2);
+  var input_1 = sibling(child(label), 2);
+  remove_input_defaults(input_1);
+  reset(label);
+  var button = sibling(label, 2);
+  var button_1 = sibling(button, 2);
+  let classes;
+  var button_2 = sibling(button_1, 2);
+  let classes_1;
+  reset(div2);
+  reset(header);
+  var node = sibling(header, 2);
+  {
+    var consequent = ($$anchor2) => {
+      var form = root41();
+      var div_1 = child(form);
+      var button_3 = sibling(child(div_1), 2);
+      reset(div_1);
+      var div_2 = sibling(div_1, 2);
+      var label_1 = child(div_2);
+      var input_2 = sibling(child(label_1), 2);
+      remove_input_defaults(input_2);
+      reset(label_1);
+      var label_2 = sibling(label_1, 2);
+      var select = sibling(child(label_2), 2);
+      var option = child(select);
+      option.value = option.__value = "monthly";
+      var option_1 = sibling(option);
+      option_1.value = option_1.__value = "yearly";
+      reset(select);
+      init_select(select);
+      reset(label_2);
+      var label_3 = sibling(label_2, 2);
+      var input_3 = sibling(child(label_3), 2);
+      remove_input_defaults(input_3);
+      reset(label_3);
+      var label_4 = sibling(label_3, 2);
+      var input_4 = sibling(child(label_4), 2);
+      remove_input_defaults(input_4);
+      reset(label_4);
+      reset(div_2);
+      var div_3 = sibling(div_2, 2);
+      var button_4 = child(div_3);
+      var text2 = only_child(button_4, true);
+      next(2);
+      reset(div_3);
+      reset(form);
+      template_effect(() => {
+        button_4.disabled = get(saving) || get(committing);
+        set_text(text2, get(saving) ? "Saving\u2026" : "Save budget");
+      });
+      event("submit", form, (event2) => {
+        event2.preventDefault();
+        void submitBudget();
+      });
+      delegated("click", button_3, () => {
+        set(activeForm, null);
+        set(actionError, "");
+      });
+      bind_value(input_2, () => get(budgetAccount), ($$value) => set(budgetAccount, $$value));
+      bind_select_value(select, () => get(budgetPeriod), ($$value) => set(budgetPeriod, $$value));
+      bind_value(input_3, () => get(budgetLimit), ($$value) => set(budgetLimit, $$value));
+      bind_value(input_4, () => get(budgetCurrency), ($$value) => set(budgetCurrency, $$value));
+      append($$anchor2, form);
+    };
+    if_block(node, ($$render) => {
+      if (get(activeForm) === "budget") $$render(consequent);
+    });
+  }
+  var node_1 = sibling(node, 2);
+  {
+    var consequent_1 = ($$anchor2) => {
+      var form_1 = root_157();
+      var div_4 = child(form_1);
+      var button_5 = sibling(child(div_4), 2);
+      reset(div_4);
+      var div_5 = sibling(div_4, 2);
+      var label_5 = child(div_5);
+      var input_5 = sibling(child(label_5), 2);
+      remove_input_defaults(input_5);
+      reset(label_5);
+      var label_6 = sibling(label_5, 2);
+      var input_6 = sibling(child(label_6), 2);
+      remove_input_defaults(input_6);
+      reset(label_6);
+      var label_7 = sibling(label_6, 2);
+      var input_7 = sibling(child(label_7), 2);
+      remove_input_defaults(input_7);
+      reset(label_7);
+      var label_8 = sibling(label_7, 2);
+      var input_8 = sibling(child(label_8), 2);
+      remove_input_defaults(input_8);
+      reset(label_8);
+      var label_9 = sibling(label_8, 2);
+      var input_9 = sibling(child(label_9), 2);
+      remove_input_defaults(input_9);
+      reset(label_9);
+      var label_10 = sibling(label_9, 2);
+      var input_10 = sibling(child(label_10), 2);
+      remove_input_defaults(input_10);
+      reset(label_10);
+      var label_11 = sibling(label_10, 2);
+      var input_11 = sibling(child(label_11), 2);
+      remove_input_defaults(input_11);
+      reset(label_11);
+      var label_12 = sibling(label_11, 2);
+      var input_12 = sibling(child(label_12), 2);
+      remove_input_defaults(input_12);
+      reset(label_12);
+      var label_13 = sibling(label_12, 2);
+      var input_13 = sibling(child(label_13), 2);
+      remove_input_defaults(input_13);
+      reset(label_13);
+      var label_14 = sibling(label_13, 2);
+      var input_14 = sibling(child(label_14), 2);
+      remove_input_defaults(input_14);
+      reset(label_14);
+      reset(div_5);
+      var div_6 = sibling(div_5, 2);
+      var button_6 = child(div_6);
+      var text_1 = only_child(button_6, true);
+      next(2);
+      reset(div_6);
+      reset(form_1);
+      template_effect(() => {
+        button_6.disabled = get(saving) || get(committing);
+        set_text(text_1, get(saving) ? "Saving\u2026" : "Save template");
+      });
+      event("submit", form_1, (event2) => {
+        event2.preventDefault();
+        void submitRecurring();
+      });
+      delegated("click", button_5, () => {
+        set(activeForm, null);
+        set(actionError, "");
+      });
+      bind_value(input_5, () => get(recurringID), ($$value) => set(recurringID, $$value));
+      bind_value(input_6, () => get(recurringName), ($$value) => set(recurringName, $$value));
+      bind_value(input_7, () => get(recurringDay), ($$value) => set(recurringDay, $$value));
+      bind_value(input_8, () => get(recurringAmount), ($$value) => set(recurringAmount, $$value));
+      bind_value(input_9, () => get(recurringCurrency), ($$value) => set(recurringCurrency, $$value));
+      bind_value(input_10, () => get(recurringPayee), ($$value) => set(recurringPayee, $$value));
+      bind_value(input_11, () => get(recurringNarration), ($$value) => set(recurringNarration, $$value));
+      bind_value(input_12, () => get(recurringFrom), ($$value) => set(recurringFrom, $$value));
+      bind_value(input_13, () => get(recurringTo), ($$value) => set(recurringTo, $$value));
+      bind_value(input_14, () => get(recurringTags), ($$value) => set(recurringTags, $$value));
+      append($$anchor2, form_1);
+    };
+    if_block(node_1, ($$render) => {
+      if (get(activeForm) === "recurring") $$render(consequent_1);
+    });
+  }
+  var node_2 = sibling(node_1, 2);
+  {
+    var consequent_2 = ($$anchor2) => {
+      var p = root_237();
+      var text_2 = only_child(p, true);
+      template_effect(() => set_text(text_2, get(actionError)));
+      append($$anchor2, p);
+    };
+    if_block(node_2, ($$render) => {
+      if (get(actionError)) $$render(consequent_2);
+    });
+  }
+  var node_3 = sibling(node_2, 2);
+  {
+    var consequent_3 = ($$anchor2) => {
+      var p_1 = root_327();
+      var text_3 = only_child(p_1, true);
+      template_effect(() => set_text(text_3, get(actionStatus)));
+      append($$anchor2, p_1);
+    };
+    if_block(node_3, ($$render) => {
+      if (get(actionStatus)) $$render(consequent_3);
+    });
+  }
+  var node_4 = sibling(node_3, 2);
+  {
+    var consequent_4 = ($$anchor2) => {
+      var section_1 = root_424();
+      append($$anchor2, section_1);
+    };
+    var consequent_5 = ($$anchor2) => {
+      var section_2 = root_520();
+      var p_2 = child(section_2);
+      var text_4 = only_child(p_2, true);
+      var button_7 = sibling(p_2, 2);
+      reset(section_2);
+      template_effect(() => set_text(text_4, get(error3) || "Budget report could not be loaded."));
+      delegated("click", button_7, () => void load(true));
+      append($$anchor2, section_2);
+    };
+    var consequent_13 = ($$anchor2) => {
+      var fragment = root_158();
+      var node_5 = first_child(fragment);
+      {
+        var consequent_6 = ($$anchor3) => {
+          var p_3 = root_237();
+          var text_5 = only_child(p_3, true);
+          template_effect(() => set_text(text_5, get(error3)));
+          append($$anchor3, p_3);
+        };
+        if_block(node_5, ($$render) => {
+          if (get(error3)) $$render(consequent_6);
+        });
+      }
+      var section_3 = sibling(node_5, 2);
+      var article = child(section_3);
+      var strong = sibling(child(article), 2);
+      var text_6 = only_child(strong, true);
+      reset(article);
+      var article_1 = sibling(article, 2);
+      var strong_1 = sibling(child(article_1), 2);
+      var text_7 = only_child(strong_1, true);
+      reset(article_1);
+      var article_2 = sibling(article_1, 2);
+      var strong_2 = sibling(child(article_2), 2);
+      var text_8 = only_child(strong_2, true);
+      reset(article_2);
+      var article_3 = sibling(article_2, 2);
+      var div_7 = child(article_3);
+      var strong_3 = sibling(child(div_7), 2);
+      var text_9 = only_child(strong_3, true);
+      reset(div_7);
+      var div_8 = sibling(div_7, 2);
+      var div_9 = only_child(div_8);
+      reset(article_3);
+      reset(section_3);
+      var section_4 = sibling(section_3, 2);
+      var div_10 = child(section_4);
+      var div_11 = child(div_10);
+      var span = sibling(child(div_11), 2);
+      var text_10 = only_child(span, true);
+      reset(div_11);
+      var span_1 = sibling(div_11, 2);
+      var text_11 = only_child(span_1, true);
+      reset(div_10);
+      var node_6 = sibling(div_10, 2);
+      {
+        var consequent_7 = ($$anchor3) => {
+          var p_4 = root_616();
+          append($$anchor3, p_4);
+        };
+        var alternate = ($$anchor3) => {
+          var div_12 = root_814();
+          each(div_12, 5, () => (get(payload), untrack(() => get(payload).report.items)), (item) => item.account + "|" + item.period, ($$anchor4, item) => {
+            var article_4 = root_715();
+            var div_13 = child(article_4);
+            var div_14 = child(div_13);
+            var h4 = child(div_14);
+            var text_12 = only_child(h4, true);
+            var span_2 = sibling(h4, 2);
+            var text_13 = only_child(span_2, true);
+            reset(div_14);
+            var div_15 = sibling(div_14, 2);
+            var span_3 = child(div_15);
+            var text_14 = only_child(span_3, true);
+            var button_8 = sibling(span_3, 2);
+            reset(div_15);
+            reset(div_13);
+            var div_16 = sibling(div_13, 2);
+            var span_4 = child(div_16);
+            var strong_4 = child(span_4);
+            var text_15 = only_child(strong_4, true);
+            var text_16 = sibling(strong_4);
+            reset(span_4);
+            var span_5 = sibling(span_4, 2);
+            var text_17 = only_child(span_5, true);
+            reset(div_16);
+            var div_17 = sibling(div_16, 2);
+            var div_18 = only_child(div_17);
+            var div_19 = sibling(div_17, 2);
+            var text_18 = only_child(div_19);
+            reset(article_4);
+            template_effect(
+              ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) => {
+                set_class(article_4, 1, $0, "svelte-1w2jd0p");
+                set_text(text_12, (get(item), untrack(() => get(item).account)));
+                set_text(text_13, $1);
+                set_class(span_3, 1, $2, "svelte-1w2jd0p");
+                set_text(text_14, $3);
+                set_attribute2(button_8, "aria-label", (get(item), untrack(() => `Delete budget for ${get(item).account}`)));
+                button_8.disabled = get(saving) || get(committing);
+                set_text(text_15, $4);
+                set_text(text_16, ` / ${$5 ?? ""}`);
+                set_text(text_17, $6);
+                set_attribute2(div_17, "aria-label", (get(item), untrack(() => `${get(item).account} budget usage`)));
+                set_attribute2(div_17, "aria-valuenow", $7);
+                set_class(div_18, 1, $8, "svelte-1w2jd0p");
+                set_style(div_18, $9);
+                set_text(text_18, `Remaining ${$10 ?? ""}`);
+              },
+              [
+                () => (get(item), untrack(() => `bw-budget-card ${statusClass(get(item).status)}`)),
+                () => (get(item), untrack(() => periodLabel(get(item).period))),
+                () => (get(item), untrack(() => `bw-status-badge bw-badge-${statusClass(get(item).status)}`)),
+                () => (get(item), untrack(() => statusLabel(get(item).status))),
+                () => (get(item), untrack(() => formatAmount2(get(item).actual, get(item).currency))),
+                () => (get(item), untrack(() => formatAmount2(get(item).limit, get(item).currency))),
+                () => (get(item), untrack(() => formatPct(get(item).usage_pct))),
+                () => (get(item), untrack(() => clampPct(get(item).usage_pct))),
+                () => (get(item), untrack(() => `bw-progress-fill ${statusClass(get(item).status)}`)),
+                () => (get(item), untrack(() => `width: ${clampPct(get(item).usage_pct)}%`)),
+                () => (get(item), untrack(() => formatAmount2(get(item).remaining, get(item).currency)))
+              ]
+            );
+            delegated("click", button_8, () => void deleteBudget(get(item)));
+            append($$anchor4, article_4);
+          });
+          reset(div_12);
+          append($$anchor3, div_12);
+        };
+        if_block(node_6, ($$render) => {
+          if (get(payload), untrack(() => get(payload).report.items.length === 0)) $$render(consequent_7);
+          else $$render(alternate, -1);
+        });
+      }
+      reset(section_4);
+      var section_5 = sibling(section_4, 2);
+      var div_20 = child(section_5);
+      var div_21 = child(div_20);
+      var span_6 = sibling(child(div_21), 2);
+      var text_19 = only_child(span_6, true);
+      reset(div_21);
+      var div_22 = sibling(div_21, 2);
+      var node_7 = child(div_22);
+      {
+        var consequent_8 = ($$anchor3) => {
+          var span_7 = root_910();
+          var text_20 = only_child(span_7);
+          template_effect(() => set_text(text_20, `${(get(pendingSelected), untrack(() => get(pendingSelected).length)) ?? ""} selected`));
+          append($$anchor3, span_7);
+        };
+        if_block(node_7, ($$render) => {
+          if (get(pendingSelected), untrack(() => get(pendingSelected).length > 0)) $$render(consequent_8);
+        });
+      }
+      var button_9 = sibling(node_7, 2);
+      var text_21 = only_child(button_9, true);
+      reset(div_22);
+      reset(div_20);
+      var node_8 = sibling(div_20, 2);
+      {
+        var consequent_9 = ($$anchor3) => {
+          var p_5 = root_108();
+          append($$anchor3, p_5);
+        };
+        var alternate_1 = ($$anchor3) => {
+          var div_23 = root_1412();
+          each(
+            div_23,
+            5,
+            () => (get(payload), untrack(() => get(payload).report.recurring)),
+            (item) => item.id,
+            ($$anchor4, item) => {
+              var article_5 = root_1314();
+              let classes_2;
+              var div_24 = child(article_5);
+              var label_15 = child(div_24);
+              var input_15 = child(label_15);
+              remove_input_defaults(input_15);
+              reset(label_15);
+              var div_25 = sibling(label_15, 2);
+              var div_26 = child(div_25);
+              var strong_5 = child(div_26);
+              var text_22 = only_child(strong_5, true);
+              var span_8 = sibling(strong_5, 2);
+              var text_23 = only_child(span_8, true);
+              reset(div_26);
+              var div_27 = sibling(div_26, 2);
+              var span_9 = child(div_27);
+              var text_24 = only_child(span_9);
+              var span_10 = sibling(span_9, 2);
+              var text_25 = only_child(span_10, true);
+              var span_11 = sibling(span_10, 2);
+              var text_26 = only_child(span_11);
+              var node_9 = sibling(span_11, 2);
+              {
+                var consequent_10 = ($$anchor5) => {
+                  var span_12 = root_1114();
+                  var text_27 = only_child(span_12, true);
+                  template_effect(() => set_text(text_27, (get(item), untrack(() => get(item).payee))));
+                  append($$anchor5, span_12);
+                };
+                if_block(node_9, ($$render) => {
+                  if (get(item), untrack(() => get(item).payee !== "")) $$render(consequent_10);
+                });
+              }
+              var node_10 = sibling(node_9, 2);
+              {
+                var consequent_11 = ($$anchor5) => {
+                  var span_13 = root_1114();
+                  var text_28 = only_child(span_13);
+                  template_effect(() => set_text(text_28, `Suggested ${(get(item), untrack(() => get(item).suggested_date)) ?? ""}`));
+                  append($$anchor5, span_13);
+                };
+                if_block(node_10, ($$render) => {
+                  if (get(item), untrack(() => get(item).suggested_date !== "" && !get(item).already_posted)) $$render(consequent_11);
+                });
+              }
+              reset(div_27);
+              reset(div_25);
+              var div_28 = sibling(div_25, 2);
+              var button_10 = only_child(div_28);
+              reset(div_24);
+              var node_11 = sibling(div_24, 2);
+              {
+                var consequent_12 = ($$anchor5) => {
+                  var div_29 = root_1214();
+                  var div_30 = child(div_29);
+                  var text_29 = only_child(div_30);
+                  var pre = sibling(div_30, 2);
+                  var text_30 = only_child(pre, true);
+                  reset(div_29);
+                  template_effect(() => {
+                    set_text(text_29, `Ledger preview \xB7 ${(get(item), untrack(() => get(item).suggested_date)) ?? ""}`);
+                    set_text(text_30, (get(item), untrack(() => get(item).preview_directive)));
+                  });
+                  append($$anchor5, div_29);
+                };
+                var d = user_derived(() => (get(item), get(selectedIDs), untrack(() => !get(item).already_posted && get(selectedIDs).includes(get(item).id))));
+                if_block(node_11, ($$render) => {
+                  if (get(d)) $$render(consequent_12);
+                });
+              }
+              reset(article_5);
+              template_effect(
+                ($0, $1) => {
+                  classes_2 = set_class(article_5, 1, "bw-recurring-row svelte-1w2jd0p", null, classes_2, { posted: get(item).already_posted });
+                  set_checked(input_15, $0);
+                  input_15.disabled = (get(item), get(committing), get(saving), untrack(() => get(item).already_posted || get(committing) || get(saving)));
+                  set_attribute2(input_15, "aria-label", (get(item), untrack(() => `Select recurring template ${get(item).name || get(item).id}`)));
+                  set_text(text_22, (get(item), untrack(() => get(item).name || get(item).id)));
+                  set_class(
+                    span_8,
+                    1,
+                    (get(item), untrack(() => `bw-status-badge ${get(item).already_posted ? "bw-badge-posted" : "bw-badge-pending"}`)),
+                    "svelte-1w2jd0p"
+                  );
+                  set_text(text_23, (get(item), untrack(() => get(item).already_posted ? "Posted" : "Pending")));
+                  set_text(text_24, `Day ${(get(item), untrack(() => get(item).day)) ?? ""}`);
+                  set_text(text_25, $1);
+                  set_text(text_26, `${(get(item), untrack(() => get(item).from_account)) ?? ""} \u2192 ${(get(item), untrack(() => get(item).to_account)) ?? ""}`);
+                  set_attribute2(button_10, "aria-label", (get(item), untrack(() => `Delete recurring template ${get(item).name || get(item).id}`)));
+                  button_10.disabled = get(saving) || get(committing);
+                },
+                [
+                  () => (get(selectedIDs), get(item), untrack(() => get(selectedIDs).includes(get(item).id))),
+                  () => (get(item), untrack(() => formatAmount2(get(item).amount, get(item).currency)))
+                ]
+              );
+              delegated("change", input_15, (event2) => onToggleSelected(event2, get(item).id));
+              delegated("click", button_10, () => void deleteRecurring(get(item)));
+              append($$anchor4, article_5);
+            }
+          );
+          reset(div_23);
+          append($$anchor3, div_23);
+        };
+        if_block(node_8, ($$render) => {
+          if (get(payload), untrack(() => get(payload).report.recurring.length === 0)) $$render(consequent_9);
+          else $$render(alternate_1, -1);
+        });
+      }
+      reset(section_5);
+      template_effect(
+        ($0, $1, $2, $3, $4, $5) => {
+          set_text(text_6, $0);
+          set_text(text_7, $1);
+          set_text(text_8, $2);
+          set_text(text_9, $3);
+          set_attribute2(div_8, "aria-valuenow", $4);
+          set_class(div_9, 1, `bw-progress-fill ${get(overallStatus)}`, "svelte-1w2jd0p");
+          set_style(div_9, $5);
+          set_text(text_10, (get(payload), untrack(() => get(payload).report.items.length)));
+          set_text(text_11, (get(payload), untrack(() => get(payload).has_config ? "orangecount.budget.json" : "Config not created yet")));
+          set_text(text_19, (get(payload), untrack(() => get(payload).report.recurring.length)));
+          button_9.disabled = (get(committing), get(saving), get(pendingSelected), untrack(() => get(committing) || get(saving) || get(pendingSelected).length === 0));
+          set_text(text_21, get(committing) ? "Posting\u2026" : "Post Selected");
+        },
+        [
+          () => (get(payload), get(primaryCurrency), untrack(() => formatAmount2(get(payload).report.total_monthly_budget, get(primaryCurrency)))),
+          () => (get(payload), get(primaryCurrency), untrack(() => formatAmount2(get(payload).report.total_used, get(primaryCurrency)))),
+          () => (get(payload), get(primaryCurrency), untrack(() => formatAmount2(get(payload).report.total_remaining, get(primaryCurrency)))),
+          () => (get(payload), untrack(() => formatPct(get(payload).report.total_monthly_usage_pct))),
+          () => (get(payload), untrack(() => clampPct(get(payload).report.total_monthly_usage_pct))),
+          () => (get(payload), untrack(() => `width: ${clampPct(get(payload).report.total_monthly_usage_pct)}%`))
+        ]
+      );
+      delegated("click", button_9, () => void commitSelected());
+      append($$anchor2, fragment);
+    };
+    if_block(node_4, ($$render) => {
+      if (get(loading) && !get(payload)) $$render(consequent_4);
+      else if (!get(payload)) $$render(consequent_5, 1);
+      else if (get(payload)) $$render(consequent_13, 2);
+    });
+  }
+  reset(section);
+  template_effect(() => {
+    button.disabled = get(loading) || get(saving) || get(committing);
+    classes = set_class(button_1, 1, "bw-btn svelte-1w2jd0p", null, classes, { active: get(activeForm) === "budget" });
+    button_1.disabled = get(saving) || get(committing);
+    classes_1 = set_class(button_2, 1, "bw-btn svelte-1w2jd0p", null, classes_1, { active: get(activeForm) === "recurring" });
+    button_2.disabled = get(saving) || get(committing);
+  });
+  delegated("change", input_1, () => void load());
+  bind_value(input_1, () => get(month), ($$value) => set(month, $$value));
+  delegated("click", button, () => void load(true));
+  delegated("click", button_1, () => toggleForm("budget"));
+  delegated("click", button_2, () => toggleForm("recurring"));
+  append($$anchor, section);
+  pop();
+}
+delegate(["change", "click"]);
+
+// src/fava/reports/ReconcileReport.svelte
+var root42 = from_html(`<p class="notice error svelte-5cezvu" role="alert"> </p>`);
+var root_159 = from_html(`<strong> </strong> <span class="muted svelte-5cezvu"> </span>`, 1);
+var root_238 = from_html(`<strong>Drop statement here or click to upload</strong> <span class="muted svelte-5cezvu">Accepted formats: .csv, .xlsx, .pdf</span>`, 1);
+var root_328 = from_html(`<option> </option>`);
+var root_425 = from_html(`<option>No accounts available</option>`);
+var root_521 = from_html(`<p class="notice success svelte-5cezvu" role="status"> </p>`);
+var root_617 = from_html(`<p class="empty muted svelte-5cezvu">No missing statement entries.</p>`);
+var root_716 = from_html(`<div class="muted narration svelte-5cezvu"> </div>`);
+var root_815 = from_html(`<span class="direction svelte-5cezvu"> </span>`);
+var root_911 = from_html(`<tr><td class="col-check svelte-5cezvu"><input type="checkbox"/></td><td class="nowrap svelte-5cezvu"> </td><td class="svelte-5cezvu"><div class="payee svelte-5cezvu"> </div> <!></td><td class="col-amount nowrap svelte-5cezvu"> <!></td><td class="svelte-5cezvu"><input list="reconcile-counter-accounts" class="counter-input svelte-5cezvu"/></td></tr>`);
+var root_109 = from_html(`<div class="table-wrap svelte-5cezvu"><table class="svelte-5cezvu"><thead><tr><th class="col-check svelte-5cezvu"></th><th class="svelte-5cezvu">Date</th><th class="svelte-5cezvu">Payee / Narration</th><th class="col-amount svelte-5cezvu">Amount</th><th class="svelte-5cezvu">Counter Account</th></tr></thead><tbody class="svelte-5cezvu"></tbody></table></div>`);
+var root_1115 = from_html(`<div class="tab-panel svelte-5cezvu"><div class="panel-toolbar svelte-5cezvu"><label class="select-all svelte-5cezvu"><input type="checkbox"/> <span> </span></label> <span class="muted svelte-5cezvu"> </span> <button type="button" class="primary svelte-5cezvu"> </button></div> <!> <!> <!></div>`);
+var root_1215 = from_html(`<p class="empty muted svelte-5cezvu">No amount difference hints.</p>`);
+var root_1315 = from_html(`<tr class="svelte-5cezvu"><td class="nowrap svelte-5cezvu"> </td><td class="svelte-5cezvu"><div class="payee svelte-5cezvu"> </div> <!></td><td class="col-amount nowrap svelte-5cezvu"> </td><td class="svelte-5cezvu"><div class="nowrap svelte-5cezvu"> </div> <div class="muted narration svelte-5cezvu"> </div></td><td class="col-amount nowrap svelte-5cezvu"> </td><td class="col-amount nowrap diff svelte-5cezvu"> </td><td class="accounts svelte-5cezvu"> </td></tr>`);
+var root_1413 = from_html(`<div class="table-wrap svelte-5cezvu"><table class="svelte-5cezvu"><thead><tr><th class="svelte-5cezvu">Statement</th><th class="svelte-5cezvu">Payee / Narration</th><th class="col-amount svelte-5cezvu">Statement Amount</th><th class="svelte-5cezvu">Ledger</th><th class="col-amount svelte-5cezvu">Ledger Amount</th><th class="col-amount svelte-5cezvu">Diff</th><th class="svelte-5cezvu">Ledger Accounts</th></tr></thead><tbody class="svelte-5cezvu"></tbody></table></div>`);
+var root_1510 = from_html(`<div class="tab-panel svelte-5cezvu"><!></div>`);
+var root_168 = from_html(`<p class="empty muted svelte-5cezvu">No automatically offset refunds.</p>`);
+var root_177 = from_html(`<tr class="svelte-5cezvu"><td class="nowrap svelte-5cezvu"> </td><td class="svelte-5cezvu"><div class="payee svelte-5cezvu"> </div> <!></td><td class="col-amount nowrap svelte-5cezvu"> </td><td class="nowrap svelte-5cezvu"> </td><td class="svelte-5cezvu"><div class="payee svelte-5cezvu"> </div> <!></td><td class="col-amount nowrap svelte-5cezvu"> </td></tr>`);
+var root_185 = from_html(`<div class="table-wrap svelte-5cezvu"><table class="svelte-5cezvu"><thead><tr><th class="svelte-5cezvu">Expense Date</th><th class="svelte-5cezvu">Expense Payee / Narration</th><th class="col-amount svelte-5cezvu">Expense Amount</th><th class="svelte-5cezvu">Refund Date</th><th class="svelte-5cezvu">Refund Payee / Narration</th><th class="col-amount svelte-5cezvu">Refund Amount</th></tr></thead><tbody class="svelte-5cezvu"></tbody></table></div>`);
+var root_195 = from_html(`<p class="empty muted svelte-5cezvu">No extra ledger entries in this range.</p>`);
+var root_205 = from_html(`<tr class="svelte-5cezvu"><td class="nowrap svelte-5cezvu"> </td><td class="svelte-5cezvu"><div class="payee svelte-5cezvu"> </div> <!></td><td class="col-amount nowrap svelte-5cezvu"> </td><td class="accounts svelte-5cezvu"> </td></tr>`);
+var root_2112 = from_html(`<div class="table-wrap svelte-5cezvu"><table class="svelte-5cezvu"><thead><tr><th class="svelte-5cezvu">Date</th><th class="svelte-5cezvu">Payee / Narration</th><th class="col-amount svelte-5cezvu">Amount</th><th class="svelte-5cezvu">Accounts</th></tr></thead><tbody class="svelte-5cezvu"></tbody></table></div>`);
+var root_2211 = from_html(`<option></option>`);
+var root_239 = from_html(`<div class="source-line muted svelte-5cezvu"> <!></div> <div class="kpis svelte-5cezvu"><div class="kpi kpi-matched svelte-5cezvu"><span class="kpi-label svelte-5cezvu">Matched</span> <span class="kpi-value svelte-5cezvu"> </span></div> <div><span class="kpi-label svelte-5cezvu">Missing</span> <span class="kpi-value svelte-5cezvu"> </span></div> <div><span class="kpi-label svelte-5cezvu">Amount Diff Hints</span> <span class="kpi-value svelte-5cezvu"> </span></div> <div class="kpi kpi-offset svelte-5cezvu"><span class="kpi-label svelte-5cezvu">Offset Refunds</span> <span class="kpi-value svelte-5cezvu"> </span></div> <div class="kpi kpi-extra svelte-5cezvu"><span class="kpi-label svelte-5cezvu">Extra</span> <span class="kpi-value svelte-5cezvu"> </span></div></div> <div class="tabs svelte-5cezvu" role="tablist"><button type="button" role="tab">Missing <span class="tab-count svelte-5cezvu"> </span></button> <button type="button" role="tab">Amount Diff Hints <span class="tab-count svelte-5cezvu"> </span></button> <button type="button" role="tab">Offset Refunds <span class="tab-count svelte-5cezvu"> </span></button> <button type="button" role="tab">Extra <span class="tab-count svelte-5cezvu"> </span></button></div> <!> <datalist id="reconcile-counter-accounts"></datalist>`, 1);
+var root_244 = from_html(`<section class="reconcile svelte-5cezvu"><div class="headerline svelte-5cezvu"><h2 class="svelte-5cezvu">Reconcile</h2> <span class="muted svelte-5cezvu">Drag a statement (.csv / .xlsx / .pdf), match it against the ledger, then commit missing entries.</span></div> <!> <div class="upload-panel svelte-5cezvu"><div role="button" tabindex="0"><input class="file-input svelte-5cezvu" type="file" accept=".csv,.xlsx,.pdf"/> <!></div> <div class="options svelte-5cezvu"><label class="svelte-5cezvu"><span>Importer</span> <select class="svelte-5cezvu"><option>Auto-detect</option><!></select></label> <label class="svelte-5cezvu"><span>Target account</span> <select class="svelte-5cezvu"><!><!></select></label> <label class="svelte-5cezvu"><span>From</span> <input type="date" class="svelte-5cezvu"/></label> <label class="svelte-5cezvu"><span>To</span> <input type="date" class="svelte-5cezvu"/></label> <label class="svelte-5cezvu"><span>Amount tolerance</span> <input type="text" inputmode="decimal" placeholder="1.00" class="svelte-5cezvu"/></label> <button type="button" class="primary svelte-5cezvu"> </button></div> <!></div> <!></section>`);
+function ReconcileReport($$anchor, $$props) {
+  push($$props, false);
+  const accounts = mutable_source();
+  const assetAccounts = mutable_source();
+  const targetOptions = mutable_source();
+  const counterOptions = mutable_source();
+  const result = mutable_source();
+  const missing = mutable_source();
+  const allSelected = mutable_source();
+  const selectedCount = mutable_source();
+  const partiallySelected = mutable_source();
+  const DEFAULT_COUNTER_ACCOUNT = "Expenses:Living:\u6742\u8D39";
+  const ACCEPTED_EXTENSIONS = [".csv", ".xlsx", ".pdf"];
+  let meta2 = mutable_source(null);
+  let metaError = mutable_source("");
+  let loadingMeta = mutable_source(false);
+  let snapshotID = "";
+  let selectedFile = mutable_source(null);
+  let dragging = mutable_source(false);
+  let importer = mutable_source("");
+  let targetAccount = mutable_source("");
+  let fromDate = mutable_source("");
+  let toDate = mutable_source("");
+  let amountTolerance = mutable_source("");
+  let uploading = mutable_source(false);
+  let uploadError = mutable_source("");
+  let response = mutable_source(null);
+  let activeTab = mutable_source("missing");
+  let selected = mutable_source([]);
+  let counterAccounts = mutable_source([]);
+  let committing = mutable_source(false);
+  let commitError = mutable_source("");
+  let commitMessage = mutable_source("");
+  let fileInput = mutable_source();
+  onMount(() => {
+    void loadMeta();
+  });
+  function errorMessage(value, fallback2) {
+    return value instanceof Error && value.message ? value.message : fallback2;
+  }
+  async function readJson(httpResponse) {
+    const text2 = await httpResponse.text();
+    let payload = {};
+    if (text2.trim() !== "") {
+      try {
+        payload = JSON.parse(text2);
+      } catch {
+        payload = { error: text2 };
+      }
+    }
+    if (!httpResponse.ok) {
+      const record = payload;
+      const detail = typeof record.error === "string" && record.error.trim() !== "" ? record.error : httpResponse.statusText || "Request failed";
+      throw new Error(detail + " (" + httpResponse.status + ")");
+    }
+    return payload;
+  }
+  async function loadMeta() {
+    set(loadingMeta, true);
+    set(metaError, "");
+    try {
+      const httpResponse = await fetch("/api/v1/reconcile/meta", { headers: { Accept: "application/json" } });
+      const payload = await readJson(httpResponse);
+      set(meta2, {
+        snapshot_id: payload.snapshot_id ?? "",
+        importers: payload.importers ?? [],
+        accounts: payload.accounts ?? []
+      });
+      snapshotID = get(meta2).snapshot_id;
+      const preferred = get(meta2).accounts.filter((account) => account.startsWith("Assets:") || account.startsWith("Liabilities:"));
+      if (!get(targetAccount)) set(targetAccount, preferred[0] ?? get(meta2).accounts[0] ?? "");
+    } catch (value) {
+      set(metaError, errorMessage(value, "Failed to load reconciliation metadata."));
+    } finally {
+      set(loadingMeta, false);
+    }
+  }
+  function pickFile(file) {
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (!ACCEPTED_EXTENSIONS.some((extension) => lower.endsWith(extension))) {
+      set(uploadError, "Unsupported file type: " + file.name + ". Use .csv, .xlsx or .pdf.");
+      return;
+    }
+    set(selectedFile, file);
+    set(uploadError, "");
+    set(commitError, "");
+    set(commitMessage, "");
+  }
+  function openFilePicker() {
+    get(fileInput)?.click();
+  }
+  function onFileChange(event2) {
+    const input = event2.currentTarget;
+    pickFile(input.files?.[0]);
+    input.value = "";
+  }
+  function onDragOver(event2) {
+    event2.preventDefault();
+    set(dragging, true);
+  }
+  function onDragLeave() {
+    set(dragging, false);
+  }
+  function onDrop(event2) {
+    event2.preventDefault();
+    set(dragging, false);
+    pickFile(event2.dataTransfer?.files?.[0]);
+  }
+  function applyResult(payload) {
+    set(response, payload);
+    if (payload.snapshot_id) {
+      snapshotID = payload.snapshot_id;
+      if (get(meta2)) set(meta2, { ...get(meta2), snapshot_id: payload.snapshot_id });
+    }
+    const items = payload.result?.missing ?? [];
+    set(selected, items.map(() => false));
+    set(counterAccounts, items.map(() => DEFAULT_COUNTER_ACCOUNT));
+    set(activeTab, "missing");
+    set(commitError, "");
+    set(commitMessage, "");
+  }
+  async function runReconcile() {
+    if (!get(selectedFile)) {
+      set(uploadError, "Choose a statement file first.");
+      return;
+    }
+    set(uploading, true);
+    set(uploadError, "");
+    set(commitError, "");
+    set(commitMessage, "");
+    const form = new FormData();
+    form.append("file", get(selectedFile), get(selectedFile).name);
+    if (get(importer)) form.append("importer", get(importer));
+    if (get(targetAccount)) form.append("account", get(targetAccount));
+    if (get(fromDate)) form.append("from", get(fromDate));
+    if (get(toDate)) form.append("to", get(toDate));
+    if (get(amountTolerance).trim() !== "") form.append("amount_diff_tolerance", get(amountTolerance).trim());
+    try {
+      const httpResponse = await fetch("/api/v1/reconcile/upload", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: form
+      });
+      const payload = await readJson(httpResponse);
+      applyResult(payload);
+    } catch (value) {
+      set(response, null);
+      set(uploadError, errorMessage(value, "Reconciliation failed."));
+    } finally {
+      set(uploading, false);
+    }
+  }
+  function toggleRow(index2) {
+    set(selected, get(selected).map((value, current) => current === index2 ? !value : value));
+  }
+  function toggleAll() {
+    const next2 = !get(allSelected);
+    set(selected, get(missing).map(() => next2));
+  }
+  function setCounterAccount(index2, value) {
+    set(counterAccounts, get(counterAccounts).map((current, position2) => position2 === index2 ? value : current));
+  }
+  function signedAmount(item) {
+    const amount = item.amount.trim();
+    if (item.direction === "expense" && !amount.startsWith("-")) return "-" + amount;
+    return amount;
+  }
+  async function commitSelected() {
+    if (!get(targetAccount)) {
+      set(commitError, "Select a target reconcile account first.");
+      return;
+    }
+    const entries = [];
+    get(missing).forEach((item, index2) => {
+      if (!get(selected)[index2]) return;
+      entries.push({
+        date: item.date,
+        payee: item.payee,
+        narration: item.narration,
+        account: get(targetAccount),
+        counter_account: (get(counterAccounts)[index2] ?? "").trim() || DEFAULT_COUNTER_ACCOUNT,
+        amount: signedAmount(item),
+        currency: item.currency,
+        tags: []
+      });
+    });
+    if (entries.length === 0) {
+      set(commitError, "Select at least one missing entry to commit.");
+      return;
+    }
+    set(committing, true);
+    set(commitError, "");
+    set(commitMessage, "");
+    try {
+      const httpResponse = await fetch("/api/v1/reconcile/commit", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ snapshot_id: snapshotID, target: "", entries })
+      });
+      const payload = await readJson(httpResponse);
+      const written = payload.written ?? payload.count ?? entries.length;
+      set(commitMessage, "Committed " + written + " entries to the ledger.");
+      if (payload.snapshot_id) {
+        snapshotID = payload.snapshot_id;
+        if (get(meta2)) set(meta2, { ...get(meta2), snapshot_id: payload.snapshot_id });
+      }
+      set(selected, get(selected).map(() => false));
+    } catch (value) {
+      set(commitError, errorMessage(value, "Commit failed."));
+    } finally {
+      set(committing, false);
+    }
+  }
+  function indeterminate(node, value) {
+    node.indeterminate = value;
+    return {
+      update(next2) {
+        node.indeterminate = next2;
+      }
+    };
+  }
+  legacy_pre_effect(() => get(meta2), () => {
+    set(accounts, get(meta2)?.accounts ?? []);
+  });
+  legacy_pre_effect(() => get(accounts), () => {
+    set(assetAccounts, get(accounts).filter((account) => account.startsWith("Assets:") || account.startsWith("Liabilities:")));
+  });
+  legacy_pre_effect(() => (get(assetAccounts), get(accounts)), () => {
+    set(targetOptions, get(assetAccounts).length > 0 ? get(assetAccounts) : get(accounts));
+  });
+  legacy_pre_effect(() => get(accounts), () => {
+    set(counterOptions, get(accounts).includes(DEFAULT_COUNTER_ACCOUNT) ? get(accounts) : [DEFAULT_COUNTER_ACCOUNT, ...get(accounts)]);
+  });
+  legacy_pre_effect(() => get(response), () => {
+    set(result, get(response)?.result ?? null);
+  });
+  legacy_pre_effect(() => get(result), () => {
+    set(missing, get(result)?.missing ?? []);
+  });
+  legacy_pre_effect(() => (get(missing), get(selected)), () => {
+    set(allSelected, get(missing).length > 0 && get(selected).length === get(missing).length && get(selected).every(Boolean));
+  });
+  legacy_pre_effect(() => get(selected), () => {
+    set(selectedCount, get(selected).filter(Boolean).length);
+  });
+  legacy_pre_effect(() => (get(selectedCount), get(allSelected)), () => {
+    set(partiallySelected, get(selectedCount) > 0 && !get(allSelected));
+  });
+  legacy_pre_effect_reset();
+  init2();
+  var section = root_244();
+  var node_1 = sibling(child(section), 2);
+  {
+    var consequent = ($$anchor2) => {
+      var p = root42();
+      var text_1 = only_child(p, true);
+      template_effect(() => set_text(text_1, get(metaError)));
+      append($$anchor2, p);
+    };
+    if_block(node_1, ($$render) => {
+      if (get(metaError)) $$render(consequent);
+    });
+  }
+  var div2 = sibling(node_1, 2);
+  var div_1 = child(div2);
+  let classes;
+  var input_1 = child(div_1);
+  bind_this(input_1, ($$value) => set(fileInput, $$value), () => get(fileInput));
+  var node_2 = sibling(input_1, 2);
+  {
+    var consequent_1 = ($$anchor2) => {
+      var fragment = root_159();
+      var strong = first_child(fragment);
+      var text_2 = only_child(strong, true);
+      var span = sibling(strong, 2);
+      var text_3 = only_child(span);
+      template_effect(
+        ($0) => {
+          set_text(text_2, (get(selectedFile), untrack(() => get(selectedFile).name)));
+          set_text(text_3, `${$0 ?? ""} KB \xB7 click to replace or drop another file`);
+        },
+        [
+          () => (get(selectedFile), untrack(() => (get(selectedFile).size / 1024).toFixed(1)))
+        ]
+      );
+      append($$anchor2, fragment);
+    };
+    var alternate = ($$anchor2) => {
+      var fragment_1 = root_238();
+      next(2);
+      append($$anchor2, fragment_1);
+    };
+    if_block(node_2, ($$render) => {
+      if (get(selectedFile)) $$render(consequent_1);
+      else $$render(alternate, -1);
+    });
+  }
+  reset(div_1);
+  var div_2 = sibling(div_1, 2);
+  var label = child(div_2);
+  var select = sibling(child(label), 2);
+  var option = child(select);
+  option.value = option.__value = "";
+  var node_3 = sibling(option);
+  each(node_3, 1, () => (get(meta2), untrack(() => get(meta2)?.importers ?? [])), (item) => item.name, ($$anchor2, item) => {
+    var option_1 = root_328();
+    var text_4 = only_child(option_1, true);
+    var option_1_value = {};
+    template_effect(() => {
+      set_text(text_4, (get(item), untrack(() => get(item).description || get(item).name)));
+      if (option_1_value !== (option_1_value = (get(item), untrack(() => get(item).name)))) {
+        option_1.value = (option_1.__value = option_1_value) ?? "";
+      }
+    });
+    append($$anchor2, option_1);
+  });
+  reset(select);
+  init_select(select);
+  reset(label);
+  var label_1 = sibling(label, 2);
+  var select_1 = sibling(child(label_1), 2);
+  var node_4 = child(select_1);
+  {
+    var consequent_2 = ($$anchor2) => {
+      var option_2 = root_425();
+      option_2.value = option_2.__value = "";
+      append($$anchor2, option_2);
+    };
+    if_block(node_4, ($$render) => {
+      if (get(targetOptions), untrack(() => get(targetOptions).length === 0)) $$render(consequent_2);
+    });
+  }
+  var node_5 = sibling(node_4);
+  each(node_5, 1, () => get(targetOptions), (account) => account, ($$anchor2, account) => {
+    var option_3 = root_328();
+    var text_5 = only_child(option_3, true);
+    var option_3_value = {};
+    template_effect(() => {
+      set_text(text_5, get(account));
+      if (option_3_value !== (option_3_value = get(account))) {
+        option_3.value = (option_3.__value = option_3_value) ?? "";
+      }
+    });
+    append($$anchor2, option_3);
+  });
+  reset(select_1);
+  init_select(select_1);
+  reset(label_1);
+  var label_2 = sibling(label_1, 2);
+  var input_2 = sibling(child(label_2), 2);
+  remove_input_defaults(input_2);
+  reset(label_2);
+  var label_3 = sibling(label_2, 2);
+  var input_3 = sibling(child(label_3), 2);
+  remove_input_defaults(input_3);
+  reset(label_3);
+  var label_4 = sibling(label_3, 2);
+  var input_4 = sibling(child(label_4), 2);
+  remove_input_defaults(input_4);
+  reset(label_4);
+  var button = sibling(label_4, 2);
+  var text_6 = only_child(button, true);
+  reset(div_2);
+  var node_6 = sibling(div_2, 2);
+  {
+    var consequent_3 = ($$anchor2) => {
+      var p_1 = root42();
+      var text_7 = only_child(p_1, true);
+      template_effect(() => set_text(text_7, get(uploadError)));
+      append($$anchor2, p_1);
+    };
+    if_block(node_6, ($$render) => {
+      if (get(uploadError)) $$render(consequent_3);
+    });
+  }
+  reset(div2);
+  var node_7 = sibling(div2, 2);
+  {
+    var consequent_20 = ($$anchor2) => {
+      var fragment_2 = root_239();
+      var div_3 = first_child(fragment_2);
+      var text_8 = child(div_3);
+      var node_8 = sibling(text_8);
+      {
+        var consequent_4 = ($$anchor3) => {
+          var text_9 = text();
+          template_effect(() => set_text(text_9, `\xB7 range ${(get(result), untrack(() => get(result).summary.date_range_from || "\u2026")) ?? ""} \u2192 ${(get(result), untrack(() => get(result).summary.date_range_to || "\u2026")) ?? ""}`));
+          append($$anchor3, text_9);
+        };
+        if_block(node_8, ($$render) => {
+          if (get(result), untrack(() => get(result).summary.date_range_from || get(result).summary.date_range_to)) $$render(consequent_4);
+        });
+      }
+      reset(div_3);
+      var div_4 = sibling(div_3, 2);
+      var div_5 = child(div_4);
+      var span_1 = sibling(child(div_5), 2);
+      var text_10 = only_child(span_1, true);
+      reset(div_5);
+      var div_6 = sibling(div_5, 2);
+      let classes_1;
+      var span_2 = sibling(child(div_6), 2);
+      var text_11 = only_child(span_2, true);
+      reset(div_6);
+      var div_7 = sibling(div_6, 2);
+      let classes_2;
+      var span_3 = sibling(child(div_7), 2);
+      var text_12 = only_child(span_3, true);
+      reset(div_7);
+      var div_8 = sibling(div_7, 2);
+      var span_4 = sibling(child(div_8), 2);
+      var text_13 = only_child(span_4, true);
+      reset(div_8);
+      var div_9 = sibling(div_8, 2);
+      var span_5 = sibling(child(div_9), 2);
+      var text_14 = only_child(span_5, true);
+      reset(div_9);
+      reset(div_4);
+      var div_10 = sibling(div_4, 2);
+      var button_1 = child(div_10);
+      let classes_3;
+      var span_6 = sibling(child(button_1));
+      var text_15 = only_child(span_6, true);
+      reset(button_1);
+      var button_2 = sibling(button_1, 2);
+      let classes_4;
+      var span_7 = sibling(child(button_2));
+      var text_16 = only_child(span_7, true);
+      reset(button_2);
+      var button_3 = sibling(button_2, 2);
+      let classes_5;
+      var span_8 = sibling(child(button_3));
+      var text_17 = only_child(span_8, true);
+      reset(button_3);
+      var button_4 = sibling(button_3, 2);
+      let classes_6;
+      var span_9 = sibling(child(button_4));
+      var text_18 = only_child(span_9, true);
+      reset(button_4);
+      reset(div_10);
+      var node_9 = sibling(div_10, 2);
+      {
+        var consequent_10 = ($$anchor3) => {
+          var div_11 = root_1115();
+          var div_12 = child(div_11);
+          var label_5 = child(div_12);
+          var input_5 = child(label_5);
+          remove_input_defaults(input_5);
+          action(input_5, ($$node, $$action_arg) => indeterminate?.($$node, $$action_arg), () => get(partiallySelected));
+          effect(() => event("change", input_5, toggleAll));
+          var span_10 = sibling(input_5, 2);
+          var text_19 = only_child(span_10, true);
+          reset(label_5);
+          var span_11 = sibling(label_5, 2);
+          var text_20 = only_child(span_11);
+          var button_5 = sibling(span_11, 2);
+          var text_21 = only_child(button_5, true);
+          reset(div_12);
+          var node_10 = sibling(div_12, 2);
+          {
+            var consequent_5 = ($$anchor4) => {
+              var p_2 = root42();
+              var text_22 = only_child(p_2, true);
+              template_effect(() => set_text(text_22, get(commitError)));
+              append($$anchor4, p_2);
+            };
+            if_block(node_10, ($$render) => {
+              if (get(commitError)) $$render(consequent_5);
+            });
+          }
+          var node_11 = sibling(node_10, 2);
+          {
+            var consequent_6 = ($$anchor4) => {
+              var p_3 = root_521();
+              var text_23 = only_child(p_3, true);
+              template_effect(() => set_text(text_23, get(commitMessage)));
+              append($$anchor4, p_3);
+            };
+            if_block(node_11, ($$render) => {
+              if (get(commitMessage)) $$render(consequent_6);
+            });
+          }
+          var node_12 = sibling(node_11, 2);
+          {
+            var consequent_7 = ($$anchor4) => {
+              var p_4 = root_617();
+              append($$anchor4, p_4);
+            };
+            var alternate_1 = ($$anchor4) => {
+              var div_13 = root_109();
+              var table = child(div_13);
+              var tbody = sibling(child(table));
+              each(tbody, 5, () => get(missing), index, ($$anchor5, item, index2) => {
+                var tr = root_911();
+                let classes_7;
+                var td = child(tr);
+                var input_6 = child(td);
+                remove_input_defaults(input_6);
+                reset(td);
+                var td_1 = sibling(td);
+                var text_24 = only_child(td_1, true);
+                var td_2 = sibling(td_1);
+                var div_14 = child(td_2);
+                var text_25 = only_child(div_14, true);
+                var node_13 = sibling(div_14, 2);
+                {
+                  var consequent_8 = ($$anchor6) => {
+                    var div_15 = root_716();
+                    var text_26 = only_child(div_15, true);
+                    template_effect(() => set_text(text_26, (get(item), untrack(() => get(item).narration))));
+                    append($$anchor6, div_15);
+                  };
+                  if_block(node_13, ($$render) => {
+                    if (get(item), untrack(() => get(item).narration)) $$render(consequent_8);
+                  });
+                }
+                reset(td_2);
+                var td_3 = sibling(td_2);
+                var text_27 = child(td_3);
+                var node_14 = sibling(text_27);
+                {
+                  var consequent_9 = ($$anchor6) => {
+                    var span_12 = root_815();
+                    var text_28 = only_child(span_12, true);
+                    template_effect(() => set_text(text_28, (get(item), untrack(() => get(item).direction))));
+                    append($$anchor6, span_12);
+                  };
+                  if_block(node_14, ($$render) => {
+                    if (get(item), untrack(() => get(item).direction)) $$render(consequent_9);
+                  });
+                }
+                reset(td_3);
+                var td_4 = sibling(td_3);
+                var input_7 = child(td_4);
+                remove_input_defaults(input_7);
+                reset(td_4);
+                reset(tr);
+                template_effect(() => {
+                  classes_7 = set_class(tr, 1, "svelte-5cezvu", null, classes_7, { selected: get(selected)[index2] });
+                  set_checked(input_6, (get(selected), index2, untrack(() => get(selected)[index2] ?? false)));
+                  set_attribute2(input_6, "aria-label", (get(item), untrack(() => "Select entry " + get(item).date + " " + get(item).payee)));
+                  set_text(text_24, (get(item), untrack(() => get(item).date)));
+                  set_text(text_25, (get(item), untrack(() => get(item).payee || "\u2014")));
+                  set_text(text_27, `${(get(item), untrack(() => get(item).amount)) ?? ""} ${(get(item), untrack(() => get(item).currency)) ?? ""} `);
+                  set_value(input_7, (get(counterAccounts), index2, untrack(() => get(counterAccounts)[index2] ?? DEFAULT_COUNTER_ACCOUNT)));
+                  set_attribute2(input_7, "aria-label", (get(item), untrack(() => "Counter account for " + get(item).date + " " + get(item).payee)));
+                });
+                event("change", input_6, () => toggleRow(index2));
+                event("input", input_7, (event2) => setCounterAccount(index2, event2.currentTarget.value));
+                append($$anchor5, tr);
+              });
+              reset(tbody);
+              reset(table);
+              reset(div_13);
+              append($$anchor4, div_13);
+            };
+            if_block(node_12, ($$render) => {
+              if (get(missing), untrack(() => get(missing).length === 0)) $$render(consequent_7);
+              else $$render(alternate_1, -1);
+            });
+          }
+          reset(div_11);
+          template_effect(() => {
+            set_checked(input_5, get(allSelected));
+            input_5.disabled = (get(missing), untrack(() => get(missing).length === 0));
+            set_text(text_19, get(allSelected) ? "Clear all" : "Select all");
+            set_text(text_20, `${get(selectedCount) ?? ""} of ${(get(missing), untrack(() => get(missing).length)) ?? ""} selected`);
+            button_5.disabled = get(committing) || get(selectedCount) === 0 || !get(targetAccount);
+            set_text(text_21, get(committing) ? "Committing\u2026" : "Commit Selected");
+          });
+          event("click", button_5, commitSelected);
+          append($$anchor3, div_11);
+        };
+        var consequent_13 = ($$anchor3) => {
+          var div_16 = root_1510();
+          var node_15 = child(div_16);
+          {
+            var consequent_11 = ($$anchor4) => {
+              var p_5 = root_1215();
+              append($$anchor4, p_5);
+            };
+            var alternate_2 = ($$anchor4) => {
+              var div_17 = root_1413();
+              var table_1 = child(div_17);
+              var tbody_1 = sibling(child(table_1));
+              each(
+                tbody_1,
+                5,
+                () => (get(result), untrack(() => get(result).amount_diff_hints)),
+                index,
+                ($$anchor5, item) => {
+                  var tr_1 = root_1315();
+                  var td_5 = child(tr_1);
+                  var text_29 = only_child(td_5, true);
+                  var td_6 = sibling(td_5);
+                  var div_18 = child(td_6);
+                  var text_30 = only_child(div_18, true);
+                  var node_16 = sibling(div_18, 2);
+                  {
+                    var consequent_12 = ($$anchor6) => {
+                      var div_19 = root_716();
+                      var text_31 = only_child(div_19, true);
+                      template_effect(() => set_text(text_31, (get(item), untrack(() => get(item).statement.narration))));
+                      append($$anchor6, div_19);
+                    };
+                    if_block(node_16, ($$render) => {
+                      if (get(item), untrack(() => get(item).statement.narration)) $$render(consequent_12);
+                    });
+                  }
+                  reset(td_6);
+                  var td_7 = sibling(td_6);
+                  var text_32 = only_child(td_7);
+                  var td_8 = sibling(td_7);
+                  var div_20 = child(td_8);
+                  var text_33 = only_child(div_20, true);
+                  var div_21 = sibling(div_20, 2);
+                  var text_34 = only_child(div_21, true);
+                  reset(td_8);
+                  var td_9 = sibling(td_8);
+                  var text_35 = only_child(td_9);
+                  var td_10 = sibling(td_9);
+                  var text_36 = only_child(td_10, true);
+                  var td_11 = sibling(td_10);
+                  var text_37 = only_child(td_11, true);
+                  reset(tr_1);
+                  template_effect(
+                    ($0) => {
+                      set_text(text_29, (get(item), untrack(() => get(item).statement.date)));
+                      set_text(text_30, (get(item), untrack(() => get(item).statement.payee || "\u2014")));
+                      set_text(text_32, `${(get(item), untrack(() => get(item).statement.amount)) ?? ""} ${(get(item), untrack(() => get(item).statement.currency)) ?? ""}`);
+                      set_text(text_33, (get(item), untrack(() => get(item).ledger_date)));
+                      set_text(text_34, (get(item), untrack(() => get(item).ledger_payee || get(item).ledger_narration || "\u2014")));
+                      set_text(text_35, `${(get(item), untrack(() => get(item).ledger_amount)) ?? ""} ${(get(item), untrack(() => get(item).currency)) ?? ""}`);
+                      set_text(text_36, (get(item), untrack(() => get(item).diff)));
+                      set_text(text_37, $0);
+                    },
+                    [
+                      () => (get(item), untrack(() => get(item).ledger_accounts.join(", ")))
+                    ]
+                  );
+                  append($$anchor5, tr_1);
+                }
+              );
+              reset(tbody_1);
+              reset(table_1);
+              reset(div_17);
+              append($$anchor4, div_17);
+            };
+            if_block(node_15, ($$render) => {
+              if (get(result), untrack(() => get(result).amount_diff_hints.length === 0)) $$render(consequent_11);
+              else $$render(alternate_2, -1);
+            });
+          }
+          reset(div_16);
+          append($$anchor3, div_16);
+        };
+        var consequent_17 = ($$anchor3) => {
+          var div_22 = root_1510();
+          var node_17 = child(div_22);
+          {
+            var consequent_14 = ($$anchor4) => {
+              var p_6 = root_168();
+              append($$anchor4, p_6);
+            };
+            var alternate_3 = ($$anchor4) => {
+              var div_23 = root_185();
+              var table_2 = child(div_23);
+              var tbody_2 = sibling(child(table_2));
+              each(tbody_2, 5, () => (get(result), untrack(() => get(result).offset_refunds)), index, ($$anchor5, pair) => {
+                var tr_2 = root_177();
+                var td_12 = child(tr_2);
+                var text_38 = only_child(td_12, true);
+                var td_13 = sibling(td_12);
+                var div_24 = child(td_13);
+                var text_39 = only_child(div_24, true);
+                var node_18 = sibling(div_24, 2);
+                {
+                  var consequent_15 = ($$anchor6) => {
+                    var div_25 = root_716();
+                    var text_40 = only_child(div_25, true);
+                    template_effect(() => set_text(text_40, (get(pair), untrack(() => get(pair).expense.narration))));
+                    append($$anchor6, div_25);
+                  };
+                  if_block(node_18, ($$render) => {
+                    if (get(pair), untrack(() => get(pair).expense.narration)) $$render(consequent_15);
+                  });
+                }
+                reset(td_13);
+                var td_14 = sibling(td_13);
+                var text_41 = only_child(td_14);
+                var td_15 = sibling(td_14);
+                var text_42 = only_child(td_15, true);
+                var td_16 = sibling(td_15);
+                var div_26 = child(td_16);
+                var text_43 = only_child(div_26, true);
+                var node_19 = sibling(div_26, 2);
+                {
+                  var consequent_16 = ($$anchor6) => {
+                    var div_27 = root_716();
+                    var text_44 = only_child(div_27, true);
+                    template_effect(() => set_text(text_44, (get(pair), untrack(() => get(pair).refund.narration))));
+                    append($$anchor6, div_27);
+                  };
+                  if_block(node_19, ($$render) => {
+                    if (get(pair), untrack(() => get(pair).refund.narration)) $$render(consequent_16);
+                  });
+                }
+                reset(td_16);
+                var td_17 = sibling(td_16);
+                var text_45 = only_child(td_17);
+                reset(tr_2);
+                template_effect(() => {
+                  set_text(text_38, (get(pair), untrack(() => get(pair).expense.date)));
+                  set_text(text_39, (get(pair), untrack(() => get(pair).expense.payee || "\u2014")));
+                  set_text(text_41, `${(get(pair), untrack(() => get(pair).expense.amount)) ?? ""} ${(get(pair), untrack(() => get(pair).expense.currency)) ?? ""}`);
+                  set_text(text_42, (get(pair), untrack(() => get(pair).refund.date)));
+                  set_text(text_43, (get(pair), untrack(() => get(pair).refund.payee || "\u2014")));
+                  set_text(text_45, `${(get(pair), untrack(() => get(pair).refund.amount)) ?? ""} ${(get(pair), untrack(() => get(pair).refund.currency)) ?? ""}`);
+                });
+                append($$anchor5, tr_2);
+              });
+              reset(tbody_2);
+              reset(table_2);
+              reset(div_23);
+              append($$anchor4, div_23);
+            };
+            if_block(node_17, ($$render) => {
+              if (get(result), untrack(() => get(result).offset_refunds.length === 0)) $$render(consequent_14);
+              else $$render(alternate_3, -1);
+            });
+          }
+          reset(div_22);
+          append($$anchor3, div_22);
+        };
+        var alternate_5 = ($$anchor3) => {
+          var div_28 = root_1510();
+          var node_20 = child(div_28);
+          {
+            var consequent_18 = ($$anchor4) => {
+              var p_7 = root_195();
+              append($$anchor4, p_7);
+            };
+            var alternate_4 = ($$anchor4) => {
+              var div_29 = root_2112();
+              var table_3 = child(div_29);
+              var tbody_3 = sibling(child(table_3));
+              each(tbody_3, 5, () => (get(result), untrack(() => get(result).extra)), index, ($$anchor5, item) => {
+                var tr_3 = root_205();
+                var td_18 = child(tr_3);
+                var text_46 = only_child(td_18, true);
+                var td_19 = sibling(td_18);
+                var div_30 = child(td_19);
+                var text_47 = only_child(div_30, true);
+                var node_21 = sibling(div_30, 2);
+                {
+                  var consequent_19 = ($$anchor6) => {
+                    var div_31 = root_716();
+                    var text_48 = only_child(div_31, true);
+                    template_effect(() => set_text(text_48, (get(item), untrack(() => get(item).narration))));
+                    append($$anchor6, div_31);
+                  };
+                  if_block(node_21, ($$render) => {
+                    if (get(item), untrack(() => get(item).narration)) $$render(consequent_19);
+                  });
+                }
+                reset(td_19);
+                var td_20 = sibling(td_19);
+                var text_49 = only_child(td_20);
+                var td_21 = sibling(td_20);
+                var text_50 = only_child(td_21, true);
+                reset(tr_3);
+                template_effect(
+                  ($0) => {
+                    set_text(text_46, (get(item), untrack(() => get(item).date)));
+                    set_text(text_47, (get(item), untrack(() => get(item).payee || "\u2014")));
+                    set_text(text_49, `${(get(item), untrack(() => get(item).amount)) ?? ""} ${(get(item), untrack(() => get(item).currency)) ?? ""}`);
+                    set_text(text_50, $0);
+                  },
+                  [
+                    () => (get(item), untrack(() => get(item).accounts.join(", ")))
+                  ]
+                );
+                append($$anchor5, tr_3);
+              });
+              reset(tbody_3);
+              reset(table_3);
+              reset(div_29);
+              append($$anchor4, div_29);
+            };
+            if_block(node_20, ($$render) => {
+              if (get(result), untrack(() => get(result).extra.length === 0)) $$render(consequent_18);
+              else $$render(alternate_4, -1);
+            });
+          }
+          reset(div_28);
+          append($$anchor3, div_28);
+        };
+        if_block(node_9, ($$render) => {
+          if (get(activeTab) === "missing") $$render(consequent_10);
+          else if (get(activeTab) === "amount") $$render(consequent_13, 1);
+          else if (get(activeTab) === "offset") $$render(consequent_17, 2);
+          else $$render(alternate_5, -1);
+        });
+      }
+      var datalist = sibling(node_9, 2);
+      each(datalist, 5, () => get(counterOptions), (account) => account, ($$anchor3, account) => {
+        var option_4 = root_2211();
+        var option_4_value = {};
+        template_effect(() => {
+          if (option_4_value !== (option_4_value = get(account))) {
+            option_4.value = (option_4.__value = option_4_value) ?? "";
+          }
+        });
+        append($$anchor3, option_4);
+      });
+      reset(datalist);
+      template_effect(() => {
+        set_text(text_8, `${(get(response), untrack(() => get(response)?.filename ?? "")) ?? ""} \xB7 importer ${(get(response), untrack(() => get(response)?.importer || "auto")) ?? ""} `);
+        set_text(text_10, (get(result), untrack(() => get(result).matched_count)));
+        classes_1 = set_class(div_6, 1, "kpi kpi-missing svelte-5cezvu", null, classes_1, { highlight: get(result).missing_count > 0 });
+        set_text(text_11, (get(result), untrack(() => get(result).missing_count)));
+        classes_2 = set_class(div_7, 1, "kpi kpi-amount svelte-5cezvu", null, classes_2, { highlight: get(result).amount_diff_count > 0 });
+        set_text(text_12, (get(result), untrack(() => get(result).amount_diff_count)));
+        set_text(text_13, (get(result), untrack(() => get(result).offset_refund_count)));
+        set_text(text_14, (get(result), untrack(() => get(result).extra_count)));
+        set_attribute2(button_1, "aria-selected", get(activeTab) === "missing");
+        classes_3 = set_class(button_1, 1, "svelte-5cezvu", null, classes_3, { active: get(activeTab) === "missing" });
+        set_text(text_15, (get(result), untrack(() => get(result).missing_count)));
+        set_attribute2(button_2, "aria-selected", get(activeTab) === "amount");
+        classes_4 = set_class(button_2, 1, "svelte-5cezvu", null, classes_4, { active: get(activeTab) === "amount" });
+        set_text(text_16, (get(result), untrack(() => get(result).amount_diff_count)));
+        set_attribute2(button_3, "aria-selected", get(activeTab) === "offset");
+        classes_5 = set_class(button_3, 1, "svelte-5cezvu", null, classes_5, { active: get(activeTab) === "offset" });
+        set_text(text_17, (get(result), untrack(() => get(result).offset_refund_count)));
+        set_attribute2(button_4, "aria-selected", get(activeTab) === "extra");
+        classes_6 = set_class(button_4, 1, "svelte-5cezvu", null, classes_6, { active: get(activeTab) === "extra" });
+        set_text(text_18, (get(result), untrack(() => get(result).extra_count)));
+      });
+      event("click", button_1, () => set(activeTab, "missing"));
+      event("click", button_2, () => set(activeTab, "amount"));
+      event("click", button_3, () => set(activeTab, "offset"));
+      event("click", button_4, () => set(activeTab, "extra"));
+      append($$anchor2, fragment_2);
+    };
+    if_block(node_7, ($$render) => {
+      if (get(result)) $$render(consequent_20);
+    });
+  }
+  reset(section);
+  template_effect(() => {
+    classes = set_class(div_1, 1, "dropzone svelte-5cezvu", null, classes, { dragging: get(dragging) });
+    select.disabled = get(loadingMeta);
+    button.disabled = get(uploading) || !get(selectedFile);
+    set_text(text_6, get(uploading) ? "Reconciling\u2026" : "Reconcile");
+  });
+  event("change", input_1, onFileChange);
+  event("click", div_1, openFilePicker);
+  event("keydown", div_1, (event2) => {
+    if (event2.key === "Enter" || event2.key === " ") {
+      event2.preventDefault();
+      openFilePicker();
+    }
+  });
+  event("dragover", div_1, onDragOver);
+  event("dragleave", div_1, onDragLeave);
+  event("drop", div_1, onDrop);
+  bind_select_value(select, () => get(importer), ($$value) => set(importer, $$value));
+  bind_select_value(select_1, () => get(targetAccount), ($$value) => set(targetAccount, $$value));
+  bind_value(input_2, () => get(fromDate), ($$value) => set(fromDate, $$value));
+  bind_value(input_3, () => get(toDate), ($$value) => set(toDate, $$value));
+  bind_value(input_4, () => get(amountTolerance), ($$value) => set(amountTolerance, $$value));
+  event("click", button, runReconcile);
+  append($$anchor, section);
+  pop();
+}
+
+// src/fava/reports/QuickEntryReport.svelte
+var root43 = from_html(`<span class="qe-sub svelte-te6i69"> </span>`);
+var root_160 = from_html(`<button type="button" role="tab"> </button>`);
+var root_240 = from_html(`<p class="qe-state svelte-te6i69" role="status">\u6B63\u5728\u52A0\u8F7D\u8D26\u672C\u4FE1\u606F\u2026</p>`);
+var root_329 = from_html(`<div class="qe-error svelte-te6i69" role="alert"> <button type="button" class="link-btn svelte-te6i69">\u91CD\u8BD5</button></div>`);
+var root_426 = from_html(`<option></option>`);
+var root_522 = from_html(`<div class="side-toggle svelte-te6i69" role="group" aria-label="\u586B\u5165\u8D26\u6237\u65B9\u5411"><button type="button">\u4ED8\u6B3E</button> <button type="button">\u6536\u6B3E</button></div>`);
+var root_618 = from_html(`<button type="button"><span class="chip-alias svelte-te6i69"> </span> <span class="chip-account svelte-te6i69"> </span></button>`);
+var root_717 = from_html(`<section class="qe-card svelte-te6i69"><div class="section-head svelte-te6i69"><h2 class="svelte-te6i69">\u5FEB\u6377\u8D26\u6237</h2> <!></div> <div class="chip-row svelte-te6i69"></div></section>`);
+var root_816 = from_html(`<label class="field svelte-te6i69"><span class="svelte-te6i69">\u4ED8\u6B3E\u8D26\u6237 (From)</span> <input type="text" list="qe-payment-accounts" autocomplete="off" placeholder="Assets:Bank:CMB" class="svelte-te6i69"/></label> <label class="field svelte-te6i69"><span class="svelte-te6i69">\u5206\u7C7B\u8D26\u6237 (Expense)</span> <input type="text" list="qe-expense-accounts" autocomplete="off" placeholder="Expenses:Food" class="svelte-te6i69"/></label>`, 1);
+var root_912 = from_html(`<label class="field svelte-te6i69"><span class="svelte-te6i69">\u6536\u5165\u8D26\u6237 (Income)</span> <input type="text" list="qe-income-accounts" autocomplete="off" placeholder="Income:Salary" class="svelte-te6i69"/></label> <label class="field svelte-te6i69"><span class="svelte-te6i69">\u6536\u6B3E\u8D26\u6237 (To)</span> <input type="text" list="qe-payment-accounts" autocomplete="off" placeholder="Assets:Bank:CMB" class="svelte-te6i69"/></label>`, 1);
+var root_1010 = from_html(`<label class="field svelte-te6i69"><span class="svelte-te6i69">\u4ED8\u6B3E\u8D26\u6237 (From)</span> <input type="text" list="qe-payment-accounts" autocomplete="off" placeholder="Assets:Bank:CMB" class="svelte-te6i69"/></label> <label class="field svelte-te6i69"><span class="svelte-te6i69">\u6536\u6B3E\u8D26\u6237 (To)</span> <input type="text" list="qe-payment-accounts" autocomplete="off" placeholder="Assets:Wallet" class="svelte-te6i69"/></label>`, 1);
+var root_1116 = from_html(`<button type="button"> </button>`);
+var root_1216 = from_html(`<div class="chip-row payee-row svelte-te6i69"></div>`);
+var root_1316 = from_html(`<div class="qe-error svelte-te6i69" role="alert"> </div>`);
+var root_1414 = from_html(`<div class="qe-success svelte-te6i69" role="status" aria-live="polite"><span> </span> <button type="button" class="link-btn svelte-te6i69">\u7EE7\u7EED\u8BB0\u4E0B\u4E00\u7B14</button></div>`);
+var root_1511 = from_html(`<span class="stale-badge svelte-te6i69">\u8F93\u5165\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0 Preview</span>`);
+var root_169 = from_html(`<section class="qe-card preview-card svelte-te6i69"><div class="section-head svelte-te6i69"><h2 class="svelte-te6i69">\u89C4\u8303\u5316\u5206\u5F55</h2> <!></div> <dl class="preview-meta svelte-te6i69"><dt class="svelte-te6i69">\u76EE\u6807\u6587\u4EF6</dt> <dd class="svelte-te6i69"><code class="svelte-te6i69"> </code></dd> <dt class="svelte-te6i69">\u65E5\u671F</dt> <dd class="svelte-te6i69"> </dd> <dt class="svelte-te6i69">\u91D1\u989D</dt> <dd class="svelte-te6i69"> </dd></dl> <pre class="preview-code svelte-te6i69"><code> </code></pre></section>`);
+var root_178 = from_html(`<section class="qe-card amount-card svelte-te6i69"><label class="amount-label svelte-te6i69" for="qe-amount">\u91D1\u989D</label> <div class="amount-row svelte-te6i69"><input id="qe-amount" class="amount-input svelte-te6i69" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"/> <input class="currency-input svelte-te6i69" type="text" list="qe-currencies" aria-label="\u5E01\u79CD" autocomplete="off"/></div> <datalist id="qe-currencies"></datalist> <label class="field date-field svelte-te6i69"><span class="svelte-te6i69">\u65E5\u671F</span> <input type="date" class="svelte-te6i69"/></label></section> <!> <section class="qe-card svelte-te6i69"><h2 class="svelte-te6i69">\u8D26\u6237</h2> <!> <datalist id="qe-payment-accounts"></datalist> <datalist id="qe-expense-accounts"></datalist> <datalist id="qe-income-accounts"></datalist></section> <section class="qe-card svelte-te6i69"><h2 class="svelte-te6i69">\u8BE6\u60C5</h2> <label class="field svelte-te6i69"><span class="svelte-te6i69">\u4EA4\u6613\u5BF9\u8C61 (Payee)</span> <input type="text" autocomplete="off" placeholder="\u4F8B\u5982\uFF1A\u661F\u5DF4\u514B" class="svelte-te6i69"/></label> <!> <label class="field svelte-te6i69"><span class="svelte-te6i69">\u5907\u6CE8 (Narration)</span> <input type="text" autocomplete="off" placeholder="\u53EF\u9009" class="svelte-te6i69"/></label> <label class="field svelte-te6i69"><span class="svelte-te6i69">\u6807\u7B7E (Tags)</span> <input type="text" autocomplete="off" placeholder="\u4F8B\u5982\uFF1Afood, coffee" class="svelte-te6i69"/></label></section> <div class="actions svelte-te6i69"><button type="button" class="btn secondary svelte-te6i69"> </button> <button type="button" class="btn primary svelte-te6i69"> </button> <button type="button" class="btn ghost svelte-te6i69">\u6E05\u7A7A</button></div> <!> <!> <!>`, 1);
+var root_186 = from_html(`<main class="quick-entry-workbench svelte-te6i69"><header class="qe-header svelte-te6i69"><h1 class="svelte-te6i69">\u8BB0\u4E00\u7B14</h1> <!></header> <div class="kind-tabs svelte-te6i69" role="tablist" aria-label="\u4EA4\u6613\u65B9\u5411"></div> <!></main>`);
+function QuickEntryReport($$anchor, $$props) {
+  push($$props, false);
+  const currentSignature = mutable_source();
+  const stale = mutable_source();
+  const currencyOptions = mutable_source();
+  const kinds = [
+    { value: "expense", label: "\u652F\u51FA Expense" },
+    { value: "income", label: "\u6536\u5165 Income" },
+    { value: "transfer", label: "\u8F6C\u8D26 Transfer" }
+  ];
+  const COMMON_CURRENCIES = [
+    "CNY",
+    "USD",
+    "EUR",
+    "JPY",
+    "GBP",
+    "HKD",
+    "AUD",
+    "CAD",
+    "CHF",
+    "SGD"
+  ];
+  let meta2 = mutable_source(null);
+  let loadingMeta = mutable_source(true);
+  let metaError = mutable_source("");
+  let kind = mutable_source("expense");
+  let amount = mutable_source("");
+  let currency = mutable_source("");
+  let date2 = mutable_source(todayISO());
+  let payee = mutable_source("");
+  let narration = mutable_source("");
+  let tagsInput = mutable_source("");
+  let fromAccount = mutable_source("");
+  let toAccount = mutable_source("");
+  let activeSide = mutable_source("from");
+  let preview = mutable_source(null);
+  let previewSignature = mutable_source("");
+  let previewing = mutable_source(false);
+  let committing = mutable_source(false);
+  let actionError = mutable_source("");
+  let success = mutable_source("");
+  onMount(() => {
+    void loadMeta();
+  });
+  function todayISO() {
+    const now = /* @__PURE__ */ new Date();
+    const pad2 = (value) => String(value).padStart(2, "0");
+    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  }
+  function normalizeMeta(payload) {
+    return {
+      snapshot_id: payload.snapshot_id ?? "",
+      currency: payload.currency ?? "",
+      quick_accounts: Array.isArray(payload.quick_accounts) ? payload.quick_accounts : [],
+      payment_accounts: Array.isArray(payload.payment_accounts) ? payload.payment_accounts : [],
+      expense_accounts: Array.isArray(payload.expense_accounts) ? payload.expense_accounts : [],
+      income_accounts: Array.isArray(payload.income_accounts) ? payload.income_accounts : [],
+      recent_payees: Array.isArray(payload.recent_payees) ? payload.recent_payees : [],
+      default_target: payload.default_target ?? ""
+    };
+  }
+  async function loadMeta(silent = false) {
+    if (!silent) set(loadingMeta, true);
+    set(metaError, "");
+    try {
+      const response = await fetch("/api/v1/quick-entry/meta");
+      if (!response.ok) throw new Error(await errorText(response));
+      set(meta2, normalizeMeta(await response.json()));
+      if (!get(currency).trim()) set(currency, get(meta2).currency || "CNY");
+    } catch (err2) {
+      set(metaError, err2 instanceof Error ? err2.message : "\u65E0\u6CD5\u52A0\u8F7D\u5FEB\u901F\u8BB0\u8D26\u5143\u6570\u636E");
+    } finally {
+      set(loadingMeta, false);
+    }
+  }
+  async function errorText(response) {
+    const raw = await response.text().catch(() => "");
+    if (raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && "error" in parsed) {
+          const message = parsed.error;
+          if (typeof message === "string" && message.trim()) return message.trim();
+        }
+      } catch {
+      }
+      return raw.trim();
+    }
+    return `${response.status} ${response.statusText}`.trim() || "\u8BF7\u6C42\u5931\u8D25";
+  }
+  async function postJson2(path, body2) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body2)
+    });
+    const raw = await response.text();
+    let payload = null;
+    if (raw.trim()) {
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        payload = null;
+      }
+    }
+    if (!response.ok) {
+      const message = payload && typeof payload === "object" && payload !== null && typeof payload.error === "string" ? payload.error : raw.trim() || `${response.status} ${response.statusText}`;
+      throw new Error(message || "\u8BF7\u6C42\u5931\u8D25");
+    }
+    if (payload === null) throw new Error("\u670D\u52A1\u5668\u8FD4\u56DE\u7A7A\u54CD\u5E94");
+    return payload;
+  }
+  function resolveAlias(value) {
+    const trimmed = value.trim();
+    if (!get(meta2) || !trimmed) return trimmed;
+    const hit = get(meta2).quick_accounts.find((item) => item.alias === trimmed || item.account === trimmed);
+    return hit ? hit.account : trimmed;
+  }
+  function normalizeAccountsForKind() {
+    if (!get(meta2)) return;
+    const payment = new Set(get(meta2).payment_accounts);
+    if (get(kind) === "expense") {
+      if (get(fromAccount) && !payment.has(resolveAlias(get(fromAccount)))) set(fromAccount, "");
+      if (get(toAccount) && !get(meta2).expense_accounts.includes(resolveAlias(get(toAccount)))) set(toAccount, "");
+    } else if (get(kind) === "income") {
+      if (get(fromAccount) && !get(meta2).income_accounts.includes(resolveAlias(get(fromAccount)))) set(fromAccount, "");
+      if (get(toAccount) && !payment.has(resolveAlias(get(toAccount)))) set(toAccount, "");
+    } else {
+      if (get(fromAccount) && !payment.has(resolveAlias(get(fromAccount)))) set(fromAccount, "");
+      if (get(toAccount) && !payment.has(resolveAlias(get(toAccount)))) set(toAccount, "");
+    }
+  }
+  function setKind(next2) {
+    if (get(kind) === next2) return;
+    set(kind, next2);
+    set(activeSide, "from");
+    set(preview, null);
+    set(previewSignature, "");
+    set(actionError, "");
+    set(success, "");
+    normalizeAccountsForKind();
+  }
+  function paymentFieldValue() {
+    if (get(kind) === "income") return get(toAccount);
+    if (get(kind) === "transfer" && get(activeSide) === "to") return get(toAccount);
+    return get(fromAccount);
+  }
+  function applyQuickAccount(item) {
+    if (get(kind) === "income") {
+      set(toAccount, item.account);
+    } else if (get(kind) === "transfer" && get(activeSide) === "to") {
+      set(toAccount, item.account);
+    } else {
+      set(fromAccount, item.account);
+    }
+    set(actionError, "");
+  }
+  function isQuickSelected(item) {
+    const value = paymentFieldValue().trim();
+    return value !== "" && (value === item.alias || value === item.account);
+  }
+  function buildPayload() {
+    const tags2 = get(tagsInput).split(/[\s,]+/).map((tag2) => tag2.trim()).filter((tag2) => tag2 !== "");
+    return {
+      date: get(date2).trim(),
+      kind: get(kind),
+      amount: get(amount).trim(),
+      currency: get(currency).trim().toUpperCase(),
+      from_account: get(fromAccount).trim(),
+      to_account: get(toAccount).trim(),
+      payee: get(payee).trim(),
+      narration: get(narration).trim(),
+      tags: tags2,
+      snapshot_id: get(meta2)?.snapshot_id ?? "",
+      target: ""
+    };
+  }
+  async function doPreview() {
+    if (get(previewing) || get(committing)) return;
+    set(actionError, "");
+    set(success, "");
+    if (!get(amount).trim()) {
+      set(actionError, "\u8BF7\u8F93\u5165\u91D1\u989D");
+      return;
+    }
+    set(previewing, true);
+    try {
+      const result = await postJson2("/api/v1/quick-entry/preview", buildPayload());
+      set(preview, result);
+      set(previewSignature, get(currentSignature));
+      if (!result.valid) set(actionError, "\u5206\u5F55\u6821\u9A8C\u672A\u901A\u8FC7");
+    } catch (err2) {
+      set(preview, null);
+      set(previewSignature, "");
+      set(actionError, err2 instanceof Error ? err2.message : "Preview \u5931\u8D25");
+    } finally {
+      set(previewing, false);
+    }
+  }
+  async function doCommit() {
+    if (!get(preview) || get(stale) || get(committing) || get(previewing)) return;
+    set(committing, true);
+    set(actionError, "");
+    set(success, "");
+    const payload = {
+      ...buildPayload(),
+      snapshot_id: get(preview).snapshot_id || get(meta2)?.snapshot_id || ""
+    };
+    try {
+      const result = await postJson2("/api/v1/quick-entry/commit", payload);
+      if (!result.published) throw new Error(result.error || "\u5165\u8D26\u5931\u8D25");
+      const savedPath = result.path || result.target || get(preview).path || get(preview).target;
+      set(success, `\u5DF2\u5165\u8D26\uFF1A${savedPath}`);
+      if (get(meta2) && result.snapshot_id) set(meta2, { ...get(meta2), snapshot_id: result.snapshot_id });
+      set(preview, null);
+      set(previewSignature, "");
+      set(amount, "");
+      set(payee, "");
+      set(narration, "");
+      set(tagsInput, "");
+      void loadMeta(true);
+    } catch (err2) {
+      set(actionError, err2 instanceof Error ? err2.message : "\u5165\u8D26\u5931\u8D25");
+    } finally {
+      set(committing, false);
+    }
+  }
+  function clearForm() {
+    set(amount, "");
+    set(payee, "");
+    set(narration, "");
+    set(tagsInput, "");
+    set(preview, null);
+    set(previewSignature, "");
+    set(actionError, "");
+    set(success, "");
+  }
+  legacy_pre_effect(
+    () => (get(date2), get(kind), get(amount), get(currency), get(fromAccount), get(toAccount), get(payee), get(narration), get(tagsInput)),
+    () => {
+      set(currentSignature, JSON.stringify([
+        get(date2),
+        get(kind),
+        get(amount).trim(),
+        get(currency).trim().toUpperCase(),
+        get(fromAccount).trim(),
+        get(toAccount).trim(),
+        get(payee).trim(),
+        get(narration).trim(),
+        get(tagsInput)
+      ]));
+    }
+  );
+  legacy_pre_effect(
+    () => (get(preview), get(previewSignature), get(currentSignature)),
+    () => {
+      set(stale, get(preview) !== null && get(previewSignature) !== get(currentSignature));
+    }
+  );
+  legacy_pre_effect(() => get(meta2), () => {
+    set(currencyOptions, Array.from(new Set([get(meta2)?.currency ?? "", ...COMMON_CURRENCIES].filter((item) => item !== ""))));
+  });
+  legacy_pre_effect_reset();
+  init2();
+  var main = root_186();
+  head("te6i69", ($$anchor2) => {
+    effect(() => {
+      $document.title = "\u8BB0\u4E00\u7B14 \xB7 OrangeCount";
+    });
+  });
+  var header = child(main);
+  var node = sibling(child(header), 2);
+  {
+    var consequent = ($$anchor2) => {
+      var span = root43();
+      var text2 = only_child(span);
+      template_effect(() => set_text(text2, `\u9ED8\u8BA4\u6587\u4EF6\uFF1A${(get(meta2), untrack(() => get(meta2).default_target)) ?? ""}`));
+      append($$anchor2, span);
+    };
+    if_block(node, ($$render) => {
+      if (get(meta2), untrack(() => get(meta2)?.default_target)) $$render(consequent);
+    });
+  }
+  reset(header);
+  var div2 = sibling(header, 2);
+  each(div2, 5, () => kinds, index, ($$anchor2, item) => {
+    var button = root_160();
+    let classes;
+    var text_1 = only_child(button, true);
+    template_effect(() => {
+      set_attribute2(button, "aria-selected", (get(kind), get(item), untrack(() => get(kind) === get(item).value)));
+      classes = set_class(button, 1, "kind-tab svelte-te6i69", null, classes, { active: get(kind) === get(item).value });
+      set_text(text_1, (get(item), untrack(() => get(item).label)));
+    });
+    event("click", button, () => setKind(get(item).value));
+    append($$anchor2, button);
+  });
+  reset(div2);
+  var node_1 = sibling(div2, 2);
+  {
+    var consequent_1 = ($$anchor2) => {
+      var p = root_240();
+      append($$anchor2, p);
+    };
+    var consequent_2 = ($$anchor2) => {
+      var div_1 = root_329();
+      var text_2 = child(div_1);
+      var button_1 = sibling(text_2);
+      reset(div_1);
+      template_effect(() => set_text(text_2, `${get(metaError) ?? ""} `));
+      event("click", button_1, () => loadMeta());
+      append($$anchor2, div_1);
+    };
+    var consequent_12 = ($$anchor2) => {
+      var fragment = root_178();
+      var section = first_child(fragment);
+      var div_2 = sibling(child(section), 2);
+      var input = child(div_2);
+      remove_input_defaults(input);
+      var input_1 = sibling(input, 2);
+      remove_input_defaults(input_1);
+      reset(div_2);
+      var datalist = sibling(div_2, 2);
+      each(datalist, 5, () => get(currencyOptions), index, ($$anchor3, option) => {
+        var option_1 = root_426();
+        var option_1_value = {};
+        template_effect(() => {
+          if (option_1_value !== (option_1_value = get(option))) {
+            option_1.value = (option_1.__value = option_1_value) ?? "";
+          }
+        });
+        append($$anchor3, option_1);
+      });
+      reset(datalist);
+      var label = sibling(datalist, 2);
+      var input_2 = sibling(child(label), 2);
+      remove_input_defaults(input_2);
+      reset(label);
+      reset(section);
+      var node_2 = sibling(section, 2);
+      {
+        var consequent_4 = ($$anchor3) => {
+          var section_1 = root_717();
+          var div_3 = child(section_1);
+          var node_3 = sibling(child(div_3), 2);
+          {
+            var consequent_3 = ($$anchor4) => {
+              var div_4 = root_522();
+              var button_2 = child(div_4);
+              let classes_1;
+              var button_3 = sibling(button_2, 2);
+              let classes_2;
+              reset(div_4);
+              template_effect(() => {
+                classes_1 = set_class(button_2, 1, "side-btn svelte-te6i69", null, classes_1, { active: get(activeSide) === "from" });
+                classes_2 = set_class(button_3, 1, "side-btn svelte-te6i69", null, classes_2, { active: get(activeSide) === "to" });
+              });
+              event("click", button_2, () => set(activeSide, "from"));
+              event("click", button_3, () => set(activeSide, "to"));
+              append($$anchor4, div_4);
+            };
+            if_block(node_3, ($$render) => {
+              if (get(kind) === "transfer") $$render(consequent_3);
+            });
+          }
+          reset(div_3);
+          var div_5 = sibling(div_3, 2);
+          each(div_5, 5, () => (get(meta2), untrack(() => get(meta2).quick_accounts)), index, ($$anchor4, account) => {
+            var button_4 = root_618();
+            let classes_3;
+            var span_1 = child(button_4);
+            var text_3 = only_child(span_1, true);
+            var span_2 = sibling(span_1, 2);
+            var text_4 = only_child(span_2, true);
+            reset(button_4);
+            template_effect(
+              ($0) => {
+                classes_3 = set_class(button_4, 1, "account-chip svelte-te6i69", null, classes_3, { selected: $0 });
+                set_attribute2(button_4, "title", (get(account), untrack(() => get(account).account)));
+                set_text(text_3, (get(account), untrack(() => get(account).alias)));
+                set_text(text_4, (get(account), untrack(() => get(account).account)));
+              },
+              [() => isQuickSelected(get(account))]
+            );
+            event("click", button_4, () => applyQuickAccount(get(account)));
+            append($$anchor4, button_4);
+          });
+          reset(div_5);
+          reset(section_1);
+          append($$anchor3, section_1);
+        };
+        if_block(node_2, ($$render) => {
+          if (get(meta2), untrack(() => get(meta2).quick_accounts.length > 0)) $$render(consequent_4);
+        });
+      }
+      var section_2 = sibling(node_2, 2);
+      var node_4 = sibling(child(section_2), 2);
+      {
+        var consequent_5 = ($$anchor3) => {
+          var fragment_1 = root_816();
+          var label_1 = first_child(fragment_1);
+          var input_3 = sibling(child(label_1), 2);
+          remove_input_defaults(input_3);
+          reset(label_1);
+          var label_2 = sibling(label_1, 2);
+          var input_4 = sibling(child(label_2), 2);
+          remove_input_defaults(input_4);
+          reset(label_2);
+          bind_value(input_3, () => get(fromAccount), ($$value) => set(fromAccount, $$value));
+          event("focus", input_3, () => set(activeSide, "from"));
+          bind_value(input_4, () => get(toAccount), ($$value) => set(toAccount, $$value));
+          append($$anchor3, fragment_1);
+        };
+        var consequent_6 = ($$anchor3) => {
+          var fragment_2 = root_912();
+          var label_3 = first_child(fragment_2);
+          var input_5 = sibling(child(label_3), 2);
+          remove_input_defaults(input_5);
+          reset(label_3);
+          var label_4 = sibling(label_3, 2);
+          var input_6 = sibling(child(label_4), 2);
+          remove_input_defaults(input_6);
+          reset(label_4);
+          bind_value(input_5, () => get(fromAccount), ($$value) => set(fromAccount, $$value));
+          bind_value(input_6, () => get(toAccount), ($$value) => set(toAccount, $$value));
+          event("focus", input_6, () => set(activeSide, "to"));
+          append($$anchor3, fragment_2);
+        };
+        var alternate = ($$anchor3) => {
+          var fragment_3 = root_1010();
+          var label_5 = first_child(fragment_3);
+          var input_7 = sibling(child(label_5), 2);
+          remove_input_defaults(input_7);
+          reset(label_5);
+          var label_6 = sibling(label_5, 2);
+          var input_8 = sibling(child(label_6), 2);
+          remove_input_defaults(input_8);
+          reset(label_6);
+          bind_value(input_7, () => get(fromAccount), ($$value) => set(fromAccount, $$value));
+          event("focus", input_7, () => set(activeSide, "from"));
+          bind_value(input_8, () => get(toAccount), ($$value) => set(toAccount, $$value));
+          event("focus", input_8, () => set(activeSide, "to"));
+          append($$anchor3, fragment_3);
+        };
+        if_block(node_4, ($$render) => {
+          if (get(kind) === "expense") $$render(consequent_5);
+          else if (get(kind) === "income") $$render(consequent_6, 1);
+          else $$render(alternate, -1);
+        });
+      }
+      var datalist_1 = sibling(node_4, 2);
+      each(datalist_1, 5, () => (get(meta2), untrack(() => get(meta2).payment_accounts)), index, ($$anchor3, account) => {
+        var option_2 = root_426();
+        var option_2_value = {};
+        template_effect(() => {
+          if (option_2_value !== (option_2_value = get(account))) {
+            option_2.value = (option_2.__value = option_2_value) ?? "";
+          }
+        });
+        append($$anchor3, option_2);
+      });
+      reset(datalist_1);
+      var datalist_2 = sibling(datalist_1, 2);
+      each(datalist_2, 5, () => (get(meta2), untrack(() => get(meta2).expense_accounts)), index, ($$anchor3, account) => {
+        var option_3 = root_426();
+        var option_3_value = {};
+        template_effect(() => {
+          if (option_3_value !== (option_3_value = get(account))) {
+            option_3.value = (option_3.__value = option_3_value) ?? "";
+          }
+        });
+        append($$anchor3, option_3);
+      });
+      reset(datalist_2);
+      var datalist_3 = sibling(datalist_2, 2);
+      each(datalist_3, 5, () => (get(meta2), untrack(() => get(meta2).income_accounts)), index, ($$anchor3, account) => {
+        var option_4 = root_426();
+        var option_4_value = {};
+        template_effect(() => {
+          if (option_4_value !== (option_4_value = get(account))) {
+            option_4.value = (option_4.__value = option_4_value) ?? "";
+          }
+        });
+        append($$anchor3, option_4);
+      });
+      reset(datalist_3);
+      reset(section_2);
+      var section_3 = sibling(section_2, 2);
+      var label_7 = sibling(child(section_3), 2);
+      var input_9 = sibling(child(label_7), 2);
+      remove_input_defaults(input_9);
+      reset(label_7);
+      var node_5 = sibling(label_7, 2);
+      {
+        var consequent_7 = ($$anchor3) => {
+          var div_6 = root_1216();
+          each(div_6, 5, () => (get(meta2), untrack(() => get(meta2).recent_payees)), index, ($$anchor4, recent) => {
+            var button_5 = root_1116();
+            let classes_4;
+            var text_5 = only_child(button_5, true);
+            template_effect(() => {
+              classes_4 = set_class(button_5, 1, "payee-chip svelte-te6i69", null, classes_4, { selected: get(payee) === get(recent) });
+              set_text(text_5, get(recent));
+            });
+            event("click", button_5, () => set(payee, get(recent)));
+            append($$anchor4, button_5);
+          });
+          reset(div_6);
+          append($$anchor3, div_6);
+        };
+        if_block(node_5, ($$render) => {
+          if (get(meta2), untrack(() => get(meta2).recent_payees.length > 0)) $$render(consequent_7);
+        });
+      }
+      var label_8 = sibling(node_5, 2);
+      var input_10 = sibling(child(label_8), 2);
+      remove_input_defaults(input_10);
+      reset(label_8);
+      var label_9 = sibling(label_8, 2);
+      var input_11 = sibling(child(label_9), 2);
+      remove_input_defaults(input_11);
+      reset(label_9);
+      reset(section_3);
+      var div_7 = sibling(section_3, 2);
+      var button_6 = child(div_7);
+      var text_6 = only_child(button_6, true);
+      var button_7 = sibling(button_6, 2);
+      var text_7 = only_child(button_7, true);
+      var button_8 = sibling(button_7, 2);
+      reset(div_7);
+      var node_6 = sibling(div_7, 2);
+      {
+        var consequent_8 = ($$anchor3) => {
+          var div_8 = root_1316();
+          var text_8 = only_child(div_8, true);
+          template_effect(() => set_text(text_8, get(actionError)));
+          append($$anchor3, div_8);
+        };
+        if_block(node_6, ($$render) => {
+          if (get(actionError)) $$render(consequent_8);
+        });
+      }
+      var node_7 = sibling(node_6, 2);
+      {
+        var consequent_9 = ($$anchor3) => {
+          var div_9 = root_1414();
+          var span_3 = child(div_9);
+          var text_9 = only_child(span_3, true);
+          var button_9 = sibling(span_3, 2);
+          reset(div_9);
+          template_effect(() => set_text(text_9, get(success)));
+          event("click", button_9, clearForm);
+          append($$anchor3, div_9);
+        };
+        if_block(node_7, ($$render) => {
+          if (get(success)) $$render(consequent_9);
+        });
+      }
+      var node_8 = sibling(node_7, 2);
+      {
+        var consequent_11 = ($$anchor3) => {
+          var section_4 = root_169();
+          var div_10 = child(section_4);
+          var node_9 = sibling(child(div_10), 2);
+          {
+            var consequent_10 = ($$anchor4) => {
+              var span_4 = root_1511();
+              append($$anchor4, span_4);
+            };
+            if_block(node_9, ($$render) => {
+              if (get(stale)) $$render(consequent_10);
+            });
+          }
+          reset(div_10);
+          var dl = sibling(div_10, 2);
+          var dd = sibling(child(dl), 2);
+          var code = child(dd);
+          var text_10 = only_child(code, true);
+          reset(dd);
+          var dd_1 = sibling(dd, 4);
+          var text_11 = only_child(dd_1, true);
+          var dd_2 = sibling(dd_1, 4);
+          var text_12 = only_child(dd_2);
+          reset(dl);
+          var pre = sibling(dl, 2);
+          var code_1 = child(pre);
+          var text_13 = only_child(code_1, true);
+          reset(pre);
+          reset(section_4);
+          template_effect(() => {
+            set_text(text_10, (get(preview), untrack(() => get(preview).path || get(preview).target)));
+            set_text(text_11, (get(preview), untrack(() => get(preview).date)));
+            set_text(text_12, `${(get(preview), untrack(() => get(preview).amount)) ?? ""} ${(get(preview), untrack(() => get(preview).currency)) ?? ""}`);
+            set_text(text_13, (get(preview), untrack(() => get(preview).text || get(preview).preview)));
+          });
+          append($$anchor3, section_4);
+        };
+        if_block(node_8, ($$render) => {
+          if (get(preview)) $$render(consequent_11);
+        });
+      }
+      template_effect(
+        ($0) => {
+          button_6.disabled = $0;
+          set_text(text_6, get(previewing) ? "Previewing\u2026" : "Preview");
+          button_7.disabled = !get(preview) || get(stale) || get(committing) || get(previewing);
+          set_text(text_7, get(committing) ? "Saving\u2026" : "Save Entry");
+          button_8.disabled = get(previewing) || get(committing);
+        },
+        [
+          () => (get(previewing), get(committing), get(amount), untrack(() => get(previewing) || get(committing) || !get(amount).trim()))
+        ]
+      );
+      bind_value(input, () => get(amount), ($$value) => set(amount, $$value));
+      bind_value(input_1, () => get(currency), ($$value) => set(currency, $$value));
+      bind_value(input_2, () => get(date2), ($$value) => set(date2, $$value));
+      bind_value(input_9, () => get(payee), ($$value) => set(payee, $$value));
+      bind_value(input_10, () => get(narration), ($$value) => set(narration, $$value));
+      bind_value(input_11, () => get(tagsInput), ($$value) => set(tagsInput, $$value));
+      event("click", button_6, doPreview);
+      event("click", button_7, doCommit);
+      event("click", button_8, clearForm);
+      append($$anchor2, fragment);
+    };
+    if_block(node_1, ($$render) => {
+      if (get(loadingMeta)) $$render(consequent_1);
+      else if (get(metaError)) $$render(consequent_2, 1);
+      else if (get(meta2)) $$render(consequent_12, 2);
+    });
+  }
+  reset(main);
+  append($$anchor, main);
+  pop();
+}
+
 // src/fava/components/ReportOutlet.svelte
-var root40 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading report\u2026</section>`);
-var root_151 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
-var root_236 = from_html(`<section class="route-placeholder"><p class="headerline"><strong>Fava-aligned shell</strong></p> <h2> </h2> <p>This route is staged until its OrangeCount adapter contract is implemented.</p></section>`);
+var root44 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading report\u2026</section>`);
+var root_161 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
+var root_241 = from_html(`<section class="route-placeholder"><p class="headerline"><strong>Fava-aligned shell</strong></p> <h2> </h2> <p>This route is staged until its OrangeCount adapter contract is implemented.</p></section>`);
 function ReportOutlet($$anchor, $$props) {
   push($$props, false);
   const requestKey = mutable_source();
@@ -103359,7 +109359,11 @@ function ReportOutlet($$anchor, $$props) {
       "quick-profile",
       "planning",
       "prices",
-      "portfolio"
+      "portfolio",
+      "dashboard",
+      "budget",
+      "reconcile",
+      "quick-entry"
     ].includes(route()) || ![
       "income_statement",
       "balance_sheet",
@@ -103427,11 +109431,11 @@ function ReportOutlet($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent = ($$anchor2) => {
-      var section = root40();
+      var section = root44();
       append($$anchor2, section);
     };
     var consequent_1 = ($$anchor2) => {
-      var section_1 = root_151();
+      var section_1 = root_161();
       var text2 = only_child(section_1, true);
       template_effect(() => set_text(text2, get(error3)));
       append($$anchor2, section_1);
@@ -103537,6 +109541,22 @@ function ReportOutlet($$anchor, $$props) {
       PortfolioReport($$anchor2, {});
     };
     var consequent_11 = ($$anchor2) => {
+      DashboardReport($$anchor2, {});
+    };
+    var consequent_12 = ($$anchor2) => {
+      BudgetReport($$anchor2, {
+        get adapter() {
+          return adapter();
+        }
+      });
+    };
+    var consequent_13 = ($$anchor2) => {
+      ReconcileReport($$anchor2, {});
+    };
+    var consequent_14 = ($$anchor2) => {
+      QuickEntryReport($$anchor2, {});
+    };
+    var consequent_15 = ($$anchor2) => {
       {
         let $0 = derived_safe_equal(() => route() === "trial_balance");
         TreeReport($$anchor2, {
@@ -103570,7 +109590,7 @@ function ReportOutlet($$anchor, $$props) {
         });
       }
     };
-    var consequent_12 = ($$anchor2) => {
+    var consequent_16 = ($$anchor2) => {
       JournalReport($$anchor2, {
         get report() {
           return get(journal);
@@ -103580,7 +109600,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_13 = ($$anchor2) => {
+    var consequent_17 = ($$anchor2) => {
       StatisticsReport($$anchor2, {
         get entriesByType() {
           return get(statistics), untrack(() => get(statistics).entriesByType);
@@ -103599,7 +109619,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_14 = ($$anchor2) => {
+    var consequent_18 = ($$anchor2) => {
       HoldingsReport($$anchor2, {
         get report() {
           return get(table);
@@ -103616,7 +109636,7 @@ function ReportOutlet($$anchor, $$props) {
       });
     };
     var d_1 = user_derived(() => (get(table), deep_read_state(route()), untrack(() => get(table) && (route() === "holdings" || route().startsWith("holdings_by_")))));
-    var consequent_15 = ($$anchor2) => {
+    var consequent_19 = ($$anchor2) => {
       CommoditiesReport($$anchor2, {
         get report() {
           return get(table);
@@ -103632,7 +109652,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_16 = ($$anchor2) => {
+    var consequent_20 = ($$anchor2) => {
       EventsReport($$anchor2, {
         get report() {
           return get(table);
@@ -103642,7 +109662,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_17 = ($$anchor2) => {
+    var consequent_21 = ($$anchor2) => {
       {
         let $0 = derived_safe_equal(() => (deep_read_state(route()), deep_read_state(query()), untrack(() => reportQuery(route(), query()))));
         DocumentsReport($$anchor2, {
@@ -103664,7 +109684,7 @@ function ReportOutlet($$anchor, $$props) {
         });
       }
     };
-    var consequent_18 = ($$anchor2) => {
+    var consequent_22 = ($$anchor2) => {
       ErrorsReport($$anchor2, {
         get report() {
           return get(table);
@@ -103674,7 +109694,7 @@ function ReportOutlet($$anchor, $$props) {
         }
       });
     };
-    var consequent_19 = ($$anchor2) => {
+    var consequent_23 = ($$anchor2) => {
       {
         let $0 = derived_safe_equal(() => (deep_read_state(pageLabel), deep_read_state(route()), untrack(() => pageLabel(route()))));
         GenericReport($$anchor2, {
@@ -103697,7 +109717,7 @@ function ReportOutlet($$anchor, $$props) {
       }
     };
     var alternate = ($$anchor2) => {
-      var section_2 = root_236();
+      var section_2 = root_241();
       var h2 = sibling(child(section_2), 2);
       var text_1 = only_child(h2, true);
       next(2);
@@ -103717,15 +109737,19 @@ function ReportOutlet($$anchor, $$props) {
       else if (route() === "planning") $$render(consequent_8, 8);
       else if (route() === "prices") $$render(consequent_9, 9);
       else if (route() === "portfolio") $$render(consequent_10, 10);
-      else if (get(report)) $$render(consequent_11, 11);
-      else if (get(journal)) $$render(consequent_12, 12);
-      else if (get(statistics)) $$render(consequent_13, 13);
-      else if (get(d_1)) $$render(consequent_14, 14);
-      else if (get(table) && route() === "commodities") $$render(consequent_15, 15);
-      else if (get(table) && route() === "events") $$render(consequent_16, 16);
-      else if (get(table) && route() === "documents") $$render(consequent_17, 17);
-      else if (get(table) && route() === "errors") $$render(consequent_18, 18);
-      else if (get(table)) $$render(consequent_19, 19);
+      else if (route() === "dashboard") $$render(consequent_11, 11);
+      else if (route() === "budget") $$render(consequent_12, 12);
+      else if (route() === "reconcile") $$render(consequent_13, 13);
+      else if (route() === "quick-entry") $$render(consequent_14, 14);
+      else if (get(report)) $$render(consequent_15, 15);
+      else if (get(journal)) $$render(consequent_16, 16);
+      else if (get(statistics)) $$render(consequent_17, 17);
+      else if (get(d_1)) $$render(consequent_18, 18);
+      else if (get(table) && route() === "commodities") $$render(consequent_19, 19);
+      else if (get(table) && route() === "events") $$render(consequent_20, 20);
+      else if (get(table) && route() === "documents") $$render(consequent_21, 21);
+      else if (get(table) && route() === "errors") $$render(consequent_22, 22);
+      else if (get(table)) $$render(consequent_23, 23);
       else $$render(alternate, -1);
     });
   }
@@ -103734,16 +109758,16 @@ function ReportOutlet($$anchor, $$props) {
 }
 
 // src/fava/components/Sidebar.svelte
-var root41 = from_html(`<div class="overlay svelte-1kxucrp" aria-hidden="true"></div>`);
-var root_157 = from_html(`<li class="navigation-heading svelte-1kxucrp" aria-hidden="true"> </li>`);
-var root_237 = from_html(`<a href="#export" class="secondary svelte-1kxucrp">&#11015;</a>`);
-var root_326 = from_html(`<li class="svelte-1kxucrp"><a class="svelte-1kxucrp"> </a></li>`);
-var root_423 = from_html(`<ul class="submenu svelte-1kxucrp"></ul>`);
-var root_519 = from_html(`<li class="svelte-1kxucrp"><a> </a> <!> <!></li>`);
-var root_615 = from_html(`<li class="account-selector svelte-1kxucrp"><!></li>`);
-var root_714 = from_html(`<ul class="navigation svelte-1kxucrp"><li class="svelte-1kxucrp"><a> </a></li> <li class="svelte-1kxucrp"><a> </a></li></ul>`);
-var root_813 = from_html(`<ul class="navigation svelte-1kxucrp"><!> <!> <!></ul> <!>`, 1);
-var root_910 = from_html(`<!> <div><button id="menu-toggle" type="button" aria-controls="sidebar" aria-label="Menu" class="svelte-1kxucrp">\u2630</button> <a class="button svelte-1kxucrp" href="#add-transaction" aria-label="Add transaction">+</a> <a class="button quick-btn svelte-1kxucrp" href="#add-quick" aria-label="Quick entry" title="Quick entry (a q)">\u26A1</a></div> <aside id="sidebar" aria-label="Primary navigation"></aside>`, 1);
+var root45 = from_html(`<div class="overlay svelte-1kxucrp" aria-hidden="true"></div>`);
+var root_170 = from_html(`<li class="navigation-heading svelte-1kxucrp" aria-hidden="true"> </li>`);
+var root_245 = from_html(`<a href="#export" class="secondary svelte-1kxucrp">&#11015;</a>`);
+var root_330 = from_html(`<li class="svelte-1kxucrp"><a class="svelte-1kxucrp"> </a></li>`);
+var root_427 = from_html(`<ul class="submenu svelte-1kxucrp"></ul>`);
+var root_523 = from_html(`<li class="svelte-1kxucrp"><a> </a> <!> <!></li>`);
+var root_619 = from_html(`<li class="account-selector svelte-1kxucrp"><!></li>`);
+var root_718 = from_html(`<ul class="navigation svelte-1kxucrp"><li class="svelte-1kxucrp"><a> </a></li> <li class="svelte-1kxucrp"><a> </a></li></ul>`);
+var root_817 = from_html(`<ul class="navigation svelte-1kxucrp"><!> <!> <!></ul> <!>`, 1);
+var root_913 = from_html(`<!> <div><button id="menu-toggle" type="button" aria-controls="sidebar" aria-label="Menu" class="svelte-1kxucrp">\u2630</button> <a class="button svelte-1kxucrp" href="#add-transaction" aria-label="Add transaction">+</a> <a class="button quick-btn svelte-1kxucrp" href="#add-quick" aria-label="Quick entry" title="Quick entry (a q)">\u26A1</a></div> <aside id="sidebar" aria-label="Primary navigation"></aside>`, 1);
 function Sidebar($$anchor, $$props) {
   push($$props, false);
   const label = mutable_source();
@@ -103792,11 +109816,15 @@ function Sidebar($$anchor, $$props) {
     [
       "OrangeCount",
       [
-        "account",
-        "quick-profile",
-        "planning",
+        "dashboard",
+        "portfolio",
+        "budget",
+        "reconcile",
+        "quick-entry",
         "prices",
-        "portfolio"
+        "planning",
+        "quick-profile",
+        "account"
       ]
     ]
   ];
@@ -103847,11 +109875,11 @@ function Sidebar($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var fragment = root_910();
+  var fragment = root_913();
   var node = first_child(fragment);
   {
     var consequent = ($$anchor2) => {
-      var div2 = root41();
+      var div2 = root45();
       delegated("click", div2, function(...$$args) {
         onMenu()?.apply(this, $$args);
       });
@@ -103873,12 +109901,12 @@ function Sidebar($$anchor, $$props) {
     var $$array = user_derived(() => to_array(get($$item), 2));
     let heading2 = () => get($$array)[0];
     let items = () => get($$array)[1];
-    var fragment_1 = root_813();
+    var fragment_1 = root_817();
     var ul = first_child(fragment_1);
     var node_1 = child(ul);
     {
       var consequent_1 = ($$anchor3) => {
-        var li = root_157();
+        var li = root_170();
         var text2 = only_child(li, true);
         template_effect(() => set_text(text2, heading2()));
         append($$anchor3, li);
@@ -103893,7 +109921,7 @@ function Sidebar($$anchor, $$props) {
       var node_3 = first_child(fragment_2);
       {
         var consequent_4 = ($$anchor4) => {
-          var li_1 = root_519();
+          var li_1 = root_523();
           var a_1 = child(li_1);
           let classes_2;
           var text_1 = only_child(a_1, true);
@@ -103901,7 +109929,7 @@ function Sidebar($$anchor, $$props) {
           var node_4 = sibling(a_1, 2);
           {
             var consequent_2 = ($$anchor5) => {
-              var a_2 = root_237();
+              var a_2 = root_245();
               template_effect(
                 ($0, $1) => {
                   set_attribute2(a_2, "title", $0);
@@ -103921,9 +109949,9 @@ function Sidebar($$anchor, $$props) {
           var node_5 = sibling(node_4, 2);
           {
             var consequent_3 = ($$anchor5) => {
-              var ul_1 = root_423();
+              var ul_1 = root_427();
               each(ul_1, 5, userQueries, (saved) => saved.query_string, ($$anchor6, saved) => {
-                var li_2 = root_326();
+                var li_2 = root_330();
                 var a_3 = child(li_2);
                 var text_2 = only_child(a_3, true);
                 reset(li_2);
@@ -103980,7 +110008,7 @@ function Sidebar($$anchor, $$props) {
     var node_6 = sibling(node_2, 2);
     {
       var consequent_5 = ($$anchor3) => {
-        var li_3 = root_615();
+        var li_3 = root_619();
         var node_7 = child(li_3);
         {
           let $0 = derived_safe_equal(() => (get(t2), untrack(() => get(t2)("goToAccount"))));
@@ -104014,7 +110042,7 @@ function Sidebar($$anchor, $$props) {
     var node_8 = sibling(ul, 2);
     {
       var consequent_6 = ($$anchor3) => {
-        var ul_2 = root_714();
+        var ul_2 = root_718();
         var li_4 = child(ul_2);
         var a_4 = child(li_4);
         let classes_3;
@@ -104075,15 +110103,15 @@ function Sidebar($$anchor, $$props) {
 delegate(["click"]);
 
 // src/fava/modals/QuickEntryPanel.svelte
-var root42 = from_html(`<p class="error" role="alert"> </p>`);
-var root_158 = from_html(`<button type="button" class="undo-btn svelte-1q3rco"> </button>`);
-var root_238 = from_html(`<span class="duplicate-badge svelte-1q3rco">\u26A0</span>`);
-var root_327 = from_html(`<li> </li>`);
-var root_424 = from_html(`<ul class="line-errors svelte-1q3rco"></ul>`);
-var root_520 = from_html(`<pre class="line-preview svelte-1q3rco"> </pre>`);
-var root_616 = from_html(`<div><div class="line-source svelte-1q3rco"><span class="line-number svelte-1q3rco"> </span> <code class="svelte-1q3rco"> </code> <!></div> <!> <!></div>`);
-var root_715 = from_html(`<div class="preview-area svelte-1q3rco"><h4 class="svelte-1q3rco"> </h4> <!></div>`);
-var root_814 = from_html(`<div class="quick-entry-panel svelte-1q3rco"><!> <div class="field-row svelte-1q3rco"><label class="field svelte-1q3rco"><span class="svelte-1q3rco"> </span> <input type="date"/></label> <label class="field narrow svelte-1q3rco"><span class="svelte-1q3rco"> </span> <select><option>*</option><option>!</option></select></label> <!></div> <textarea spellcheck="false" rows="5" class="svelte-1q3rco"></textarea> <div class="actions svelte-1q3rco"><button type="button"> </button> <button type="button" class="primary svelte-1q3rco"> </button> <span class="hint svelte-1q3rco"> </span></div> <!></div>`);
+var root46 = from_html(`<p class="error" role="alert"> </p>`);
+var root_171 = from_html(`<button type="button" class="undo-btn svelte-1q3rco"> </button>`);
+var root_246 = from_html(`<span class="duplicate-badge svelte-1q3rco">\u26A0</span>`);
+var root_331 = from_html(`<li> </li>`);
+var root_428 = from_html(`<ul class="line-errors svelte-1q3rco"></ul>`);
+var root_524 = from_html(`<pre class="line-preview svelte-1q3rco"> </pre>`);
+var root_620 = from_html(`<div><div class="line-source svelte-1q3rco"><span class="line-number svelte-1q3rco"> </span> <code class="svelte-1q3rco"> </code> <!></div> <!> <!></div>`);
+var root_719 = from_html(`<div class="preview-area svelte-1q3rco"><h4 class="svelte-1q3rco"> </h4> <!></div>`);
+var root_818 = from_html(`<div class="quick-entry-panel svelte-1q3rco"><!> <div class="field-row svelte-1q3rco"><label class="field svelte-1q3rco"><span class="svelte-1q3rco"> </span> <input type="date"/></label> <label class="field narrow svelte-1q3rco"><span class="svelte-1q3rco"> </span> <select><option>*</option><option>!</option></select></label> <!></div> <textarea spellcheck="false" rows="5" class="svelte-1q3rco"></textarea> <div class="actions svelte-1q3rco"><button type="button"> </button> <button type="button" class="primary svelte-1q3rco"> </button> <span class="hint svelte-1q3rco"> </span></div> <!></div>`);
 function QuickEntryPanel($$anchor, $$props) {
   push($$props, false);
   const t2 = mutable_source();
@@ -104171,11 +110199,11 @@ function QuickEntryPanel($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var div2 = root_814();
+  var div2 = root_818();
   var node = child(div2);
   {
     var consequent = ($$anchor2) => {
-      var p = root42();
+      var p = root46();
       var text_1 = only_child(p, true);
       template_effect(() => set_text(text_1, get(error3)));
       append($$anchor2, p);
@@ -104205,7 +110233,7 @@ function QuickEntryPanel($$anchor, $$props) {
   var node_1 = sibling(label_1, 2);
   {
     var consequent_1 = ($$anchor2) => {
-      var button = root_158();
+      var button = root_171();
       var text_4 = only_child(button, true);
       template_effect(
         ($0) => {
@@ -104238,12 +110266,12 @@ function QuickEntryPanel($$anchor, $$props) {
   var node_2 = sibling(div_2, 2);
   {
     var consequent_5 = ($$anchor2) => {
-      var div_3 = root_715();
+      var div_3 = root_719();
       var h4 = child(div_3);
       var text_8 = only_child(h4);
       var node_3 = sibling(h4, 2);
       each(node_3, 1, () => (get(preview), untrack(() => get(preview).lines)), index, ($$anchor3, line) => {
-        var div_4 = root_616();
+        var div_4 = root_620();
         let classes;
         var div_5 = child(div_4);
         var span_3 = child(div_5);
@@ -104253,7 +110281,7 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_4 = sibling(code, 2);
         {
           var consequent_2 = ($$anchor4) => {
-            var span_4 = root_238();
+            var span_4 = root_246();
             template_effect(($0) => set_attribute2(span_4, "title", $0), [
               () => (get(t2), untrack(() => get(t2)("quickEntryDuplicate")))
             ]);
@@ -104267,9 +110295,9 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_5 = sibling(div_5, 2);
         {
           var consequent_3 = ($$anchor4) => {
-            var ul = root_424();
+            var ul = root_428();
             each(ul, 5, () => (get(line), untrack(() => get(line).errors)), index, ($$anchor5, err2) => {
-              var li = root_327();
+              var li = root_331();
               var text_11 = only_child(li, true);
               template_effect(() => set_text(text_11, (get(err2), untrack(() => get(err2).message))));
               append($$anchor5, li);
@@ -104284,7 +110312,7 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_6 = sibling(node_5, 2);
         {
           var consequent_4 = ($$anchor4) => {
-            var pre = root_520();
+            var pre = root_524();
             var text_12 = only_child(pre, true);
             template_effect(() => set_text(text_12, (get(line), untrack(() => get(line).preview))));
             append($$anchor4, pre);
@@ -104342,12 +110370,12 @@ function QuickEntryPanel($$anchor, $$props) {
 }
 
 // src/fava/modals/AddEntryModal.svelte
-var root43 = from_html(`<p class="error svelte-15qf565" role="alert"> </p>`);
-var root_159 = from_html(`<tr><td class="svelte-15qf565"><input type="text" placeholder="Assets:Cash" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="10.00" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="USD" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><button type="button" class="remove svelte-15qf565" aria-label="Remove posting">\xD7</button></td></tr>`);
-var root_239 = from_html(`<div class="row svelte-15qf565"><div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <select class="svelte-15qf565"><option>*</option><option>!</option></select></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <!></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" autocomplete="off" class="svelte-15qf565"/></div></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="tag1 tag2" autocomplete="off" class="svelte-15qf565"/></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="link1 link2" autocomplete="off" class="svelte-15qf565"/></div></div> <table class="postings svelte-15qf565"><thead><tr><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"></th></tr></thead><tbody></tbody></table> <button type="button" class="add-posting svelte-15qf565"> </button>`, 1);
-var root_328 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="100.00" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="USD" required="" autocomplete="off" class="svelte-15qf565"/></div></div>`, 1);
-var root_425 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" required="" autocomplete="off" class="svelte-15qf565"/></div>`, 1);
-var root_521 = from_html(`<div class="add-backdrop svelte-15qf565" role="presentation"><form class="add-modal svelte-15qf565" role="dialog" aria-modal="true"><h3 class="svelte-15qf565"> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button></h3> <!> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="date" required="" class="svelte-15qf565"/></div> <!> <!> <div class="actions svelte-15qf565"><span class="spacer svelte-15qf565"></span> <label class="continue svelte-15qf565"><input type="checkbox"/> <span> </span></label> <button type="submit" class="svelte-15qf565"> </button></div></form></div>`);
+var root47 = from_html(`<p class="error svelte-15qf565" role="alert"> </p>`);
+var root_179 = from_html(`<tr><td class="svelte-15qf565"><input type="text" placeholder="Assets:Cash" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="10.00" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="USD" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><button type="button" class="remove svelte-15qf565" aria-label="Remove posting">\xD7</button></td></tr>`);
+var root_247 = from_html(`<div class="row svelte-15qf565"><div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <select class="svelte-15qf565"><option>*</option><option>!</option></select></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <!></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" autocomplete="off" class="svelte-15qf565"/></div></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="tag1 tag2" autocomplete="off" class="svelte-15qf565"/></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="link1 link2" autocomplete="off" class="svelte-15qf565"/></div></div> <table class="postings svelte-15qf565"><thead><tr><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"></th></tr></thead><tbody></tbody></table> <button type="button" class="add-posting svelte-15qf565"> </button>`, 1);
+var root_332 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="100.00" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="USD" required="" autocomplete="off" class="svelte-15qf565"/></div></div>`, 1);
+var root_429 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" required="" autocomplete="off" class="svelte-15qf565"/></div>`, 1);
+var root_525 = from_html(`<div class="add-backdrop svelte-15qf565" role="presentation"><form class="add-modal svelte-15qf565" role="dialog" aria-modal="true"><h3 class="svelte-15qf565"> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button></h3> <!> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="date" required="" class="svelte-15qf565"/></div> <!> <!> <div class="actions svelte-15qf565"><span class="spacer svelte-15qf565"></span> <label class="continue svelte-15qf565"><input type="checkbox"/> <span> </span></label> <button type="submit" class="svelte-15qf565"> </button></div></form></div>`);
 function AddEntryModal($$anchor, $$props) {
   push($$props, false);
   const t2 = mutable_source();
@@ -104501,7 +110529,7 @@ function AddEntryModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent_4 = ($$anchor2) => {
-      var div2 = root_521();
+      var div2 = root_525();
       var form = child(div2);
       var h3 = child(form);
       var text2 = child(h3);
@@ -104521,7 +110549,7 @@ function AddEntryModal($$anchor, $$props) {
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root43();
+          var p = root47();
           var text_5 = only_child(p, true);
           template_effect(() => set_text(text_5, get(error3)));
           append($$anchor3, p);
@@ -104540,7 +110568,7 @@ function AddEntryModal($$anchor, $$props) {
       var node_2 = sibling(div_1, 2);
       {
         var consequent_1 = ($$anchor3) => {
-          var fragment_1 = root_239();
+          var fragment_1 = root_247();
           var div_2 = first_child(fragment_1);
           var div_3 = child(div_2);
           var span_1 = child(div_3);
@@ -104608,7 +110636,7 @@ function AddEntryModal($$anchor, $$props) {
           reset(thead);
           var tbody = sibling(thead);
           each(tbody, 5, () => get(postings), index, ($$anchor4, posting, index2) => {
-            var tr_1 = root_159();
+            var tr_1 = root_179();
             var td = child(tr_1);
             var input_4 = child(td);
             remove_input_defaults(input_4);
@@ -104667,7 +110695,7 @@ function AddEntryModal($$anchor, $$props) {
           append($$anchor3, fragment_1);
         };
         var consequent_2 = ($$anchor3) => {
-          var fragment_2 = root_328();
+          var fragment_2 = root_332();
           var div_9 = first_child(fragment_2);
           var span_6 = child(div_9);
           var text_16 = only_child(span_6, true);
@@ -104706,7 +110734,7 @@ function AddEntryModal($$anchor, $$props) {
           append($$anchor3, fragment_2);
         };
         var alternate = ($$anchor3) => {
-          var fragment_3 = root_425();
+          var fragment_3 = root_429();
           var div_13 = first_child(fragment_3);
           var span_9 = child(div_13);
           var text_19 = only_child(span_9, true);
@@ -104819,16 +110847,16 @@ function AddEntryModal($$anchor, $$props) {
 }
 
 // src/fava/modals/ContextModal.svelte
-var root44 = from_html(`<p class="error svelte-1b7vw3j" role="alert"> </p>`);
-var root_160 = from_html(`<a class="svelte-1b7vw3j"> </a>`);
-var root_240 = from_html(`<span class="span svelte-1b7vw3j"> </span>`);
-var root_329 = from_html(`<dd class="svelte-1b7vw3j"> </dd>`);
-var root_426 = from_html(`<dt class="svelte-1b7vw3j">Balances before</dt> <!>`, 1);
-var root_522 = from_html(`<dt class="svelte-1b7vw3j">Balances after</dt> <!>`, 1);
-var root_617 = from_html(`<dl class="balances svelte-1b7vw3j"><!> <!></dl>`);
-var root_716 = from_html(`<p class="location svelte-1b7vw3j"><!> <!></p> <p class="summary svelte-1b7vw3j"> <!> <!> <!> <!></p> <!> <pre class="source svelte-1b7vw3j"> </pre>`, 1);
-var root_815 = from_html(`<p class="loading svelte-1b7vw3j"> </p>`);
-var root_911 = from_html(`<div class="context-backdrop svelte-1b7vw3j" role="presentation"><div class="context-modal svelte-1b7vw3j" role="dialog" aria-modal="true"><h3 class="svelte-1b7vw3j"> </h3> <!></div></div>`);
+var root48 = from_html(`<p class="error svelte-1b7vw3j" role="alert"> </p>`);
+var root_180 = from_html(`<a class="svelte-1b7vw3j"> </a>`);
+var root_248 = from_html(`<span class="span svelte-1b7vw3j"> </span>`);
+var root_333 = from_html(`<dd class="svelte-1b7vw3j"> </dd>`);
+var root_430 = from_html(`<dt class="svelte-1b7vw3j">Balances before</dt> <!>`, 1);
+var root_526 = from_html(`<dt class="svelte-1b7vw3j">Balances after</dt> <!>`, 1);
+var root_621 = from_html(`<dl class="balances svelte-1b7vw3j"><!> <!></dl>`);
+var root_720 = from_html(`<p class="location svelte-1b7vw3j"><!> <!></p> <p class="summary svelte-1b7vw3j"> <!> <!> <!> <!></p> <!> <pre class="source svelte-1b7vw3j"> </pre>`, 1);
+var root_819 = from_html(`<p class="loading svelte-1b7vw3j"> </p>`);
+var root_914 = from_html(`<div class="context-backdrop svelte-1b7vw3j" role="presentation"><div class="context-modal svelte-1b7vw3j" role="dialog" aria-modal="true"><h3 class="svelte-1b7vw3j"> </h3> <!></div></div>`);
 function ContextModal($$anchor, $$props) {
   push($$props, false);
   const t2 = mutable_source();
@@ -104901,25 +110929,25 @@ function ContextModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent_11 = ($$anchor2) => {
-      var div2 = root_911();
+      var div2 = root_914();
       var div_1 = child(div2);
       var h3 = child(div_1);
       var text2 = only_child(h3, true);
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root44();
+          var p = root48();
           var text_1 = only_child(p, true);
           template_effect(() => set_text(text_1, get(error3)));
           append($$anchor3, p);
         };
         var consequent_10 = ($$anchor3) => {
-          var fragment_1 = root_716();
+          var fragment_1 = root_720();
           var p_1 = first_child(fragment_1);
           var node_2 = child(p_1);
           {
             var consequent_1 = ($$anchor4) => {
-              var a = root_160();
+              var a = root_180();
               var text_2 = only_child(a, true);
               template_effect(
                 ($0) => {
@@ -104939,7 +110967,7 @@ function ContextModal($$anchor, $$props) {
           var node_3 = sibling(node_2, 2);
           {
             var consequent_2 = ($$anchor4) => {
-              var span = root_240();
+              var span = root_248();
               var text_3 = only_child(span, true);
               template_effect(() => set_text(text_3, (get(context), untrack(() => get(context).entry.span))));
               append($$anchor4, span);
@@ -104999,11 +111027,11 @@ function ContextModal($$anchor, $$props) {
           var node_8 = sibling(p_2, 2);
           {
             var consequent_9 = ($$anchor4) => {
-              var dl = root_617();
+              var dl = root_621();
               var node_9 = child(dl);
               {
                 var consequent_7 = ($$anchor5) => {
-                  var fragment_6 = root_426();
+                  var fragment_6 = root_430();
                   var node_10 = sibling(first_child(fragment_6), 2);
                   each(
                     node_10,
@@ -105011,7 +111039,7 @@ function ContextModal($$anchor, $$props) {
                     () => (get(context), untrack(() => balanceLines(get(context).balances_before))),
                     (line) => line,
                     ($$anchor6, line) => {
-                      var dd = root_329();
+                      var dd = root_333();
                       var text_9 = only_child(dd, true);
                       template_effect(() => set_text(text_9, get(line)));
                       append($$anchor6, dd);
@@ -105027,7 +111055,7 @@ function ContextModal($$anchor, $$props) {
               var node_11 = sibling(node_9, 2);
               {
                 var consequent_8 = ($$anchor5) => {
-                  var fragment_7 = root_522();
+                  var fragment_7 = root_526();
                   var node_12 = sibling(first_child(fragment_7), 2);
                   each(
                     node_12,
@@ -105035,7 +111063,7 @@ function ContextModal($$anchor, $$props) {
                     () => (get(context), untrack(() => balanceLines(get(context).balances_after))),
                     (line) => line,
                     ($$anchor6, line) => {
-                      var dd_1 = root_329();
+                      var dd_1 = root_333();
                       var text_10 = only_child(dd_1, true);
                       template_effect(() => set_text(text_10, get(line)));
                       append($$anchor6, dd_1);
@@ -105065,7 +111093,7 @@ function ContextModal($$anchor, $$props) {
           append($$anchor3, fragment_1);
         };
         var alternate = ($$anchor3) => {
-          var p_3 = root_815();
+          var p_3 = root_819();
           var text_12 = only_child(p_3, true);
           template_effect(($0) => set_text(text_12, $0), [() => (get(t2), untrack(() => get(t2)("loading")))]);
           append($$anchor3, p_3);
@@ -105103,13 +111131,13 @@ function ContextModal($$anchor, $$props) {
 }
 
 // src/fava/modals/DocumentUploadModal.svelte
-var root_161 = from_html(`<p class="error svelte-s2d9cw" role="alert"> </p>`);
-var root_241 = from_html(`<input class="file svelte-s2d9cw" type="text"/>`);
-var root_330 = from_html(`<option> </option>`);
-var root_427 = from_html(`<div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <select class="svelte-s2d9cw"></select></div>`);
-var root_523 = from_html(`<p class="hint svelte-s2d9cw"> </p>`);
-var root_618 = from_html(`<option></option>`);
-var root_717 = from_html(`<div class="upload-backdrop svelte-s2d9cw" role="presentation"><form class="upload-modal svelte-s2d9cw" role="dialog" aria-modal="true"><h3 class="svelte-s2d9cw"> </h3> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="file" multiple=""/></div> <!> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="text" list="upload-accounts" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-s2d9cw"/> <datalist id="upload-accounts"></datalist></div> <div class="actions svelte-s2d9cw"><span class="spacer svelte-s2d9cw"></span> <button type="submit" class="svelte-s2d9cw"> </button></div></form></div>`);
+var root_181 = from_html(`<p class="error svelte-s2d9cw" role="alert"> </p>`);
+var root_249 = from_html(`<input class="file svelte-s2d9cw" type="text"/>`);
+var root_334 = from_html(`<option> </option>`);
+var root_431 = from_html(`<div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <select class="svelte-s2d9cw"></select></div>`);
+var root_527 = from_html(`<p class="hint svelte-s2d9cw"> </p>`);
+var root_622 = from_html(`<option></option>`);
+var root_721 = from_html(`<div class="upload-backdrop svelte-s2d9cw" role="presentation"><form class="upload-modal svelte-s2d9cw" role="dialog" aria-modal="true"><h3 class="svelte-s2d9cw"> </h3> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="file" multiple=""/></div> <!> <!> <div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <input type="text" list="upload-accounts" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-s2d9cw"/> <datalist id="upload-accounts"></datalist></div> <div class="actions svelte-s2d9cw"><span class="spacer svelte-s2d9cw"></span> <button type="submit" class="svelte-s2d9cw"> </button></div></form></div>`);
 function DocumentUploadModal($$anchor, $$props) {
   push($$props, false);
   const shown = mutable_source();
@@ -105229,14 +111257,14 @@ function DocumentUploadModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent_3 = ($$anchor2) => {
-      var div2 = root_717();
+      var div2 = root_721();
       var form = child(div2);
       var h3 = child(form);
       var text2 = only_child(h3, true);
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root_161();
+          var p = root_181();
           var text_1 = only_child(p, true);
           template_effect(() => set_text(text_1, get(error3)));
           append($$anchor3, p);
@@ -105256,7 +111284,7 @@ function DocumentUploadModal($$anchor, $$props) {
           var fragment_1 = comment();
           var node_3 = first_child(fragment_1);
           each(node_3, 1, () => (get(files), untrack(() => Array.from(get(files)))), index, ($$anchor4, file, index2) => {
-            var input_1 = root_241();
+            var input_1 = root_249();
             remove_input_defaults(input_1);
             template_effect(($0) => set_value(input_1, $0), [
               () => (get(file), index2, untrack(() => getName2(get(file), index2)))
@@ -105273,17 +111301,17 @@ function DocumentUploadModal($$anchor, $$props) {
       var node_4 = sibling(node_2, 2);
       {
         var consequent_2 = ($$anchor3) => {
-          var div_2 = root_427();
+          var div_2 = root_431();
           var span_1 = child(div_2);
           var text_3 = only_child(span_1, true);
           var select = sibling(span_1, 2);
-          each(select, 5, documentRoots, (root47) => root47, ($$anchor4, root47) => {
-            var option = root_330();
+          each(select, 5, documentRoots, (root51) => root51, ($$anchor4, root51) => {
+            var option = root_334();
             var text_4 = only_child(option, true);
             var option_value = {};
             template_effect(() => {
-              set_text(text_4, get(root47));
-              if (option_value !== (option_value = get(root47))) {
+              set_text(text_4, get(root51));
+              if (option_value !== (option_value = get(root51))) {
                 option.value = (option.__value = option_value) ?? "";
               }
             });
@@ -105299,7 +111327,7 @@ function DocumentUploadModal($$anchor, $$props) {
           append($$anchor3, div_2);
         };
         var alternate = ($$anchor3) => {
-          var p_1 = root_523();
+          var p_1 = root_527();
           var text_5 = only_child(p_1, true);
           template_effect(($0) => set_text(text_5, $0), [
             () => (get(t2), untrack(() => get(t2)("noDocumentRoot")))
@@ -105318,7 +111346,7 @@ function DocumentUploadModal($$anchor, $$props) {
       remove_input_defaults(input_2);
       var datalist = sibling(input_2, 2);
       each(datalist, 5, accounts, (name3) => name3, ($$anchor3, name3) => {
-        var option_1 = root_618();
+        var option_1 = root_622();
         var option_1_value = {};
         template_effect(() => {
           if (option_1_value !== (option_1_value = get(name3))) {
@@ -105370,7 +111398,7 @@ function DocumentUploadModal($$anchor, $$props) {
 }
 
 // src/fava/modals/ExportModal.svelte
-var root45 = from_html(`<div class="export-backdrop svelte-bseuam" role="presentation"><div class="export-modal svelte-bseuam" role="dialog" aria-modal="true"><h3 class="svelte-bseuam"> </h3> <a download="journal.bean" class="svelte-bseuam"> </a></div></div>`);
+var root49 = from_html(`<div class="export-backdrop svelte-bseuam" role="presentation"><div class="export-modal svelte-bseuam" role="dialog" aria-modal="true"><h3 class="svelte-bseuam"> </h3> <a download="journal.bean" class="svelte-bseuam"> </a></div></div>`);
 function ExportModal($$anchor, $$props) {
   push($$props, false);
   const t2 = mutable_source();
@@ -105411,7 +111439,7 @@ function ExportModal($$anchor, $$props) {
   var node = first_child(fragment);
   {
     var consequent = ($$anchor2) => {
-      var div2 = root45();
+      var div2 = root49();
       var div_1 = child(div2);
       var h3 = child(div_1);
       var text2 = only_child(h3);
@@ -105538,8 +111566,8 @@ function createShellStore(initial) {
 }
 
 // src/fava/App.svelte
-var root46 = from_html(`<meta name="description" content="OrangeCount local ledger interface"/>`);
-var root_167 = from_html(`<!> <!> <article id="main-content" tabindex="-1"><!></article> <!> <!> <!> <!>`, 1);
+var root50 = from_html(`<meta name="description" content="OrangeCount local ledger interface"/>`);
+var root_187 = from_html(`<!> <!> <article id="main-content" tabindex="-1"><!></article> <!> <!> <!> <!>`, 1);
 function App($$anchor, $$props) {
   push($$props, false);
   const $shell = () => store_get(shell, "$shell", $$stores);
@@ -105694,9 +111722,9 @@ function App($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var fragment = root_167();
+  var fragment = root_187();
   head("13vhqf7", ($$anchor2) => {
-    var meta2 = root46();
+    var meta2 = root50();
     deferred_template_effect(() => {
       $document.title = `${(get(current), untrack(() => get(current).ledgerTitle)) ?? ""} \u203A ${(get(current), untrack(() => get(current).account || get(current).route)) ?? ""}`;
     });

@@ -15,6 +15,8 @@ const indexHTML = `<!doctype html>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OrangeCount</title>
+    <meta name="theme-color" content="#3b82f6">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/app.css">
     <style>#app { display: contents; }</style>
   </head>

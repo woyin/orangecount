@@ -35,6 +35,10 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		s.handlePortfolioReport(w, r, current)
 		return
 	}
+	if name == "dashboard" {
+		s.handleDashboardReport(w, r, current)
+		return
+	}
 	result, evaluation, chartRoute, known, err := s.buildReport(r, current, name)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())

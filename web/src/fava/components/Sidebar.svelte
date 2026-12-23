@@ -57,7 +57,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     ["", ["income_statement", "balance_sheet", "trial_balance", "journal", "query"]],
     ["", ["holdings", "commodities", "documents", "events", "statistics"]],
     ["", ["editor", "import", "options", "help"]],
-    ["OrangeCount", ["account", "quick-profile", "planning", "prices", "portfolio"]],
+    ["OrangeCount", ["dashboard", "portfolio", "budget", "reconcile", "quick-entry", "prices", "planning", "quick-profile", "account"]],
   ];
   const known = new Set([...ROUTES, "account"]);
   const shortcuts: Record<string, KeySpec> = {
