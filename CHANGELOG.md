@@ -4,6 +4,14 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+## [0.5.2] - 2026-12-23
+
+### Performance
+
+- **4.6× faster ledger builds & 5.3× fewer allocations**: introduced an inline `int64` exact-decimal fast path in `internal/ledger/decimal.go` (transparently falling back to `*big.Rat` on overflow or non-terminating rationals), lazy copy-on-demand / zero-cost fast path in `evaluator.bookTransaction`, zero-alloc `accountWithin`, reusable parser token scratch buffers, parallel multi-file parsing, and `sync.Once` lazy construction of the Web search directive catalogue in `internal/snapshot`.
+- **4.6× faster typed BQL queries & 5.5× less memory**: added AST-driven column pruning in `internal/query` so queries like `BALANCES` skip unused MD5 `directiveID`, `metadataDictionary`, `transactionStructure`, and running `balance` stream construction.
+- **3–5× faster Go test suites & streamlined GitHub Actions CI**: removed unnecessary real-time retry/lock sleeps in `internal/pricesource` and `internal/web` tests, added Go build and `uv` caching across workflows, collapsed 5-platform release builds into one parallel cross-compile runner, and moved per-push macOS arm64 builds to fast `ubuntu-latest` cross-compilation (keeping `macos-15` for manual dispatch).
+
 ## [0.5.1] - 2026-12-23
 
 ### Improved
