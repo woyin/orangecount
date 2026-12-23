@@ -1,7 +1,32 @@
 <!-- OrangeCount original component. Native portfolio summary and positions report. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
+  import * as echarts from "echarts/core";
+  import { LineChart, PieChart } from "echarts/charts";
+  import {
+    GridComponent,
+    TooltipComponent,
+    LegendComponent,
+    DataZoomComponent,
+    MarkPointComponent,
+    MarkLineComponent,
+    ToolboxComponent,
+  } from "echarts/components";
+  import { CanvasRenderer } from "echarts/renderers";
   import { formatAmount, type DecimalWire } from "./types";
+
+  echarts.use([
+    LineChart,
+    PieChart,
+    GridComponent,
+    TooltipComponent,
+    LegendComponent,
+    DataZoomComponent,
+    MarkPointComponent,
+    MarkLineComponent,
+    ToolboxComponent,
+    CanvasRenderer,
+  ]);
 
   type Cell = string | number | DecimalWire | null | undefined;
 
@@ -185,27 +210,27 @@
     directive: string;
   }
 
-  const CHART_WIDTH = 640;
-  const CHART_HEIGHT = 220;
-  const CHART_PAD_LEFT = 14;
-  const CHART_PAD_RIGHT = 14;
-  const CHART_PAD_TOP = 16;
-  const CHART_PAD_BOTTOM = 26;
-
-  interface ChartLine {
-    cls: string;
-    points: string;
-  }
-
-  interface ChartModel {
-    lines: ChartLine[];
-    start: string;
-    end: string;
-    minLabel: string;
-    maxLabel: string;
-  }
-
   type ChartMode = "value" | "twrr";
+
+  interface HistoryRow {
+    date: string;
+    cost: number | null;
+    market: number | null;
+    nav: number | null;
+  }
+
+  const BLUE = "#2563eb";
+  const BLUE_LIGHT = "#60a5fa";
+  const AMBER = "#f59e0b";
+  const EMERALD = "#10b981";
+  const SLATE = "#94a3b8";
+  const DONUT_PALETTE = ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#ef4444", "#84cc33", "#f97316", "#6366f1"];
+
+  let mainChartEl: HTMLDivElement | undefined;
+  let donutChartEl: HTMLDivElement | undefined;
+  let mainInstance: echarts.ECharts | null = null;
+  let donutInstance: echarts.ECharts | null = null;
+  let chartResizeObserver: ResizeObserver | null = null;
 
   let date = "";
   let currency = "";
@@ -459,52 +484,391 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function axisLabel(value: number): string {
-    return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  function escapeHtml(value: string): string {
+    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function buildChart(history: AnalyticsHistoryPoint[] | undefined, mode: ChartMode): ChartModel | null {
-    if (!Array.isArray(history) || history.length < 2) return null;
-    const rows = history.map((point) => ({
-      date: typeof point.date === "string" ? point.date : "",
-      cost: parseNumeric(point.cost_basis),
-      market: parseNumeric(point.market_value),
-      nav: typeof point.twrr_nav === "number" && Number.isFinite(point.twrr_nav) ? point.twrr_nav : null,
-    }));
-    const keys: Array<"cost" | "market" | "nav"> = mode === "twrr" ? ["nav"] : ["market", "cost"];
-    const values = rows.flatMap((row) => keys.map((key) => row[key])).filter((v): v is number => v !== null);
-    if (values.length < 2) return null;
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const span = max - min || Math.abs(max) || 1;
-    const innerWidth = CHART_WIDTH - CHART_PAD_LEFT - CHART_PAD_RIGHT;
-    const innerHeight = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM;
-    const xAt = (index: number) =>
-      rows.length < 2 ? CHART_PAD_LEFT + innerWidth / 2 : CHART_PAD_LEFT + (innerWidth * index) / (rows.length - 1);
-    const yAt = (value: number) => CHART_PAD_TOP + innerHeight - ((value - min) / span) * innerHeight;
-    const polyline = (key: "cost" | "market" | "nav"): string =>
-      rows
-        .map((row, index) => {
-          const value = row[key];
-          if (value === null) return null;
-          return xAt(index).toFixed(2) + "," + yAt(value).toFixed(2);
-        })
-        .filter((point): point is string => point !== null)
-        .join(" ");
-    const classes: Record<string, string> = { market: "swatch-market", cost: "swatch-cost", nav: "swatch-nav" };
-    const lines: ChartLine[] = [];
-    for (const key of keys) {
-      const points = polyline(key);
-      if (points !== "") lines.push({ cls: classes[key], points });
+  function hexToRgba(hex: string, alpha: number): string {
+    const clean = hex.replace("#", "");
+    const num = parseInt(clean, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
+  }
+
+  const compactFmt = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
+  const valueFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+
+  function renderPerformanceChart(): void {
+    if (!mainInstance) return;
+    const rows = historyRows;
+    const mode = chartMode;
+    if (rows.length < 2) {
+      mainInstance.clear();
+      return;
     }
-    if (lines.length === 0) return null;
-    return {
-      lines,
-      start: rows[0].date,
-      end: rows[rows.length - 1].date,
-      minLabel: axisLabel(min),
-      maxLabel: axisLabel(max),
+    const dates = rows.map((row) => row.date);
+    const axisCommon = {
+      axisLine: { lineStyle: { color: hexToRgba(SLATE, 0.4) } },
+      axisTick: { show: false },
+      axisLabel: { color: "#64748b", fontSize: 11, hideOverlap: true },
+      splitLine: { lineStyle: { color: hexToRgba(SLATE, 0.18), type: "dashed" as const } },
     };
+    const zoom = [
+      { type: "inside" as const, start: 0, end: 100 },
+      {
+        type: "slider" as const,
+        height: 18,
+        bottom: 8,
+        start: 0,
+        end: 100,
+        borderColor: hexToRgba(SLATE, 0.25),
+        fillerColor: hexToRgba(mode === "twrr" ? EMERALD : BLUE, 0.18),
+        backgroundColor: hexToRgba(SLATE, 0.08),
+        handleStyle: { color: mode === "twrr" ? EMERALD : BLUE },
+        dataBackground: {
+          lineStyle: { color: hexToRgba(mode === "twrr" ? EMERALD : BLUE, 0.35) },
+          areaStyle: { color: hexToRgba(mode === "twrr" ? EMERALD : BLUE, 0.12) },
+        },
+      },
+    ];
+    const toolbox = {
+      right: 10,
+      top: 2,
+      itemSize: 14,
+      iconStyle: { borderColor: "#64748b" },
+      feature: {
+        saveAsImage: {
+          title: "PNG",
+          pixelRatio: 2,
+          backgroundColor: "#ffffff",
+          name: mode === "twrr" ? "twrr-net-value" : "market-value-vs-cost",
+        },
+        restore: { title: "Reset" },
+      },
+    };
+    const base: echarts.EChartsCoreOption = {
+      animationDuration: 480,
+      animationEasing: "cubicOut",
+      backgroundColor: "transparent",
+      grid: { top: 36, right: 24, bottom: 62, left: 64, containLabel: false },
+      legend: {
+        top: 4,
+        left: 8,
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: "#475569", fontSize: 11 },
+      },
+      toolbox,
+      tooltip: {
+        trigger: "axis",
+        confine: true,
+        backgroundColor: "rgba(255, 255, 255, 0.96)",
+        borderColor: "rgba(148, 163, 184, 0.35)",
+        borderWidth: 1,
+        padding: [10, 12],
+        textStyle: { color: "#0f172a", fontSize: 12 },
+        extraCssText:
+          "backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);",
+        axisPointer: { type: "line", lineStyle: { color: hexToRgba(SLATE, 0.6), type: "dashed", width: 1 } },
+      },
+      xAxis: { type: "category", boundaryGap: false, data: dates, ...axisCommon },
+      yAxis: {
+        type: "value",
+        scale: true,
+        axisLabel: {
+          color: "#64748b",
+          fontSize: 11,
+          formatter: (val: number) => (mode === "twrr" ? val.toFixed(3) : compactFmt.format(val)),
+        },
+        splitLine: axisCommon.splitLine,
+      },
+      dataZoom: zoom,
+    };
+
+    if (mode === "twrr") {
+      const navValues = rows.map((row) => row.nav);
+      const navSeries = rows.map((row) => row.nav);
+      const hasNav = navSeries.filter((v): v is number => v !== null).length >= 2;
+      if (!hasNav) {
+        mainInstance.clear();
+        return;
+      }
+      let maxIdx = -1;
+      let minIdx = -1;
+      for (let i = 0; i < navValues.length; i += 1) {
+        const value = navValues[i];
+        if (value === null) continue;
+        if (maxIdx < 0 || value > (navValues[maxIdx] as number)) maxIdx = i;
+        if (minIdx < 0 || value < (navValues[minIdx] as number)) minIdx = i;
+      }
+      const markPointData: Array<Record<string, unknown>> = [];
+      if (maxIdx >= 0) {
+        markPointData.push({
+          name: "High",
+          coord: [dates[maxIdx], navValues[maxIdx]],
+          value: navValues[maxIdx],
+          itemStyle: { color: EMERALD, borderColor: "#ffffff", borderWidth: 2, shadowBlur: 10, shadowColor: hexToRgba(EMERALD, 0.6) },
+          label: { position: "top", color: "#047857", fontSize: 10, formatter: "High " + (navValues[maxIdx] as number).toFixed(4) },
+        });
+      }
+      if (minIdx >= 0) {
+        markPointData.push({
+          name: "Low",
+          coord: [dates[minIdx], navValues[minIdx]],
+          value: navValues[minIdx],
+          itemStyle: { color: "#ef4444", borderColor: "#ffffff", borderWidth: 2, shadowBlur: 10, shadowColor: hexToRgba("#ef4444", 0.6) },
+          label: { position: "bottom", color: "#b91c1c", fontSize: 10, formatter: "Low " + (navValues[minIdx] as number).toFixed(4) },
+        });
+      }
+      base.tooltip = {
+        ...(base.tooltip as Record<string, unknown>),
+        formatter: (params: unknown) => {
+          const items = Array.isArray(params) ? params : [params];
+          const first = items[0] as { dataIndex?: number } | undefined;
+          const idx = first && typeof first.dataIndex === "number" ? first.dataIndex : -1;
+          if (idx < 0 || idx >= rows.length) return "";
+          const nav = rows[idx].nav;
+          const navText = nav === null ? "—" : nav.toFixed(4);
+          return `<div style="min-width:170px;font-variant-numeric:tabular-nums">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${EMERALD};box-shadow:0 0 8px ${hexToRgba(EMERALD, 0.8)}"></span>
+              <span style="font-weight:600;color:#0f172a">${escapeHtml(rows[idx].date)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.5">
+              <span style="color:#64748b">TWRR Net Value</span>
+              <span style="font-weight:600;color:#047857">${navText}</span>
+            </div>
+          </div>`;
+        },
+      };
+      base.series = [
+        {
+          name: "TWRR Net Value",
+          type: "line",
+          smooth: true,
+          smoothMonotone: "x",
+          connectNulls: true,
+          symbol: "circle",
+          symbolSize: 6,
+          showSymbol: false,
+          lineStyle: { width: 2.5, color: EMERALD, shadowBlur: 12, shadowColor: hexToRgba(EMERALD, 0.45), shadowOffsetY: 4 },
+          itemStyle: { color: EMERALD, borderColor: "#ffffff", borderWidth: 2 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: hexToRgba(EMERALD, 0.35) },
+              { offset: 0.6, color: hexToRgba(EMERALD, 0.12) },
+              { offset: 1, color: hexToRgba(EMERALD, 0.01) },
+            ]),
+          },
+          markPoint: { symbol: "circle", symbolSize: 9, data: markPointData },
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: hexToRgba(SLATE, 0.8), type: "dashed", width: 1.2 },
+            label: { formatter: "1.0000", color: "#64748b", fontSize: 10, position: "insideEndTop" },
+            data: [{ yAxis: 1 }],
+          },
+          data: navSeries,
+        },
+      ];
+    } else {
+      const marketSeries = rows.map((row) => row.market);
+      const costSeries = rows.map((row) => row.cost);
+      const hasData =
+        marketSeries.filter((v): v is number => v !== null).length >= 2 ||
+        costSeries.filter((v): v is number => v !== null).length >= 2;
+      if (!hasData) {
+        mainInstance.clear();
+        return;
+      }
+      base.tooltip = {
+        ...(base.tooltip as Record<string, unknown>),
+        formatter: (params: unknown) => {
+          const items = Array.isArray(params) ? params : [params];
+          const first = items[0] as { dataIndex?: number } | undefined;
+          const idx = first && typeof first.dataIndex === "number" ? first.dataIndex : -1;
+          if (idx < 0 || idx >= rows.length) return "";
+          const row = rows[idx];
+          const market = row.market;
+          const cost = row.cost;
+          const gain = market !== null && cost !== null ? market - cost : null;
+          const returnPct = market !== null && cost !== null && Math.abs(cost) > 1e-12 ? (gain as number) / cost : null;
+          const gainColor = gain === null ? "#64748b" : gain > 0 ? "#059669" : gain < 0 ? "#dc2626" : "#64748b";
+          const gainText = gain === null ? "—" : (gain > 0 ? "+" : "") + valueFmt.format(gain);
+          const returnText = returnPct === null ? "—" : (returnPct > 0 ? "+" : "") + (returnPct * 100).toFixed(2) + "%";
+          const marketText = market === null ? "—" : valueFmt.format(market);
+          const costText = cost === null ? "—" : valueFmt.format(cost);
+          return `<div style="min-width:200px;font-variant-numeric:tabular-nums">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};box-shadow:0 0 8px ${hexToRgba(BLUE, 0.8)}"></span>
+              <span style="font-weight:600;color:#0f172a">${escapeHtml(row.date)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
+              <span style="color:#64748b">Market Value</span>
+              <span style="font-weight:600;color:${BLUE}">${marketText}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
+              <span style="color:#64748b">Cost Basis</span>
+              <span style="font-weight:600;color:${AMBER}">${costText}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
+              <span style="color:#64748b">Unrealized Gain</span>
+              <span style="font-weight:600;color:${gainColor}">${gainText}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
+              <span style="color:#64748b">Return %</span>
+              <span style="font-weight:600;color:${gainColor}">${returnText}</span>
+            </div>
+          </div>`;
+        },
+      };
+      base.series = [
+        {
+          name: "Market Value",
+          type: "line",
+          smooth: true,
+          smoothMonotone: "x",
+          connectNulls: true,
+          symbol: "circle",
+          symbolSize: 6,
+          showSymbol: false,
+          z: 3,
+          lineStyle: { width: 2.5, color: BLUE, shadowBlur: 14, shadowColor: hexToRgba(BLUE_LIGHT, 0.55), shadowOffsetY: 4 },
+          itemStyle: { color: BLUE, borderColor: "#ffffff", borderWidth: 2 },
+          emphasis: { focus: "series", scale: 1.4 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: hexToRgba(BLUE, 0.38) },
+              { offset: 0.55, color: hexToRgba(BLUE_LIGHT, 0.14) },
+              { offset: 1, color: hexToRgba(BLUE, 0.01) },
+            ]),
+          },
+          data: marketSeries,
+        },
+        {
+          name: "Cost Basis",
+          type: "line",
+          smooth: true,
+          smoothMonotone: "x",
+          connectNulls: true,
+          symbol: "circle",
+          symbolSize: 5,
+          showSymbol: false,
+          z: 2,
+          lineStyle: { width: 2, color: AMBER, type: "dashed", shadowBlur: 6, shadowColor: hexToRgba(AMBER, 0.3) },
+          itemStyle: { color: AMBER, borderColor: "#ffffff", borderWidth: 2 },
+          emphasis: { focus: "series", scale: 1.3 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: hexToRgba(AMBER, 0.12) },
+              { offset: 1, color: hexToRgba(AMBER, 0.01) },
+            ]),
+          },
+          data: costSeries,
+        },
+      ];
+    }
+
+    mainInstance.setOption(base, true);
+  }
+
+  function renderDonutChart(): void {
+    if (!donutInstance) return;
+    const items = assetClasses
+      .map((row) => ({
+        name: row.asset_class ?? "Unclassified",
+        value: parseNumeric(row.market_value) ?? 0,
+      }))
+      .filter((item) => item.value > 0);
+    if (items.length === 0) {
+      donutInstance.clear();
+      return;
+    }
+    const total = items.reduce((sum, item) => sum + item.value, 0);
+    const totalText = valueFmt.format(total);
+    const option: echarts.EChartsCoreOption = {
+      animationDuration: 520,
+      animationEasing: "cubicOut",
+      backgroundColor: "transparent",
+      color: DONUT_PALETTE,
+      title: {
+        text: totalText,
+        subtext: "Total Market Value",
+        left: "center",
+        top: "43%",
+        textStyle: { color: "#0f172a", fontSize: 18, fontWeight: 700 },
+        subtextStyle: { color: "#64748b", fontSize: 11 },
+      },
+      tooltip: {
+        trigger: "item",
+        confine: true,
+        backgroundColor: "rgba(255, 255, 255, 0.96)",
+        borderColor: "rgba(148, 163, 184, 0.35)",
+        borderWidth: 1,
+        padding: [10, 12],
+        textStyle: { color: "#0f172a", fontSize: 12 },
+        extraCssText:
+          "backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);",
+        formatter: (params: unknown) => {
+          const p = params as { name?: string; value?: number; percent?: number; color?: string };
+          const name = escapeHtml(p.name ?? "");
+          const value = typeof p.value === "number" ? valueFmt.format(p.value) : "—";
+          const pct = typeof p.percent === "number" ? p.percent.toFixed(2) + "%" : "—";
+          const color = p.color ?? BLUE;
+          return `<div style="min-width:150px;font-variant-numeric:tabular-nums">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color}"></span>
+              <span style="font-weight:600;color:#0f172a">${name}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
+              <span style="color:#64748b">Market Value</span>
+              <span style="font-weight:600">${value}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
+              <span style="color:#64748b">Allocation</span>
+              <span style="font-weight:600;color:${color}">${pct}</span>
+            </div>
+          </div>`;
+        },
+      },
+      legend: {
+        type: "scroll",
+        orient: "horizontal",
+        bottom: 4,
+        left: "center",
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: "#475569", fontSize: 11 },
+      },
+      series: [
+        {
+          name: "Asset Allocation",
+          type: "pie",
+          radius: ["56%", "78%"],
+          center: ["50%", "47%"],
+          avoidLabelOverlap: true,
+          padAngle: 2,
+          itemStyle: {
+            borderRadius: 8,
+            borderColor: "#ffffff",
+            borderWidth: 2,
+            shadowBlur: 8,
+            shadowColor: "rgba(15, 23, 42, 0.12)",
+          },
+          label: { show: false },
+          labelLine: { show: false },
+          emphasis: {
+            scale: true,
+            scaleSize: 9,
+            itemStyle: { shadowBlur: 16, shadowColor: "rgba(15, 23, 42, 0.28)" },
+          },
+          data: items,
+        },
+      ],
+    };
+    donutInstance.setOption(option, true);
   }
 
   function toggleRow(commodity: string | undefined): void {
@@ -523,7 +887,56 @@
       .map((item) => [item.commodity as string, item]),
   );
 
-  $: chart = buildChart(analytics.history, chartMode);
+  $: historyRows = (analytics.history ?? []).map((point): HistoryRow => ({
+    date: typeof point.date === "string" ? point.date : "",
+    cost: parseNumeric(point.cost_basis),
+    market: parseNumeric(point.market_value),
+    nav: typeof point.twrr_nav === "number" && Number.isFinite(point.twrr_nav) ? point.twrr_nav : null,
+  }));
+
+  $: hasPerformanceChart =
+    chartMode === "twrr"
+      ? historyRows.filter((row) => row.nav !== null).length >= 2
+      : historyRows.filter((row) => row.market !== null).length >= 2 ||
+        historyRows.filter((row) => row.cost !== null).length >= 2;
+
+  let mainBoundEl: HTMLDivElement | undefined;
+  let donutBoundEl: HTMLDivElement | undefined;
+
+  $: if (mainChartEl !== mainBoundEl) {
+    if (mainInstance) {
+      mainInstance.dispose();
+      mainInstance = null;
+    }
+    mainBoundEl = mainChartEl;
+    if (mainChartEl) {
+      mainInstance = echarts.init(mainChartEl, undefined, { renderer: "canvas" });
+      chartResizeObserver?.observe(mainChartEl);
+    }
+  }
+
+  $: if (donutChartEl !== donutBoundEl) {
+    if (donutInstance) {
+      donutInstance.dispose();
+      donutInstance = null;
+    }
+    donutBoundEl = donutChartEl;
+    if (donutChartEl) {
+      donutInstance = echarts.init(donutChartEl, undefined, { renderer: "canvas" });
+      chartResizeObserver?.observe(donutChartEl);
+    }
+  }
+
+  $: if (mainInstance) {
+    void historyRows;
+    void chartMode;
+    renderPerformanceChart();
+  }
+
+  $: if (donutInstance) {
+    void assetClasses;
+    renderDonutChart();
+  }
 
   $: statusCounts = (() => {
     const items = priceStatus?.items ?? [];
@@ -542,10 +955,40 @@
   $: assetClasses = analytics.asset_classes ?? [];
   $: topGainers = analytics.top_gainers ?? [];
   $: topDetractors = analytics.top_detractors ?? [];
+  $: hasDonutData = assetClasses.some((row) => (parseNumeric(row.market_value) ?? 0) > 0);
 
   onMount(() => {
+    chartResizeObserver = new ResizeObserver(() => {
+      mainInstance?.resize();
+      donutInstance?.resize();
+    });
+    if (mainChartEl) {
+      if (!mainInstance) {
+        mainInstance = echarts.init(mainChartEl, undefined, { renderer: "canvas" });
+        mainBoundEl = mainChartEl;
+      }
+      chartResizeObserver.observe(mainChartEl);
+    }
+    if (donutChartEl) {
+      if (!donutInstance) {
+        donutInstance = echarts.init(donutChartEl, undefined, { renderer: "canvas" });
+        donutBoundEl = donutChartEl;
+      }
+      chartResizeObserver.observe(donutChartEl);
+    }
+    renderPerformanceChart();
+    renderDonutChart();
     void loadPortfolio();
     void loadPriceStatus();
+  });
+
+  onDestroy(() => {
+    chartResizeObserver?.disconnect();
+    chartResizeObserver = null;
+    mainInstance?.dispose();
+    mainInstance = null;
+    donutInstance?.dispose();
+    donutInstance = null;
   });
 </script>
 
@@ -653,8 +1096,20 @@
       </div>
     </div>
 
-    <h3>Asset Classes</h3>
-    <div class="table-scroll">
+    <h3>Asset Classes &amp; Rebalancing</h3>
+    <div class="allocation-layout">
+      <div class="allocation-donut-card" class:chart-empty={!hasDonutData}>
+        <div
+          class="echarts-host donut-chart"
+          bind:this={donutChartEl}
+          role="img"
+          aria-label="Asset allocation donut chart"
+        ></div>
+        {#if !hasDonutData}
+          <p class="chart-empty-note">No allocation data.</p>
+        {/if}
+      </div>
+      <div class="table-scroll allocation-table">
       <table class="report-table portfolio-asset-class-table">
         <thead>
           <tr>
@@ -702,6 +1157,7 @@
           {/each}
         </tbody>
       </table>
+      </div>
     </div>
 
     <h3>Summary</h3>
@@ -894,57 +1350,17 @@
       </div>
     {/if}
 
-    {#if chart}
-      <figure class="analytics-chart">
-        <figcaption class="chart-legend">
-          {#if chartMode === "value"}
-            <span class="legend-item">
-              <span class="legend-swatch swatch-market" aria-hidden="true"></span>Market Value
-            </span>
-            <span class="legend-item">
-              <span class="legend-swatch swatch-cost" aria-hidden="true"></span>Cost Basis
-            </span>
-          {:else}
-            <span class="legend-item">
-              <span class="legend-swatch swatch-nav" aria-hidden="true"></span>TWRR Net Value
-            </span>
-          {/if}
-        </figcaption>
-        <div class="table-scroll">
-          <svg
-            class="chart-svg"
-            viewBox={"0 0 " + CHART_WIDTH + " " + CHART_HEIGHT}
-            role="img"
-            aria-label={chartMode === "value" ? "Market value versus cost basis over time" : "TWRR net value over time"}
-            preserveAspectRatio="none"
-          >
-            <line
-              class="chart-axis-line"
-              x1={CHART_PAD_LEFT}
-              y1={CHART_HEIGHT - CHART_PAD_BOTTOM}
-              x2={CHART_WIDTH - CHART_PAD_RIGHT}
-              y2={CHART_HEIGHT - CHART_PAD_BOTTOM}
-            />
-            <line
-              class="chart-grid-line"
-              x1={CHART_PAD_LEFT}
-              y1={CHART_PAD_TOP}
-              x2={CHART_WIDTH - CHART_PAD_RIGHT}
-              y2={CHART_PAD_TOP}
-            />
-            <text class="chart-tick" x={CHART_PAD_LEFT} y={CHART_PAD_TOP - 4}>{chart.maxLabel}</text>
-            <text class="chart-tick" x={CHART_PAD_LEFT} y={CHART_HEIGHT - CHART_PAD_BOTTOM + 16}>{chart.minLabel}</text>
-            {#each chart.lines as line (line.cls)}
-              <polyline class={"chart-line " + line.cls} points={line.points} fill="none" />
-            {/each}
-          </svg>
-        </div>
-        <div class="chart-dates">
-          <span>{chart.start}</span>
-          <span>{chart.end}</span>
-        </div>
-      </figure>
-    {/if}
+    <figure class="analytics-chart" class:chart-empty={!hasPerformanceChart}>
+      <div
+        class="echarts-host performance-chart"
+        bind:this={mainChartEl}
+        role="img"
+        aria-label={chartMode === "value" ? "Market value versus cost basis over time" : "TWRR net value over time"}
+      ></div>
+      {#if !hasPerformanceChart}
+        <p class="chart-empty-note">Not enough history to draw a chart.</p>
+      {/if}
+    </figure>
   {/if}
 </section>
 
@@ -1218,85 +1634,60 @@
     background: var(--color-red, #f7d6d6);
   }
 
+  .allocation-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--flex-gap, 12px);
+    margin: 0 0 1rem;
+  }
+
+  .allocation-donut-card {
+    position: relative;
+    flex: 0 0 300px;
+    min-width: 240px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border, #d0d0d0);
+    border-radius: 8px;
+    background: var(--background, #fff);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+  }
+
+  .allocation-table {
+    flex: 1 1 420px;
+    min-width: 0;
+  }
+
+  .echarts-host {
+    width: 100%;
+  }
+
+  .donut-chart {
+    height: 300px;
+  }
+
+  .performance-chart {
+    height: 340px;
+  }
+
+  .chart-empty .echarts-host {
+    display: none;
+  }
+
+  .chart-empty-note {
+    margin: 0;
+    padding: 0.5rem 0;
+    color: var(--text-color-lightest, #888);
+    text-align: center;
+    font-size: 0.9em;
+  }
+
   .analytics-chart {
     margin: 0 0 1rem;
     padding: 0.5rem 0.75rem 0.25rem;
     border: 1px solid var(--border, #d0d0d0);
-    border-radius: 4px;
+    border-radius: 8px;
     background: var(--background, #fff);
-  }
-
-  .chart-legend {
-    display: flex;
-    gap: 1rem;
-    margin-bottom: 0.25rem;
-    font-size: 0.85em;
-    color: var(--text-color-lighter, #666);
-  }
-
-  .legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-  }
-
-  .legend-swatch {
-    display: inline-block;
-    width: 0.85rem;
-    height: 0.2rem;
-    border-radius: 1px;
-  }
-
-  .swatch-market {
-    background: var(--series-0, #1f77b4);
-    stroke: var(--series-0, #1f77b4);
-  }
-
-  .swatch-cost {
-    background: var(--series-1, #ff7f0e);
-    stroke: var(--series-1, #ff7f0e);
-  }
-
-  .swatch-nav {
-    background: var(--series-2, #2ca02c);
-    stroke: var(--series-2, #2ca02c);
-  }
-
-  .chart-svg {
-    display: block;
-    width: 100%;
-    height: 220px;
-  }
-
-  .chart-line {
-    stroke-width: 2;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .chart-axis-line {
-    stroke: var(--border-darker, #b0b0b0);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .chart-grid-line {
-    stroke: var(--border-lighter, #e0e0e0);
-    stroke-width: 1;
-    stroke-dasharray: 4 4;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .chart-tick {
-    font-size: 10px;
-    fill: var(--text-color-lightest, #888);
-  }
-
-  .chart-dates {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.8em;
-    color: var(--text-color-lightest, #888);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
   }
 </style>

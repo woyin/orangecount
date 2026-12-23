@@ -90,11 +90,18 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
 
   // The account route returns a chart alongside the balance table; render it
   // above the balance tree the way Fava shows the account chart.
-  // The modern layer is opt-in (see ChartView): it carries the OrangeCount
-  // extension charts that Fava's standard account page does not show.
-  $: modernLayer =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("chart_layer") === "modern";
+  // The modern ECharts layer is the site-wide default (see ChartView); it also
+  // carries the OrangeCount extension charts that Fava's account page omits.
+  // Classic Fava baseline stays one click/parameter away via ?chart_layer=classic
+  // or the persisted "orangecount-chart-layer" = "classic" preference.
+  $: modernLayer = (() => {
+    const urlLayer = query.chart_layer ?? (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("chart_layer") : null);
+    if (urlLayer === "classic") return false;
+    try {
+      if (typeof window !== "undefined" && localStorage.getItem("orangecount-chart-layer") === "classic") return false;
+    } catch { /* storage optional */ }
+    return true;
+  })();
 
   $: chart = balance?.chart ?? null;
   $: averageCostChart = balance?.average_cost_chart ?? null;

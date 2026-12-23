@@ -103,25 +103,25 @@ A deviation is valid when required by OrangeCount's accounting semantic authorit
 | Expiry condition | if upstream auto-reload behavior changes or a silent-reload preference is requested |
 | Baseline impact | alternate expectation for the reload notification |
 
-### FD-0006 — Modern chart layer (switchable owner presentation preference)
+### FD-0006 — Modern chart layer (site-wide ECharts default, switchable to Fava parity)
 
 | Field | Value |
 | --- | --- |
 | Status | approved |
-| Status note | Active opt-in preference: ADR-0041 had temporarily promoted the modern layer to the default, which conflicted with switch-back parity; `ChartView.svelte` restored `ReportChart` as the standard-route default and keeps the modern d3 time-series layer opt-in behind `?chart_layer=modern`. Hierarchy charts always render through `ReportChart`. |
-| Route and state | R-IS / R-BS / R-ACCOUNT (chart regions of income_statement, balance_sheet, account) |
-| Fava baseline | `ReportChart.svelte` hand-written SVG bar/line time-series charts, the parity default |
-| OrangeCount behavior | an alternative chart presentation enabled by `?chart_layer=modern` (default off, parity remains the standard-route default). It renders the same income-statement, balance-sheet, and account time-series with d3-backed scales/axes/stack-offsets/tick-formatting, per-pixel responsive redrawing, a crosshair with linked series highlighting, and an HCL ordinal palette so >4 currencies do not collide. |
+| Status note | Site-wide default as of product-owner approval: the Apache ECharts interactive chart layer renders by default across all report chart regions; `?chart_layer=classic` and the in-page `Classic` button restore the Fava native `ReportChart.svelte` baseline one click away. |
+| Route and state | all report chart regions: Balance Sheet, Income Statement, Account, Commodities, Events, Query, Portfolio (chart regions of balance_sheet, income_statement, account, commodities, events, query, portfolio) |
+| Fava baseline | `ReportChart.svelte` hand-written SVG bar/line time-series charts plus baseline hierarchy/scatter/donut rendering, kept as the switch-back parity baseline |
+| OrangeCount behavior | default chart presentation is the Apache ECharts interactive layer: line, bar, stacked-bar, hierarchy tree/sunburst, scatter and donut charts render through `ChartView` (with `ModernChart` for time series), keeping the same PresentedChartSpec data contract with responsive redrawing, crosshair with linked series highlighting, tooltip DisplayAmounts, and an HCL ordinal palette so >4 currencies do not collide. One click on the in-page `Classic` button (persisted in `localStorage("orangecount-chart-layer") = "classic"`) or `?chart_layer=classic` switches back to the Fava parity baseline. |
 | Category | presentation preference |
-| Reason | ledger-owner readability preference; the modern layer must be switchable back to parity and is never the default for a standard route |
-| Scope | IS bar chart + BS/account line chart only; hierarchy (treemap/sunburst/icicle), Commodities line, Events scatter, and Statistics activity charts are out of scope (first phase) |
+| Reason | ledger-owner readability preference; richer interactive charts are the default for every report, while parity must remain reachable in one click/parameter |
+| Scope | Balance Sheet / Income Statement / Account / Commodities / Events / Query / Portfolio chart regions covering line, bar, hierarchy tree/sunburst, scatter and donut charts |
 | Semantic boundaries | the modern layer consumes the same adapter data contract (PresentedChartSpec); it performs no secondary aggregation, no re-valuation, no derived accounting; diverging stack and currency toggling are visual placement only; tooltip values are the DisplayAmount; no new accounting concept is introduced |
-| Tests | `?chart_layer=modern` smoke on multi-currency real ledger (16 currencies): IS bar chart renders stacked (136 rects, shared period band) ↔ single (side-by-side, half bandwidth); BS/account line chart renders line ↔ area (5 area-fills); responsive per-pixel redraw 1063↔300 px with x-axis tick density adapting (13↔3); crosshair + hover-card + linked series dimming; HCL palette yields 5 distinct series colors (no 4-color recycle); parity restored on toggle-back; `?chart_layer=` empty = parity default; full chain npm test 32/32 / build:embedded / make check / go test ./internal/... (10 pkgs) / make build all green |
+| Tests | default smoke without any chart_layer parameter renders the ECharts layer on every covered report chart region; `?chart_layer=classic` and the `Classic` button render `ReportChart.svelte` parity output and persist `orangecount-chart-layer = classic`; `?chart_layer=modern` re-enables ECharts; `npm --prefix web run typecheck` 0 errors; full chain npm test / build:embedded / make check / go test ./internal/... / make build green |
 | Owner | implementing agent (Francis Chen / OrangeCount maintainer) |
 | Approver | user (product owner) only |
-| Approved evidence | approved by product owner 2026-08-09 after grilling consensus (D1–D7) and implementation with the browser smoke above |
-| Expiry condition | if the modern layer becomes the standard-route default, loses its switch-back, or changes ledger semantics; or on a Fava upgrade that redefines the chart baseline |
-| Baseline impact | alternate presentation under `?chart_layer=modern` only; default route unchanged |
+| Approved evidence | approved by product owner: Apache ECharts interactive chart layer as the site-wide default with one-click Classic switch-back (supersedes the 2026-08-09 opt-in approval) |
+| Expiry condition | if the ECharts layer loses its one-click/parameter switch-back to Fava parity, changes ledger semantics, or a Fava upgrade redefines the chart baseline |
+| Baseline impact | alternate default presentation across all report chart regions; Fava native baseline restored via `?chart_layer=classic` or the `Classic` button |
 
 ### FD-0007 — Journal opens on the latest month, not the full ledger
 

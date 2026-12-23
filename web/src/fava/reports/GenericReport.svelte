@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ReportChart from "../charts/ReportChart.svelte";
+  import ChartView from "../charts/ChartView.svelte";
   import { formatAmount, type TableReport } from "./types";
 
   export let report: TableReport;
@@ -65,7 +65,7 @@
   {#if route}<a class="button" href={`/api/v1/reports/${route}?format=csv`}>Export CSV</a>{/if}
 </div>
 {#if report.chart}
-  <ReportChart chart={report.chart} {locale} />
+  <ChartView chart={report.chart} {locale} />
 {/if}
 <div class="table-scroll">
   <table class="report-table">
