@@ -334,9 +334,16 @@ func executeTypedPlan(q Query, evaluation ledger.Evaluation, rowCeiling int, bud
 		if err != nil {
 			return typedPlan{}, err
 		}
-		rows, err = prepareBalanceStream(&q, rows, balanceTargets, budget)
-		if err != nil {
-			return typedPlan{}, err
+		// A query that never reads the balance column has no balance targets,
+		// so the streaming pass could only rebuild the WHERE filter that
+		// evaluateRowsBounded applies below (and it derives the same HAVING
+		// context row itself). Skip it entirely: no running inventory is
+		// allocated or advanced for rows nobody observes.
+		if needs.balance {
+			rows, err = prepareBalanceStream(&q, rows, balanceTargets, budget)
+			if err != nil {
+				return typedPlan{}, err
+			}
 		}
 	}
 	raw, err := evaluateRowsBounded(q, rows, compareTypedValues, budget)
@@ -1798,11 +1805,40 @@ type postingColumnNeeds struct {
 	dateParts     bool
 	location      bool
 	id            bool
+	// The remaining flags gate the individual standard postings row keys. A
+	// false flag means no expression of the compiled query can observe that
+	// column, so the row builder omits the key instead of storing it. The
+	// typed compiler already rejects names outside the postings schema, so a
+	// column absent here is unreachable rather than silently NULL.
+	date        bool
+	account     bool
+	flag        bool
+	payee       bool
+	narration   bool
+	position    bool
+	currency    bool
+	number      bool
+	weight      bool
+	price       bool
+	description bool
+	tags        bool
+	links       bool
+	accounts    bool
+	postingFlag bool
+	rowType     bool
+	costColumns bool
+	transaction bool
 }
 
 // allPostingColumnNeeds is the conservative answer for queries whose column
 // use cannot be determined statically (wildcards, unknown functions).
-var allPostingColumnNeeds = postingColumnNeeds{meta: true, entry: true, balance: true, otherAccounts: true, dateParts: true, location: true, id: true}
+var allPostingColumnNeeds = postingColumnNeeds{
+	meta: true, entry: true, balance: true, otherAccounts: true, dateParts: true,
+	location: true, id: true, date: true, account: true, flag: true, payee: true,
+	narration: true, position: true, currency: true, number: true, weight: true,
+	price: true, description: true, tags: true, links: true, accounts: true,
+	postingFlag: true, rowType: true, costColumns: true, transaction: true,
+}
 
 // queryColumnNeeds scans every clause of a compiled query for the posting
 // columns its expressions can observe. A wildcard or an unrecognized function
@@ -1823,7 +1859,9 @@ func queryColumnNeeds(q *Query) postingColumnNeeds {
 			case "entry":
 				needs.entry = true
 			case "balance":
+				// The balance stream accumulates the position value.
 				needs.balance = true
+				needs.position = true
 			case "other_accounts":
 				needs.otherAccounts = true
 			case "year", "month", "day":
@@ -1832,6 +1870,44 @@ func queryColumnNeeds(q *Query) postingColumnNeeds {
 				needs.location = true
 			case "id":
 				needs.id = true
+			case "date":
+				needs.date = true
+			case "account":
+				needs.account = true
+			case "flag":
+				needs.flag = true
+			case "payee":
+				needs.payee = true
+			case "narration":
+				needs.narration = true
+			case "position":
+				needs.position = true
+			case "currency":
+				needs.currency = true
+			case "number":
+				needs.number = true
+			case "weight":
+				// weight is derived from the position value.
+				needs.weight = true
+				needs.position = true
+			case "price":
+				needs.price = true
+			case "description":
+				needs.description = true
+			case "tags":
+				needs.tags = true
+			case "links":
+				needs.links = true
+			case "accounts":
+				needs.accounts = true
+			case "posting_flag":
+				needs.postingFlag = true
+			case "type":
+				needs.rowType = true
+			case "cost_number", "cost_currency", "cost_label", "cost_date":
+				// The cost_* columns are projected from the position value.
+				needs.costColumns = true
+				needs.position = true
 			}
 		case starExpr:
 			needs = allPostingColumnNeeds

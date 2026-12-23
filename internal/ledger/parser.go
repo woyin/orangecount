@@ -82,6 +82,10 @@ type parser struct {
 	// dialectAnchor is the most recent explicit date on a dialect line in
 	// this file; undated dialect lines inherit it (ADR-0045 block anchoring).
 	dialectAnchor *Date
+	// tokenBuf is the per-file scratch slice tokenizeInto fills for each line.
+	// Tokens never outlive the line that produced them: every parser consumes
+	// them into copied strings and spans, so the buffer is safe to reuse.
+	tokenBuf []token
 }
 
 type line struct {
@@ -126,7 +130,8 @@ func (p *parser) parse() {
 			p.out.Comments = append(p.out.Comments, Comment{At: p.file.Span(ln.start, ln.start+len(text)), Text: text})
 			continue
 		}
-		ts := tokenize(p.file, ln)
+		ts := tokenizeInto(p.file, ln, p.tokenBuf)
+		p.tokenBuf = ts[:0]
 		if comment := commentOnLine(p.file, ln); comment != nil {
 			p.out.Comments = append(p.out.Comments, *comment)
 		}
@@ -210,6 +215,18 @@ func commentOnLine(f *source.SourceFile, ln line) *Comment {
 // scan. Each token shape is delegated to a scan* helper so the loop itself
 // only decides which scanner applies.
 func tokenize(f *source.SourceFile, ln line) []token {
+	out := tokenizeInto(f, ln, nil)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// tokenizeInto is tokenize with a caller-owned scratch slice: the line's tokens
+// are appended to out[:0] so a parser loop reuses one allocation instead of
+// allocating a fresh slice per physical line. The returned slice aliases out;
+// callers must copy anything they keep.
+func tokenizeInto(f *source.SourceFile, ln line, out []token) []token {
 	text := ln.text
 	i := 0
 	for i < len(text) {
@@ -219,16 +236,19 @@ func tokenize(f *source.SourceFile, ln line) []token {
 		}
 		i += size
 	}
+	out = out[:0]
 	if i >= len(text) || text[i] == ';' {
-		return nil
+		return out
 	}
-	capacity := len(text[i:]) / 6
-	if capacity < 1 {
-		capacity = 1
-	} else if capacity > 16 {
-		capacity = 16
+	if cap(out) == 0 {
+		capacity := len(text[i:]) / 6
+		if capacity < 1 {
+			capacity = 1
+		} else if capacity > 16 {
+			capacity = 16
+		}
+		out = make([]token, 0, capacity)
 	}
-	out := make([]token, 0, capacity)
 	for i < len(text) {
 		r, size := utf8.DecodeRuneInString(text[i:])
 		if unicode.IsSpace(r) {
@@ -239,9 +259,7 @@ func tokenize(f *source.SourceFile, ln line) []token {
 			break
 		}
 		if r == '"' {
-			var tokens []token
-			tokens, i = scanStringToken(f, ln, text, i)
-			out = append(out, tokens...)
+			i = scanStringToken(f, ln, text, i, &out)
 			continue
 		}
 		if isSigilRune(r, text, i) {
@@ -278,9 +296,9 @@ func scanSigilToken(f *source.SourceFile, ln line, text string, i int, out *[]to
 }
 
 // scanStringToken consumes the double-quoted string starting at text[i] and
-// returns its token plus, when the string is unterminated, a synthetic
+// appends its token plus, when the string is unterminated, a synthetic
 // "<unterminated>" marker token that parse() turns into E-PARSE-STRING.
-func scanStringToken(f *source.SourceFile, ln line, text string, i int) ([]token, int) {
+func scanStringToken(f *source.SourceFile, ln line, text string, i int, out *[]token) int {
 	start := i
 	i++
 	escaped, closed := false, false
@@ -311,11 +329,11 @@ func scanStringToken(f *source.SourceFile, ln line, text string, i int) ([]token
 			value = raw[1 : len(raw)-1]
 		}
 	}
-	tokens := []token{{kind: tokString, text: raw, value: value, span: f.Span(ln.start+start, ln.start+i)}}
+	*out = append(*out, token{kind: tokString, text: raw, value: value, span: f.Span(ln.start+start, ln.start+i)})
 	if !closed {
-		tokens = append(tokens, token{kind: tokPunct, text: "<unterminated>", span: f.Span(ln.start+i, ln.start+len(text))})
+		*out = append(*out, token{kind: tokPunct, text: "<unterminated>", span: f.Span(ln.start+i, ln.start+len(text))})
 	}
-	return tokens, i
+	return i
 }
 
 // scanWordToken appends the word token starting at text[i]: the maximal run

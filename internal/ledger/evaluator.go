@@ -817,6 +817,30 @@ func (e *evaluator) bookTransaction(tx *Transaction) *Transaction {
 	if tx == nil || len(tx.Postings) == 0 {
 		return tx
 	}
+	// Only a reducing posting (negative units with an explicit cost) reads the
+	// working inventory, and that inventory is local to this call, so when no
+	// posting reduces nothing can observe its updates. Booking then collapses to
+	// the V3 price/acquisition normalization of each posting, which avoids the
+	// per-transaction inventory copy entirely.
+	if !hasReducingPosting(tx.Postings) {
+		booked := *tx
+		booked.Postings = make([]Posting, len(tx.Postings))
+		v3 := e.options.SemanticsProfile == V3
+		for i, posting := range tx.Postings {
+			if v3 {
+				none := e.accounts[posting.Account] != nil && e.accounts[posting.Account].state.Booking == "NONE"
+				posting = bookedPrice(posting)
+				if none && posting.Cost != nil && !completeCost(*posting.Cost) {
+					e.add("E-EVAL-INFER", diagnostic.Error, posting.Span(), e.pathFor(posting.Span()))
+					booked.Postings[i] = posting
+					continue
+				}
+				posting = acquisitionPosting(posting, tx.Date, none)
+			}
+			booked.Postings[i] = posting
+		}
+		return &booked
+	}
 	booked := *tx
 	e.bookingSpan = tx.Span()
 	booked.Postings = make([]Posting, 0, len(tx.Postings))
@@ -924,6 +948,20 @@ func (e *evaluator) bookingFailure(code, message string, posting source.Span) {
 		d.Related = []diagnostic.Related{{Span: posting, Message: "inventory posting"}}
 	}
 	e.result.Diagnostics = append(e.result.Diagnostics, d)
+}
+
+// hasReducingPosting reports whether any posting of a transaction needs
+// inventory booking. Both V3 booking steps (bookedPrice, acquisitionPosting)
+// preserve the cost presence and the units sign that isReducingPosting tests,
+// so scanning the source postings decides the same question as scanning the
+// normalized ones.
+func hasReducingPosting(postings []Posting) bool {
+	for _, posting := range postings {
+		if isReducingPosting(posting) {
+			return true
+		}
+	}
+	return false
 }
 
 // isReducingPosting reports whether the posting is a negative-amount posting

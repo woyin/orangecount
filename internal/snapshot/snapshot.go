@@ -49,7 +49,16 @@ type Snapshot struct {
 	evaluation  *ledger.Evaluation
 	diagnostics []diagnostic.Diagnostic
 	options     BuildOptions
-	directives  DirectiveCatalogue
+
+	// sourceParsed is the pre-dialect-expansion parse map. The directive
+	// catalogue is indexed from it, so it stays referenced (read-only) until
+	// the catalogue is built lazily on first access.
+	sourceParsed map[source.FileID]*ledger.File
+
+	// directiveOnce guards the lazy directive catalogue build, so a Snapshot
+	// is only ever used by pointer and never copied by value.
+	directiveOnce sync.Once
+	directives    DirectiveCatalogue
 }
 
 // BuildResult is the outcome of one build attempt.
@@ -80,7 +89,7 @@ func BuildWithOptions(entry string, options BuildOptions) BuildResult {
 		// LoadGraph can still return a partial graph (for example, when an
 		// included file is unreadable). Keep it available for bounded source
 		// context even though no accounting snapshot may be published.
-		parsed, _ := ledger.ParseGraph(graph)
+		parsed, _ := parseGraph(graph)
 		return BuildResult{Graph: graph, Diagnostics: bag.All(), Err: err, documents: documentDeclarations(graph, parsed)}
 	}
 	return BuildGraphWithOptions(graph, options)
@@ -97,9 +106,11 @@ func BuildGraphWithOptions(graph *source.Graph, options BuildOptions) BuildResul
 		return BuildResult{Graph: graph, Err: err, Diagnostics: []diagnostic.Diagnostic{diagnostic.New("E-EVAL-OPTION", diagnostic.Error, source.Span{})}}
 	}
 	options.Evaluation = normalized
-	parsed, parseBag := ledger.ParseGraph(graph)
+	parsed, parseBag := parseGraph(graph)
 	documents := documentDeclarations(graph, parsed)
-	sourceDirectives := indexSourceDirectives(graph, parsed)
+	// The directive catalogue is indexed from this pre-expansion parse and
+	// built lazily on first access; the build keeps only the read-only map.
+	sourceParsed := parsed
 	// Dialect shorthand lines are compiled into ordinary transactions before
 	// evaluation so every downstream view behaves exactly as on a standard
 	// ledger (ADR-0045 E3).
@@ -134,7 +145,7 @@ func BuildGraphWithOptions(graph *source.Graph, options BuildOptions) BuildResul
 		}
 	}
 	id := snapshotIDWithOptions(graph, options)
-	return BuildResult{Snapshot: &Snapshot{ID: id, BuiltAt: time.Now().UTC(), EntryPath: graph.Path(graph.Entry), graph: graph, parsed: parsed, evaluation: evaluation, diagnostics: append([]diagnostic.Diagnostic(nil), diagnostics...), options: options, directives: buildDirectiveCatalogue(sourceDirectives, evaluation, id)}, Graph: graph, Diagnostics: diagnostics, evaluation: evaluation, documents: documents}
+	return BuildResult{Snapshot: &Snapshot{ID: id, BuiltAt: time.Now().UTC(), EntryPath: graph.Path(graph.Entry), graph: graph, parsed: parsed, evaluation: evaluation, diagnostics: append([]diagnostic.Diagnostic(nil), diagnostics...), options: options, sourceParsed: sourceParsed}, Graph: graph, Diagnostics: diagnostics, evaluation: evaluation, documents: documents}
 }
 
 // runPluginValidators executes compiled-in read-only validators in the

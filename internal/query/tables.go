@@ -89,7 +89,7 @@ type postingRowGroup struct {
 }
 
 func postingsStandardRows(evaluation ledger.Evaluation, budget *executionBudget, includeID bool, needs postingColumnNeeds) ([]Row, error) {
-	rows, groups, err := standardPostingRowsWithBudget(evaluation, budget, needs)
+	rows, groups, err := standardPostingRowsWithBudget(evaluation, budget, includeID, needs)
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +104,16 @@ func postingsStandardRows(evaluation ledger.Evaluation, budget *executionBudget,
 			id = value
 		}
 		tx := group.transaction
-		tags := stringSetOrEmpty(tx.Tags)
-		links := stringSetOrEmpty(tx.Links)
-		accounts := transactionAccounts(tx)
+		var tags, links, accounts stringSet
+		if needs.tags {
+			tags = stringSetOrEmpty(tx.Tags)
+		}
+		if needs.links {
+			links = stringSetOrEmpty(tx.Links)
+		}
+		if needs.accounts {
+			accounts = transactionAccounts(tx)
+		}
 		var entryRecord recordValue
 		entryReady := false
 		for _, row := range rows[group.start:group.end] {
@@ -119,7 +126,9 @@ func postingsStandardRows(evaluation ledger.Evaluation, budget *executionBudget,
 }
 
 func enrichPostingRow(row Row, record ledger.EntryRecord, tx ledger.Transaction, includeID bool, id string, tags, links, accounts stringSet, entryRecord *recordValue, entryReady *bool, needs postingColumnNeeds) error {
-	row["type"] = "transaction"
+	if needs.rowType {
+		row["type"] = "transaction"
+	}
 	if includeID {
 		// postings.id is the parent transaction identifier, mirroring
 		// upstream PostingsTable.id delegating to hash_entry(entry).
@@ -133,9 +142,15 @@ func enrichPostingRow(row Row, record ledger.EntryRecord, tx ledger.Transaction,
 		}
 		row["meta"] = metadata
 	}
-	row["tags"] = tags
-	row["links"] = links
-	row["accounts"] = accounts
+	if needs.tags {
+		row["tags"] = tags
+	}
+	if needs.links {
+		row["links"] = links
+	}
+	if needs.accounts {
+		row["accounts"] = accounts
+	}
 	if needs.otherAccounts {
 		row["other_accounts"] = uniqueOtherAccounts(tx, row["_posting_index"])
 	}
@@ -150,16 +165,18 @@ func enrichPostingRow(row Row, record ledger.EntryRecord, tx ledger.Transaction,
 		}
 		row["entry"] = *entryRecord
 	}
-	populatePostingCostColumns(row)
-	row["description"] = transactionDescription(row["payee"], row["narration"])
-	if row["payee"] == "" && row["_payee_present"] != true {
-		row["payee"] = nil
+	if needs.costColumns {
+		populatePostingCostColumns(row)
 	}
-	if row["posting_flag"] == "" {
-		row["posting_flag"] = nil
+	if needs.description {
+		// The description is derived from the transaction, so it no longer
+		// depends on the payee/narration row keys being stored.
+		row["description"] = transactionDescription(tx.Payee, tx.Narration)
 	}
-	if needs.location && row["filename"] != nil {
-		row["location"] = row["filename"].(string) + ":" + row["lineno"].(ledger.Decimal).String() + ":"
+	if needs.location {
+		if filename, ok := row["filename"].(string); ok {
+			row["location"] = filename + ":" + row["lineno"].(ledger.Decimal).String() + ":"
+		}
 	}
 	return nil
 }
@@ -167,7 +184,7 @@ func enrichPostingRow(row Row, record ledger.EntryRecord, tx ledger.Transaction,
 // standardPostingRowsWithBudget mirrors postingRowsWithBudget for the typed
 // standard postings table, pre-sizing the row slice and recording per-entry
 // groups for shared enrichment.
-func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executionBudget, needs postingColumnNeeds) ([]Row, []postingRowGroup, error) {
+func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executionBudget, includeID bool, needs postingColumnNeeds) ([]Row, []postingRowGroup, error) {
 	capacity := 0
 	groupCapacity := 0
 	for _, entry := range evaluation.Entries {
@@ -184,10 +201,10 @@ func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executi
 	}
 	rows := make([]Row, 0, capacity)
 	groups := make([]postingRowGroup, 0, groupCapacity)
-	var runningBalances map[string]map[string]ledger.Decimal
-	if needs.balance {
-		runningBalances = map[string]map[string]ledger.Decimal{}
-	}
+	// Only the query's referenced columns are stored, and the map is sized
+	// for exactly those keys. The running balance inventory lives in
+	// prepareBalanceStream, which runs only when the balance column is read.
+	rowCapacity := postingRowKeyCapacity(needs, includeID, budget != nil)
 	ordered := append([]ledger.EntryRecord(nil), evaluation.Entries...)
 	var sortErr error
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -256,9 +273,35 @@ func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executi
 					}
 				}
 			}
-			row := Row{"date": transaction.Date.Raw, "account": posting.Account, "flag": transaction.Flag, "posting_flag": posting.Flag, "narration": transaction.Narration, "payee": transaction.Payee, "file": entry.File, "span": entry.Span.String(), "kind": string(transaction.Kind())}
+			row := make(Row, rowCapacity)
 			if budget != nil {
 				row["_query_execution"] = budget
+			}
+			if needs.date {
+				row["date"] = transaction.Date.Raw
+			}
+			if needs.account {
+				row["account"] = posting.Account
+			}
+			if needs.flag {
+				row["flag"] = transaction.Flag
+			}
+			if needs.postingFlag {
+				if posting.Flag == "" {
+					row["posting_flag"] = nil
+				} else {
+					row["posting_flag"] = posting.Flag
+				}
+			}
+			if needs.narration {
+				row["narration"] = transaction.Narration
+			}
+			if needs.payee {
+				if transaction.HasPayee || transaction.Payee != "" {
+					row["payee"] = transaction.Payee
+				} else {
+					row["payee"] = nil
+				}
 			}
 			if needs.dateParts {
 				row["year"] = year
@@ -266,41 +309,34 @@ func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executi
 				row["day"] = day
 			}
 			if posting.Units != nil {
-				units := ledger.DecimalFromNumber(posting.Units.Number)
-				row["currency"] = posting.Units.Currency
-				row["units"] = units
-				row["number"] = units
-				row["weight"] = ledger.PostingWeight(posting)
-				if needs.balance {
-					running := runningBalances[posting.Account]
-					if running == nil {
-						running = map[string]ledger.Decimal{}
-						runningBalances[posting.Account] = running
-					}
-					running[posting.Units.Currency] = ledger.NewDecimal(new(big.Rat).Add(running[posting.Units.Currency].Rat(), units.Rat()))
-					row["balance"] = formatInventory(running)
+				if needs.currency {
+					row["currency"] = posting.Units.Currency
 				}
-			} else if needs.balance {
-				row["balance"] = formatInventory(runningBalances[posting.Account])
-			}
-			if posting.Cost != nil {
-				row["cost"] = posting.Cost.Raw
-			}
-			if posting.Units != nil {
-				row["_posting_index"] = postingIndex
-				row["_transaction"] = *transaction
-				row["_entry_record"] = entry
-				if posting.Price != nil {
+				if needs.number {
+					// number() reads the decimal value from "number" and the
+					// exact spelling from "_number_source".
+					row["number"] = ledger.DecimalFromNumber(posting.Units.Number)
+					row["_number_source"] = posting.Units.Number
+				}
+				if needs.price && posting.Price != nil {
 					row["price"] = queryUnitPrice(posting)
 				}
-				row["_payee_present"] = transaction.HasPayee || transaction.Payee != ""
-				row["_number_source"] = posting.Units.Number
-				position := queryPosition(posting)
-				row["position"] = position
-				if position.Cost != nil || posting.Price == nil {
-					row["weight"] = positionCost(position)
-				} else {
-					row["weight"] = queryPriceWeight(posting)
+				if needs.position {
+					position := queryPosition(posting)
+					row["position"] = position
+					if needs.weight {
+						if position.Cost != nil || posting.Price == nil {
+							row["weight"] = positionCost(position)
+						} else {
+							row["weight"] = queryPriceWeight(posting)
+						}
+					}
+				}
+				if needs.otherAccounts {
+					row["_posting_index"] = postingIndex
+				}
+				if needs.transaction {
+					row["_transaction"] = *transaction
 				}
 			}
 			// The source location is only produced for queries that read the
@@ -321,8 +357,10 @@ func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executi
 				}
 				postingFile, _ = row["filename"].(string)
 			}
-			row["_posting_meta"] = queryMetadata{Values: posting.Meta, Filename: postingFile, Line: line}
-			row["_entry_meta"] = queryMetadata{Values: transaction.Meta, Filename: entry.File, Line: entry.Span.StartLine, HasTolerances: !posting.SourceMetadata.Present, Tolerances: transaction.Tolerances}
+			if needs.meta {
+				row["_posting_meta"] = queryMetadata{Values: posting.Meta, Filename: postingFile, Line: line}
+				row["_entry_meta"] = queryMetadata{Values: transaction.Meta, Filename: entry.File, Line: entry.Span.StartLine, HasTolerances: !posting.SourceMetadata.Present, Tolerances: transaction.Tolerances}
+			}
 			rows = append(rows, row)
 		}
 		if len(rows) > groupStart {
@@ -330,6 +368,45 @@ func standardPostingRowsWithBudget(evaluation ledger.Evaluation, budget *executi
 		}
 	}
 	return rows, groups, nil
+}
+
+// postingRowKeyCapacity counts the keys standardPostingRowsWithBudget and
+// enrichPostingRow store for one posting row, so the map is allocated once at
+// exactly the size the query's referenced columns need.
+func postingRowKeyCapacity(needs postingColumnNeeds, includeID, withBudget bool) int {
+	capacity := 0
+	add := func(needed bool, keys int) {
+		if needed {
+			capacity += keys
+		}
+	}
+	add(withBudget, 1)                               // _query_execution
+	add(needs.date, 1)                               // date
+	add(needs.account, 1)                            // account
+	add(needs.flag, 1)                               // flag
+	add(needs.postingFlag, 1)                        // posting_flag
+	add(needs.narration, 1)                          // narration
+	add(needs.payee, 1)                              // payee
+	add(needs.dateParts, 3)                          // year, month, day
+	add(needs.currency, 1)                           // currency
+	add(needs.number, 2)                             // number, _number_source
+	add(needs.price, 1)                              // price
+	add(needs.position, 1)                           // position
+	add(needs.weight, 1)                             // weight
+	add(needs.otherAccounts, 2)                      // _posting_index, other_accounts
+	add(needs.transaction, 1)                        // _transaction
+	add(needs.location || needs.id || needs.meta, 2) // filename, lineno
+	add(needs.meta, 3)                               // _posting_meta, _entry_meta, meta
+	add(needs.rowType, 1)                            // type
+	add(includeID, 1)                                // id
+	add(needs.tags, 1)                               // tags
+	add(needs.links, 1)                              // links
+	add(needs.accounts, 1)                           // accounts
+	add(needs.entry, 1)                              // entry
+	add(needs.costColumns, 4)                        // cost_label, cost_number, cost_currency, cost_date
+	add(needs.description, 1)                        // description
+	add(needs.location, 1)                           // location
+	return capacity
 }
 
 func uniqueOtherAccounts(tx ledger.Transaction, postingIndex any) listValue {

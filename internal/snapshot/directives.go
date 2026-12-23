@@ -51,7 +51,23 @@ func (s *Snapshot) DirectiveCatalogue() DirectiveCatalogue {
 	if s == nil {
 		return DirectiveCatalogue{Dated: []DirectiveRecord{}, Configuration: []DirectiveRecord{}}
 	}
-	return cloneValue(reflect.ValueOf(s.directives)).Interface().(DirectiveCatalogue)
+	return cloneValue(reflect.ValueOf(s.catalogue())).Interface().(DirectiveCatalogue)
+}
+
+// catalogue lazily builds and caches the directive catalogue exactly once. The
+// build keeps only read-only references (graph, pre-expansion parse map,
+// evaluation, snapshot ID) so expensive source indexing and search-string
+// preparation happen on first access rather than on every snapshot build. It is
+// safe for concurrent callers: sync.Once publishes the fully built catalogue
+// before any caller reads it, and the cached value is only ever read afterwards.
+func (s *Snapshot) catalogue() DirectiveCatalogue {
+	if s == nil {
+		return DirectiveCatalogue{Dated: []DirectiveRecord{}, Configuration: []DirectiveRecord{}}
+	}
+	s.directiveOnce.Do(func() {
+		s.directives = buildDirectiveCatalogue(indexSourceDirectives(s.graph, s.sourceParsed), s.evaluation, s.ID)
+	})
+	return s.directives
 }
 
 func indexSourceDirectives(graph *source.Graph, parsed map[source.FileID]*ledger.File) sourceDirectiveIndex {
@@ -189,9 +205,10 @@ func (s *Snapshot) SelectDirectives(selection DirectiveSelection) (DirectiveReco
 	if s == nil {
 		return page, nil
 	}
-	records := s.directives.Dated
+	catalogue := s.catalogue()
+	records := catalogue.Dated
 	if selection.Mode == "config" {
-		records = s.directives.Configuration
+		records = catalogue.Configuration
 	}
 	text := strings.ToLower(strings.TrimSpace(selection.Text))
 	for step := range records {
