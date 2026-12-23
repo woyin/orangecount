@@ -223,7 +223,7 @@ A deviation is valid when required by OrangeCount's accounting semantic authorit
 | Status | approved |
 | Route and state | G-SHELL (OrangeCount sidebar section) |
 | Fava baseline | Fava sidebar contains only standard Fava report links |
-| OrangeCount behavior | The dedicated `OrangeCount` sidebar section includes links to `/prices` (price status + reviewed batch update) and `/portfolio` (native portfolio valuation report) alongside `account`, `quick-profile`, and `planning` |
+| OrangeCount behavior | The dedicated `OrangeCount` sidebar section includes links to `/prices` (price status + reviewed batch update) and `/portfolio` (native portfolio valuation report) alongside `account`, `quick-profile`, and `planning`. The portfolio report adds investment-grade capabilities: pure-investment scope (`--exclude-cash`), cost-basis price fallback (`--fallback cost`), asset-class allocation with targets and rebalancing deltas (`--targets Class=Weight,...`), total-return decomposition / TWRR / maximum drawdown, per-lot drill-down, and one-click quote refresh |
 | Category | presentation preference |
 | Reason | Product owner approved exposing OrangeCount's native price management and portfolio valuation views in the existing OrangeCount sidebar group so daily users can reach them without typing URLs directly |
 | Scope | OrangeCount sidebar group only; all standard Fava navigation groups and route layouts remain unchanged |

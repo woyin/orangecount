@@ -38,6 +38,9 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 	filter := fs.String("filter", "", "FQL text filter")
 	period := fs.String("period", "", "period filter (all, year, quarter, month)")
 	timeFilter := fs.String("time", "", "time filter (all, YYYY, YYYY-MM, YYYY-Qn)")
+	excludeCash := fs.Bool("exclude-cash", false, "portfolio: exclude report-currency cash positions")
+	fallback := fs.String("fallback", "", "portfolio price fallback (none or cost)")
+	targets := fs.String("targets", "", "portfolio asset-class targets (Class=Weight, repeatable pairs)")
 	var rawParams []string
 	fs.Func("param", "report parameter key=value (repeatable)", func(value string) error {
 		rawParams = append(rawParams, value)
@@ -63,7 +66,7 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orangecount report: unknown report %q\n", name)
 		return 2
 	}
-	params, ok := reportParams(rawParams, map[string]string{
+	flagValues := map[string]string{
 		"from":        *from,
 		"to":          *to,
 		"as_of":       *asOf,
@@ -74,7 +77,13 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 		"filter":      *filter,
 		"period":      *period,
 		"time":        *timeFilter,
-	}, stderr)
+		"fallback":    *fallback,
+		"targets":     *targets,
+	}
+	if *excludeCash {
+		flagValues["exclude_cash"] = "true"
+	}
+	params, ok := reportParams(rawParams, flagValues, stderr)
 	if !ok {
 		return 2
 	}

@@ -224,3 +224,239 @@ func portfolioXIRRNPV(flows []PortfolioCashflow, rate float64) float64 {
 	}
 	return sum
 }
+
+const portfolioAnalyticsOptionsLedger = `option "operating_currency" "USD"
+2000-01-01 open Assets:Broker
+2000-01-01 open Assets:Cash USD
+2000-01-01 open Income:Dividends USD
+2000-01-01 open Equity:Opening USD
+2000-01-01 commodity STOCKA_600000
+  asset_class: "A-Shares"
+2000-01-01 commodity STOCKUS_AAPL
+2000-01-01 commodity USD
+2000-01-01 * "seed"
+  Assets:Cash 100000 USD
+  Equity:Opening -100000 USD
+2000-01-02 * "buy A first"
+  Assets:Broker 100 STOCKA_600000 {10 USD}
+  Assets:Cash -1000 USD
+2000-01-03 * "buy A second"
+  Assets:Broker 50 STOCKA_600000 {11 USD}
+  Assets:Cash -550 USD
+2000-01-03 * "buy US"
+  Assets:Broker 10 STOCKUS_AAPL {20 USD}
+  Assets:Cash -200 USD
+2000-01-04 price STOCKA_600000 12 USD
+2000-01-05 price STOCKA_600000 9 USD
+2000-01-05 price STOCKUS_AAPL 22 USD
+2000-01-06 * "dividend"
+  commodity: "STOCKUS_AAPL"
+  Assets:Cash 50 USD
+  Income:Dividends -50 USD
+`
+
+func TestClassifyPortfolioCommodityNamingAndMetadata(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-classify.bean", portfolioAnalyticsOptionsLedger)
+	cases := map[string]string{
+		"STOCKA_600000": "A-Shares",
+		"STOCKUS_AAPL":  "US-Shares",
+		"STOCKHK_00700": "HK-Shares",
+		"FUND_000001":   "Funds",
+		"AU9999":        "Gold",
+		"USD":           "Cash",
+		"EUR":           "FX",
+		"COIN_BTC":      "Collectibles",
+		"UNKNOWN":       "Other",
+	}
+	for commodity, want := range cases {
+		if got := ClassifyPortfolioCommodity(*evaluation, commodity, "USD"); got != want {
+			t.Fatalf("ClassifyPortfolioCommodity(%q)=%q want %q", commodity, got, want)
+		}
+	}
+}
+
+func TestBuildPortfolioAnalyticsWithOptionsExcludeCash(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-exclude-cash.bean", portfolioAnalyticsHistoryLedger)
+	withCash := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-04", Currency: "USD",
+	})
+	withoutCash := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-04", Currency: "USD", ExcludeCash: true,
+	})
+	if len(withCash.Positions) < 2 {
+		t.Fatalf("expected cash and AAPL positions, got %+v", withCash.Positions)
+	}
+	for _, position := range withoutCash.Positions {
+		if position.Commodity == "USD" {
+			t.Fatalf("ExcludeCash kept USD position: %+v", withoutCash.Positions)
+		}
+	}
+	if !withoutCash.ExcludeCash || withoutCash.TotalMarketValue != "1200" {
+		t.Fatalf("ExcludeCash=%v TotalMarketValue=%q want true/1200", withoutCash.ExcludeCash, withoutCash.TotalMarketValue)
+	}
+	if withCash.TotalMarketValue == withoutCash.TotalMarketValue {
+		t.Fatalf("cash exclusion did not change total market value: %q", withCash.TotalMarketValue)
+	}
+}
+
+func TestBuildPortfolioAnalyticsWithOptionsCostFallback(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-cost-fallback.bean", portfolioAnalyticsHistoryLedger)
+	// Remove the quotes by using a cutoff before them, so no market price exists.
+	none := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-02", Currency: "USD", Account: "Assets:Broker", Fallback: "none",
+	})
+	cost := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-02", Currency: "USD", Account: "Assets:Broker", Fallback: "cost",
+	})
+	if none.TotalMarketValue != "0" || none.TotalUnrealizedGain != "0" {
+		t.Fatalf("none fallback market=%q unrealized=%q want 0/0", none.TotalMarketValue, none.TotalUnrealizedGain)
+	}
+	if cost.Fallback != "cost" || cost.TotalMarketValue != "1000" || cost.TotalUnrealizedGain != "0" {
+		t.Fatalf("cost fallback=%q market=%q unrealized=%q want cost/1000/0", cost.Fallback, cost.TotalMarketValue, cost.TotalUnrealizedGain)
+	}
+	if len(cost.Positions) != 1 || len(cost.Positions[0].Lots) != 1 || cost.Positions[0].Lots[0].MarketValue != "1000" {
+		t.Fatalf("cost fallback lots=%+v want one lot valued 1000", cost.Positions)
+	}
+}
+
+func TestBuildPortfolioAnalyticsWithOptionsDividendsIncome(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-dividends.bean", portfolioAnalyticsOptionsLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-06", Currency: "USD", Account: "Assets:Broker",
+	})
+	if analytics.TotalDividendsIncome != "50" {
+		t.Fatalf("TotalDividendsIncome=%q want 50", analytics.TotalDividendsIncome)
+	}
+	found := false
+	for _, position := range analytics.Positions {
+		if position.Commodity != "STOCKUS_AAPL" {
+			continue
+		}
+		found = true
+		if position.DividendsIncome != "50" {
+			t.Fatalf("STOCKUS_AAPL DividendsIncome=%q want 50", position.DividendsIncome)
+		}
+		if position.AssetClass != "US-Shares" {
+			t.Fatalf("STOCKUS_AAPL AssetClass=%q want US-Shares", position.AssetClass)
+		}
+		hasDividendEvent := false
+		for _, event := range position.RecentEvents {
+			if event.Type == "dividend" && event.Amount == "50" {
+				hasDividendEvent = true
+			}
+		}
+		if !hasDividendEvent {
+			t.Fatalf("missing dividend event in %+v", position.RecentEvents)
+		}
+	}
+	if !found {
+		t.Fatalf("missing STOCKUS_AAPL position: %+v", analytics.Positions)
+	}
+}
+
+func TestBuildPortfolioAnalyticsWithOptionsTWRRAndDrawdown(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-twrr.bean", portfolioAnalyticsOptionsLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-06", Currency: "USD", Account: "Assets:Broker",
+	})
+	if analytics.TWRR == nil || math.Abs(*analytics.TWRR-(-0.1277777777777778)) > 1e-6 {
+		t.Fatalf("TWRR=%v want -0.1277778", analytics.TWRR)
+	}
+	if analytics.MaxDrawdownPct == nil || math.Abs(*analytics.MaxDrawdownPct-(-12.777777777777779)) > 1e-6 {
+		t.Fatalf("MaxDrawdownPct=%v want -12.7778", analytics.MaxDrawdownPct)
+	}
+	if analytics.MaxDrawdownTroughDate != "2000-01-05" {
+		t.Fatalf("MaxDrawdownTroughDate=%q want 2000-01-05", analytics.MaxDrawdownTroughDate)
+	}
+	if len(analytics.History) == 0 || analytics.History[0].TWRRNav != 1.0 {
+		t.Fatalf("history first TWRRNav=%+v want 1.0", analytics.History)
+	}
+	for index := 1; index < len(analytics.History); index++ {
+		if analytics.History[index].TWRRNav == 0 {
+			t.Fatalf("history TWRRNav not populated: %+v", analytics.History[index])
+		}
+	}
+}
+
+func TestBuildPortfolioAnalyticsWithOptionsLots(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-lots.bean", portfolioAnalyticsOptionsLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-06", Currency: "USD", Account: "Assets:Broker",
+	})
+	var position *PortfolioPositionAnalytics
+	for index := range analytics.Positions {
+		if analytics.Positions[index].Commodity == "STOCKA_600000" {
+			position = &analytics.Positions[index]
+		}
+	}
+	if position == nil {
+		t.Fatalf("missing STOCKA_600000 position: %+v", analytics.Positions)
+	}
+	if len(position.Lots) != 2 {
+		t.Fatalf("lots=%+v want 2 lots", position.Lots)
+	}
+	first, second := position.Lots[0], position.Lots[1]
+	if first.AcquisitionDate != "2000-01-02" || second.AcquisitionDate != "2000-01-03" {
+		t.Fatalf("lot dates=%q/%q want 2000-01-02/2000-01-03", first.AcquisitionDate, second.AcquisitionDate)
+	}
+	if first.Quantity != "100" || first.UnitCost != "10" || first.CostBasis != "1000" || first.HoldingDays != 4 {
+		t.Fatalf("first lot=%+v want 100@10 cost 1000 days 4", first)
+	}
+	if second.Quantity != "50" || second.UnitCost != "11" || second.CostBasis != "550" || second.HoldingDays != 3 {
+		t.Fatalf("second lot=%+v want 50@11 cost 550 days 3", second)
+	}
+	if first.MarketValue != "900" || first.UnrealizedGain != "-100" {
+		t.Fatalf("first lot market=%q unrealized=%q want 900/-100", first.MarketValue, first.UnrealizedGain)
+	}
+	if first.ReturnPct == nil || math.Abs(*first.ReturnPct-(-10)) > 1e-6 {
+		t.Fatalf("first lot ReturnPct=%v want -10", first.ReturnPct)
+	}
+}
+
+func TestBuildPortfolioAnalyticsWithOptionsAssetClassesAndRebalance(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-asset-classes.bean", portfolioAnalyticsOptionsLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-01-06", Currency: "USD", Account: "Assets:Broker",
+		Targets: map[string]float64{"A-Shares": 60, "US-Shares": 40},
+	})
+	classes := map[string]PortfolioAssetClassSummary{}
+	for _, summary := range analytics.AssetClasses {
+		classes[summary.AssetClass] = summary
+	}
+	aShares, ok := classes["A-Shares"]
+	if !ok {
+		t.Fatalf("missing A-Shares class: %+v", analytics.AssetClasses)
+	}
+	usShares, ok := classes["US-Shares"]
+	if !ok {
+		t.Fatalf("missing US-Shares class: %+v", analytics.AssetClasses)
+	}
+	if aShares.Count != 1 || aShares.CostBasis != "1550" || aShares.MarketValue != "1350" || aShares.UnrealizedGain != "-200" {
+		t.Fatalf("A-Shares summary=%+v", aShares)
+	}
+	if usShares.CostBasis != "200" || usShares.MarketValue != "220" || usShares.DividendsIncome != "50" || usShares.TotalGain != "70" {
+		t.Fatalf("US-Shares summary=%+v", usShares)
+	}
+	if aShares.TargetPct == nil || *aShares.TargetPct != 60 {
+		t.Fatalf("A-Shares TargetPct=%v want 60", aShares.TargetPct)
+	}
+	wantAllocA := 1350.0 / 1570.0 * 100
+	if math.Abs(aShares.AllocationPct-wantAllocA) > 1e-6 {
+		t.Fatalf("A-Shares AllocationPct=%.9f want %.9f", aShares.AllocationPct, wantAllocA)
+	}
+	if aShares.DriftPct == nil || math.Abs(*aShares.DriftPct-(wantAllocA-60)) > 1e-6 {
+		t.Fatalf("A-Shares DriftPct=%v want %.9f", aShares.DriftPct, wantAllocA-60)
+	}
+	if aShares.RebalanceDelta == nil || math.Abs(*aShares.RebalanceDelta-(-408)) > 1e-6 {
+		t.Fatalf("A-Shares RebalanceDelta=%v want -408", aShares.RebalanceDelta)
+	}
+	if usShares.RebalanceDelta == nil || math.Abs(*usShares.RebalanceDelta-408) > 1e-6 {
+		t.Fatalf("US-Shares RebalanceDelta=%v want 408", usShares.RebalanceDelta)
+	}
+	if len(analytics.TopGainers) == 0 || analytics.TopGainers[0].Commodity != "STOCKUS_AAPL" {
+		t.Fatalf("TopGainers=%+v want STOCKUS_AAPL first", analytics.TopGainers)
+	}
+	if len(analytics.TopDetractors) == 0 || analytics.TopDetractors[0].Commodity != "STOCKA_600000" {
+		t.Fatalf("TopDetractors=%+v want STOCKA_600000 first", analytics.TopDetractors)
+	}
+}

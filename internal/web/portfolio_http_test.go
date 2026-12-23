@@ -85,8 +85,11 @@ func TestHandlePortfolioReportSuccess(t *testing.T) {
 	if response.Report.ID != "portfolio" || response.Report.Title != "Portfolio" {
 		t.Fatalf("report=%+v", response.Report)
 	}
-	if len(response.Report.Tables) != 2 {
-		t.Fatalf("tables=%d want 2", len(response.Report.Tables))
+	if len(response.Report.Tables) != 3 {
+		t.Fatalf("tables=%d want 3", len(response.Report.Tables))
+	}
+	if classes := response.Report.Tables[2]; classes.ID != "asset_classes" {
+		t.Fatalf("third table id=%q want asset_classes", classes.ID)
 	}
 	positions := response.Report.Tables[0]
 	if positions.ID != "positions" {
@@ -146,5 +149,95 @@ func TestHandlePortfolioReportRejectsInvalidRequests(t *testing.T) {
 	recorder = getPortfolioReport(t, server, nil, http.MethodGet, "/api/v1/reports/portfolio")
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("nil snapshot status=%d want 503 body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestHandlePortfolioReportNewQueryParams(t *testing.T) {
+	server, current := setupPortfolioReportServer(t)
+	targets := []string{
+		"/api/v1/reports/portfolio?exclude_cash=true",
+		"/api/v1/reports/portfolio?exclude_cash=false",
+		"/api/v1/reports/portfolio?fallback=none",
+		"/api/v1/reports/portfolio?fallback=cost",
+		"/api/v1/reports/portfolio?targets=A-Shares=40,Funds=30",
+		"/api/v1/reports/portfolio?date=2026-01-10&currency=CNY&account=Assets:Broker&exclude_cash=true&fallback=cost&targets=Funds=30",
+	}
+	for _, target := range targets {
+		recorder := getPortfolioReport(t, server, current, http.MethodGet, target)
+		decodePortfolioReport(t, recorder)
+	}
+}
+
+func TestResolvePortfolioTargetsLoadsConfig(t *testing.T) {
+	server, current := setupPortfolioReportServer(t)
+	configPath := filepath.Join(filepath.Dir(current.EntryPath), portfolioConfigFileName)
+	if err := os.WriteFile(configPath, []byte(`{"targets": {"A-Shares": 40, "Funds": 30}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	defaults, err := resolvePortfolioTargets(current.EntryPath, "")
+	if err != nil {
+		t.Fatalf("resolve defaults: %v", err)
+	}
+	if len(defaults) != 2 || defaults["A-Shares"] != 40 || defaults["Funds"] != 30 {
+		t.Fatalf("default targets=%v want A-Shares=40,Funds=30", defaults)
+	}
+
+	override, err := resolvePortfolioTargets(current.EntryPath, "Funds=10")
+	if err != nil {
+		t.Fatalf("resolve override: %v", err)
+	}
+	if len(override) != 1 || override["Funds"] != 10 {
+		t.Fatalf("override targets=%v want Funds=10", override)
+	}
+
+	recorder := getPortfolioReport(t, server, current, http.MethodGet, "/api/v1/reports/portfolio")
+	decodePortfolioReport(t, recorder)
+}
+
+func TestResolvePortfolioTargetsIgnoresMissingConfig(t *testing.T) {
+	_, current := setupPortfolioReportServer(t)
+	targets, err := resolvePortfolioTargets(current.EntryPath, "")
+	if err != nil {
+		t.Fatalf("missing config error=%v want nil", err)
+	}
+	if len(targets) != 0 {
+		t.Fatalf("missing config targets=%v want empty", targets)
+	}
+}
+
+func TestHandlePortfolioReportRejectsInvalidNewParams(t *testing.T) {
+	server, current := setupPortfolioReportServer(t)
+	targets := []string{
+		"/api/v1/reports/portfolio?exclude_cash=yes",
+		"/api/v1/reports/portfolio?exclude_cash=1",
+		"/api/v1/reports/portfolio?fallback=market",
+		"/api/v1/reports/portfolio?targets=A-Shares",
+		"/api/v1/reports/portfolio?targets==40",
+		"/api/v1/reports/portfolio?targets=Funds=abc",
+		"/api/v1/reports/portfolio?targets=Funds=10,Funds=20",
+		"/api/v1/reports/portfolio?targets=Funds=10,",
+		"/api/v1/reports/portfolio?unknown=1",
+	}
+	for _, target := range targets {
+		recorder := getPortfolioReport(t, server, current, http.MethodGet, target)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("target=%s status=%d want 400 body=%s", target, recorder.Code, recorder.Body.String())
+		}
+	}
+}
+
+func TestHandlePortfolioReportRejectsCorruptConfig(t *testing.T) {
+	server, current := setupPortfolioReportServer(t)
+	configPath := filepath.Join(filepath.Dir(current.EntryPath), portfolioConfigFileName)
+	if err := os.WriteFile(configPath, []byte(`{"targets": {`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recorder := getPortfolioReport(t, server, current, http.MethodGet, "/api/v1/reports/portfolio")
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("corrupt config status=%d want 400 body=%s", recorder.Code, recorder.Body.String())
+	}
+	if _, err := resolvePortfolioTargets(current.EntryPath, ""); err == nil {
+		t.Fatalf("corrupt config error=nil want non-nil")
 	}
 }

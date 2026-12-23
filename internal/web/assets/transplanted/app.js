@@ -50018,19 +50018,44 @@ function PricesReport($$anchor, $$props) {
 delegate(["change", "click"]);
 
 // src/fava/reports/PortfolioReport.svelte
-var root_150 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
-var root_235 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading\u2026</section>`);
-var root_327 = from_html(`<tr><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td> </td><td class="num svelte-hdv5pa"> </td><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td></tr>`);
-var root_424 = from_html(`<tr><td colspan="13" class="empty-state svelte-hdv5pa">No positions.</td></tr>`);
-var root_520 = from_svg(`<polyline class="chart-line swatch-market svelte-hdv5pa" fill="none"></polyline>`);
-var root_616 = from_svg(`<polyline class="chart-line swatch-cost svelte-hdv5pa" fill="none"></polyline>`);
-var root_713 = from_html(`<h3>Performance</h3> <figure class="analytics-chart svelte-hdv5pa"><figcaption class="chart-legend svelte-hdv5pa"><span class="legend-item svelte-hdv5pa"><span class="legend-swatch swatch-market svelte-hdv5pa" aria-hidden="true"></span>Market Value</span> <span class="legend-item svelte-hdv5pa"><span class="legend-swatch swatch-cost svelte-hdv5pa" aria-hidden="true"></span>Cost Basis</span></figcaption> <div class="table-scroll svelte-hdv5pa"><svg class="chart-svg svelte-hdv5pa" role="img" aria-label="Market value versus cost basis over time" preserveAspectRatio="none"><line class="chart-axis-line svelte-hdv5pa"></line><line class="chart-grid-line svelte-hdv5pa"></line><text class="chart-tick svelte-hdv5pa"> </text><text class="chart-tick svelte-hdv5pa"> </text><!><!></svg></div> <div class="chart-dates svelte-hdv5pa"><span> </span> <span> </span></div></figure>`, 1);
-var root_812 = from_html(`<div class="analytics-cards svelte-hdv5pa"><div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Realized P&amp;L</div> <div class="analytics-value svelte-hdv5pa"> </div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Portfolio XIRR</div> <div class="analytics-value svelte-hdv5pa"> </div></div></div> <h3>Summary</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-summary-table svelte-hdv5pa"><thead><tr><th scope="col">Currency</th><th scope="col" class="num svelte-hdv5pa">Total Cost</th><th scope="col" class="num svelte-hdv5pa">Total Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized Gain</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col" class="num svelte-hdv5pa">Positions</th><th scope="col" class="num svelte-hdv5pa">Missing Prices</th></tr></thead><tbody><tr><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td></tr></tbody></table></div> <h3>Positions</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-positions-table svelte-hdv5pa"><thead><tr><th scope="col">Commodity</th><th scope="col" class="num svelte-hdv5pa">Quantity</th><th scope="col" class="num svelte-hdv5pa">Cost Basis</th><th scope="col">Cost Currency</th><th scope="col" class="num svelte-hdv5pa">Market Price</th><th scope="col">Price Date</th><th scope="col" class="num svelte-hdv5pa">Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized Gain</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col" class="num svelte-hdv5pa">Allocation %</th><th scope="col">Price Status</th><th scope="col" class="num svelte-hdv5pa">Realized P&amp;L</th><th scope="col" class="num svelte-hdv5pa">XIRR</th></tr></thead><tbody></tbody></table></div> <!>`, 1);
-var root_99 = from_html(`<section class="portfolio-report"><div class="headerline"><h2>Portfolio</h2> <label>Date <input type="date"/></label> <label>Currency <input type="text" placeholder="USD"/></label> <label>Account <input type="text" placeholder="Assets:Broker"/></label> <button type="button">Refresh</button></div> <!></section>`);
+var root_150 = from_html(`<span class="freshness-chip chip-fresh svelte-hdv5pa"> </span> <span class="freshness-chip chip-stale svelte-hdv5pa"> </span> <span class="freshness-chip chip-missing svelte-hdv5pa"> </span> <span class="muted svelte-hdv5pa"> <!><!><!></span>`, 1);
+var root_235 = from_html(`<span class="muted svelte-hdv5pa">Price status unavailable.</span>`);
+var root_327 = from_html(`<p class="error-panel" role="alert"> </p>`);
+var root_424 = from_html(`<p class="muted svelte-hdv5pa" role="status"> </p>`);
+var root_520 = from_html(`<p class="batch-summary svelte-hdv5pa">preview_id <code> </code> <!></p>`);
+var root_616 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
+var root_713 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading\u2026</section>`);
+var root_812 = from_html(`<span> </span>`);
+var root_99 = from_html(`<tr><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"><span class="allocation-cell svelte-hdv5pa"><span class="allocation-bar svelte-hdv5pa" aria-hidden="true"><span class="allocation-fill svelte-hdv5pa"></span></span> <span class="allocation-text svelte-hdv5pa"> </span></span></td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"><!></td></tr>`);
+var root_107 = from_html(`<tr><td colspan="9" class="empty-state svelte-hdv5pa">No asset class data.</td></tr>`);
+var root_1113 = from_html(`<span class="asset-class-tag svelte-hdv5pa"> </span>`);
+var root_1213 = from_html(`<span class="price-date svelte-hdv5pa"> </span>`);
+var root_1313 = from_html(`<tr><td class="svelte-hdv5pa"> </td><td class="svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> <!></td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="svelte-hdv5pa"> </td></tr>`);
+var root_1411 = from_html(`<tr><td colspan="10" class="empty-state svelte-hdv5pa">No open lots.</td></tr>`);
+var root_156 = from_html(`<tr><td class="svelte-hdv5pa"> </td><td class="svelte-hdv5pa"> </td><td class="svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> <!></td><td class="svelte-hdv5pa"> </td></tr>`);
+var root_166 = from_html(`<tr><td colspan="6" class="empty-state svelte-hdv5pa">No recent events.</td></tr>`);
+var root_176 = from_html(`<tr class="detail-row svelte-hdv5pa"><td colspan="13" class="svelte-hdv5pa"><div class="detail-panel svelte-hdv5pa"><h4 class="svelte-hdv5pa"> </h4> <div class="table-scroll svelte-hdv5pa"><table class="report-table lots-table svelte-hdv5pa"><thead><tr><th scope="col">Account</th><th scope="col">Acquisition Date</th><th scope="col" class="num svelte-hdv5pa">Holding Days</th><th scope="col" class="num svelte-hdv5pa">Qty</th><th scope="col" class="num svelte-hdv5pa">Unit Cost</th><th scope="col" class="num svelte-hdv5pa">Cost Basis</th><th scope="col" class="num svelte-hdv5pa">Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col">Label</th></tr></thead><tbody></tbody></table></div> <h4 class="svelte-hdv5pa"> </h4> <div class="table-scroll svelte-hdv5pa"><table class="report-table events-table svelte-hdv5pa"><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Account</th><th scope="col" class="num svelte-hdv5pa">Qty</th><th scope="col" class="num svelte-hdv5pa">Amount</th><th scope="col">Narration</th></tr></thead><tbody></tbody></table></div></div></td></tr>`);
+var root_184 = from_html(`<tr role="button" tabindex="0"><td><span class="commodity-name svelte-hdv5pa"> </span> <!></td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> <!></td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td><span> </span></td></tr> <!>`, 1);
+var root_194 = from_html(`<tr><td colspan="13" class="empty-state svelte-hdv5pa">No positions.</td></tr>`);
+var root_204 = from_html(`<span class="contributor-badge badge-gain svelte-hdv5pa"> <!></span>`);
+var root_2111 = from_html(`<div class="contributor-group svelte-hdv5pa"><span class="contributor-label svelte-hdv5pa">Top Gainers</span> <!></div>`);
+var root_2211 = from_html(`<span class="contributor-badge badge-loss svelte-hdv5pa"> <!></span>`);
+var root_236 = from_html(`<div class="contributor-group svelte-hdv5pa"><span class="contributor-label svelte-hdv5pa">Top Detractors</span> <!></div>`);
+var root_243 = from_html(`<div class="contributors svelte-hdv5pa"><!> <!></div>`);
+var root_253 = from_html(`<span class="legend-item svelte-hdv5pa"><span class="legend-swatch swatch-market svelte-hdv5pa" aria-hidden="true"></span>Market Value</span> <span class="legend-item svelte-hdv5pa"><span class="legend-swatch swatch-cost svelte-hdv5pa" aria-hidden="true"></span>Cost Basis</span>`, 1);
+var root_263 = from_html(`<span class="legend-item svelte-hdv5pa"><span class="legend-swatch swatch-nav svelte-hdv5pa" aria-hidden="true"></span>TWRR Net Value</span>`);
+var root_273 = from_svg(`<polyline fill="none"></polyline>`);
+var root_283 = from_html(`<figure class="analytics-chart svelte-hdv5pa"><figcaption class="chart-legend svelte-hdv5pa"><!></figcaption> <div class="table-scroll svelte-hdv5pa"><svg class="chart-svg svelte-hdv5pa" role="img" preserveAspectRatio="none"><line class="chart-axis-line svelte-hdv5pa"></line><line class="chart-grid-line svelte-hdv5pa"></line><text class="chart-tick svelte-hdv5pa"> </text><text class="chart-tick svelte-hdv5pa"> </text><!></svg></div> <div class="chart-dates svelte-hdv5pa"><span> </span> <span> </span></div></figure>`);
+var root_292 = from_html(`<div class="analytics-cards kpi-cards svelte-hdv5pa"><div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Total Market Value</div> <div class="analytics-value svelte-hdv5pa"> </div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Total Cost</div> <div class="analytics-value svelte-hdv5pa"> </div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Total Gain</div> <div class="analytics-value svelte-hdv5pa"> </div> <div class="analytics-breakdown svelte-hdv5pa"><span> </span> <span> </span> <span> </span></div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Total Return %</div> <div class="analytics-value svelte-hdv5pa"> </div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Portfolio XIRR</div> <div class="analytics-value svelte-hdv5pa"> </div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">TWRR</div> <div class="analytics-value svelte-hdv5pa"> </div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Max Drawdown %</div> <div class="analytics-value svelte-hdv5pa"> </div> <div class="analytics-breakdown svelte-hdv5pa"><span> </span></div></div> <div class="analytics-card svelte-hdv5pa"><div class="analytics-label svelte-hdv5pa">Positions / Missing Prices</div> <div class="analytics-value svelte-hdv5pa"> </div></div></div> <h3>Asset Classes</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-asset-class-table svelte-hdv5pa"><thead><tr><th scope="col">Asset Class</th><th scope="col" class="num svelte-hdv5pa">Count</th><th scope="col" class="num svelte-hdv5pa">Cost</th><th scope="col" class="num svelte-hdv5pa">Market Value</th><th scope="col" class="num svelte-hdv5pa">Total Gain</th><th scope="col" class="num svelte-hdv5pa">Allocation %</th><th scope="col" class="num svelte-hdv5pa">Target %</th><th scope="col" class="num svelte-hdv5pa">Drift %</th><th scope="col" class="num svelte-hdv5pa">Rebalance Delta</th></tr></thead><tbody></tbody></table></div> <h3>Summary</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-summary-table svelte-hdv5pa"><thead><tr><th scope="col">Currency</th><th scope="col" class="num svelte-hdv5pa">Total Cost</th><th scope="col" class="num svelte-hdv5pa">Total Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized Gain</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col" class="num svelte-hdv5pa">Positions</th><th scope="col" class="num svelte-hdv5pa">Missing Prices</th></tr></thead><tbody><tr><td> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td><td class="num svelte-hdv5pa"> </td></tr></tbody></table></div> <h3>Positions</h3> <div class="table-scroll svelte-hdv5pa"><table class="report-table portfolio-positions-table svelte-hdv5pa"><thead><tr><th scope="col">Commodity</th><th scope="col" class="num svelte-hdv5pa">Qty</th><th scope="col" class="num svelte-hdv5pa">Cost</th><th scope="col" class="num svelte-hdv5pa">Price</th><th scope="col" class="num svelte-hdv5pa">Market Value</th><th scope="col" class="num svelte-hdv5pa">Unrealized</th><th scope="col" class="num svelte-hdv5pa">Realized</th><th scope="col" class="num svelte-hdv5pa">Dividends</th><th scope="col" class="num svelte-hdv5pa">Total Gain</th><th scope="col" class="num svelte-hdv5pa">Return %</th><th scope="col" class="num svelte-hdv5pa">XIRR</th><th scope="col" class="num svelte-hdv5pa">Allocation %</th><th scope="col">Status</th></tr></thead><tbody></tbody></table></div> <h3>Performance</h3> <div class="chart-controls svelte-hdv5pa"><button type="button">Market Value vs Cost</button> <button type="button">TWRR Net Value</button></div> <!> <!>`, 1);
+var root_30 = from_html(`<section class="portfolio-report"><div class="headerline"><h2>Portfolio</h2> <label>Date <input type="date"/></label> <label>Currency <input type="text" placeholder="USD"/></label> <label>Account <input type="text" placeholder="Assets:Broker"/></label> <label class="checkbox-label svelte-hdv5pa"><input type="checkbox"/> Exclude Cash</label> <label class="checkbox-label svelte-hdv5pa"><input type="checkbox"/> Cost Fallback</label> <label>Targets <input type="text" placeholder="A-Shares=40,Funds=30"/></label> <button type="button">Apply</button></div> <section class="price-freshness svelte-hdv5pa" aria-label="Price freshness"><div class="freshness-stats svelte-hdv5pa"><!></div> <div class="freshness-actions svelte-hdv5pa"><button type="button">Refresh Prices</button> <button type="button">Commit Prices</button></div> <!> <!> <!></section> <!></section>`);
 function PortfolioReport($$anchor, $$props) {
   push($$props, false);
   const analyticsPositions = mutable_source();
   const chart2 = mutable_source();
+  const statusCounts = mutable_source();
+  const assetClasses = mutable_source();
+  const topGainers = mutable_source();
+  const topDetractors = mutable_source();
   const CHART_WIDTH = 640;
   const CHART_HEIGHT = 220;
   const CHART_PAD_LEFT = 14;
@@ -50040,12 +50065,23 @@ function PortfolioReport($$anchor, $$props) {
   let date2 = mutable_source("");
   let currency = mutable_source("");
   let account = mutable_source("");
+  let excludeCash = mutable_source(false);
+  let costFallback = mutable_source(false);
+  let targets = mutable_source("");
   let summary = mutable_source({});
   let positions = mutable_source([]);
   let analytics = mutable_source({});
   let loading = mutable_source(false);
   let loaded = mutable_source(false);
   let error2 = mutable_source("");
+  let chartMode = mutable_source("value");
+  let expandedCommodity = mutable_source(null);
+  let priceStatus = mutable_source(null);
+  let priceStatusError = "";
+  let batchBusy = mutable_source("");
+  let batchError = mutable_source("");
+  let batchMessage = mutable_source("");
+  let stagedBatch = mutable_source(null);
   function isRecord3(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
@@ -50088,12 +50124,12 @@ function PortfolioReport($$anchor, $$props) {
       try {
         payload = JSON.parse(raw);
       } catch {
-        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        if (!response.ok) throw new Error("Request failed (" + response.status + ")");
         throw new Error("Expected a JSON response");
       }
     }
     if (!response.ok) {
-      const message = isRecord3(payload) && typeof payload.error === "string" ? payload.error : `Request failed (${response.status}${response.statusText ? " " + response.statusText : ""})`;
+      const message = isRecord3(payload) && typeof payload.error === "string" ? payload.error : "Request failed (" + response.status + (response.statusText ? " " + response.statusText : "") + ")";
       throw new Error(message);
     }
     return payload;
@@ -50106,9 +50142,12 @@ function PortfolioReport($$anchor, $$props) {
       if (get(date2).trim() !== "") params.set("date", get(date2).trim());
       if (get(currency).trim() !== "") params.set("currency", get(currency).trim());
       if (get(account).trim() !== "") params.set("account", get(account).trim());
+      if (get(excludeCash)) params.set("exclude_cash", "true");
+      if (get(costFallback)) params.set("fallback", "cost");
+      if (get(targets).trim() !== "") params.set("targets", get(targets).trim());
       const query = params.toString();
       const init3 = { headers: { Accept: "application/json" } };
-      const response = query === "" ? await fetch("/api/v1/reports/portfolio", init3) : await fetch(`/api/v1/reports/portfolio?${query}`, init3);
+      const response = query === "" ? await fetch("/api/v1/reports/portfolio", init3) : await fetch("/api/v1/reports/portfolio?" + query, init3);
       const payload = await readPayload(response);
       const parsed = normalize2(payload);
       set(summary, parsed.summary);
@@ -50120,6 +50159,110 @@ function PortfolioReport($$anchor, $$props) {
     } finally {
       set(loading, false);
     }
+  }
+  async function loadPriceStatus() {
+    priceStatusError = "";
+    try {
+      const trimmed = get(date2).trim();
+      const init3 = { headers: { Accept: "application/json" } };
+      const response = trimmed === "" ? await fetch("/api/v1/prices/status", init3) : await fetch("/api/v1/prices/status?date=" + encodeURIComponent(trimmed), init3);
+      if (!response.ok) {
+        set(priceStatus, null);
+        return;
+      }
+      const payload = await readPayload(response);
+      if (!Array.isArray(payload.items)) {
+        set(priceStatus, null);
+        return;
+      }
+      set(priceStatus, payload);
+    } catch {
+      set(priceStatus, null);
+    }
+  }
+  async function postJson2(urls, body2) {
+    let lastError = "";
+    for (const url of urls) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body2)
+      });
+      if (response.status === 404 && url !== urls[urls.length - 1]) {
+        lastError = "Request failed (404)";
+        continue;
+      }
+      return await readPayload(response);
+    }
+    throw new Error(lastError === "" ? "Request failed" : lastError);
+  }
+  async function refreshPricesPreview() {
+    if (get(batchBusy) !== "") return;
+    set(batchBusy, "preview");
+    set(batchError, "");
+    set(batchMessage, "");
+    try {
+      const body2 = { date: get(date2).trim() || today() };
+      const result = await postJson2(
+        [
+          "/api/v1/prices/batch/preview",
+          "/api/v1/prices/batch-preview"
+        ],
+        body2
+      );
+      const previewID = result.preview_id || result.token || "";
+      const snapshotID = result.snapshot_id || get(priceStatus)?.snapshot_id || "";
+      if (previewID === "" || snapshotID === "") throw new Error("Batch preview response is missing preview_id or snapshot_id");
+      const updates = Array.isArray(result.updates) ? result.updates.length : 0;
+      const failedCount = Array.isArray(result.failed) ? result.failed.length : 0;
+      const skippedCount = Array.isArray(result.skipped) ? result.skipped.length : 0;
+      const count = typeof result.count === "number" && Number.isFinite(result.count) ? result.count : updates;
+      set(stagedBatch, {
+        preview_id: previewID,
+        snapshot_id: snapshotID,
+        target: result.target || "",
+        count,
+        failedCount,
+        skippedCount,
+        directive: result.directive || ""
+      });
+      set(batchMessage, "Price preview ready: " + String(count) + " update(s), " + String(failedCount) + " failure(s), " + String(skippedCount) + " skipped.");
+    } catch (e) {
+      set(batchError, e instanceof Error ? e.message : "Price refresh preview failed");
+    } finally {
+      set(batchBusy, "");
+    }
+  }
+  async function commitPrices() {
+    if (get(batchBusy) !== "") return;
+    if (!get(stagedBatch)) {
+      set(batchError, "Run Refresh Prices before committing");
+      return;
+    }
+    set(batchBusy, "commit");
+    set(batchError, "");
+    set(batchMessage, "");
+    try {
+      const result = await postJson2(["/api/v1/prices/batch-commit", "/api/v1/prices/batch/commit"], {
+        preview_id: get(stagedBatch).preview_id,
+        snapshot_id: get(stagedBatch).snapshot_id
+      });
+      if (result.published === false) throw new Error("Price batch could not be committed");
+      const count = typeof result.count === "number" ? result.count : get(stagedBatch).count;
+      set(stagedBatch, null);
+      set(batchMessage, "Committed " + String(count) + " price update(s).");
+      await Promise.all([loadPortfolio(), loadPriceStatus()]);
+    } catch (e) {
+      set(batchError, e instanceof Error ? e.message : "Price commit failed");
+    } finally {
+      set(batchBusy, "");
+    }
+  }
+  function today() {
+    return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   }
   function display(value) {
     if (value === null || value === void 0) return "";
@@ -50135,7 +50278,11 @@ function PortfolioReport($$anchor, $$props) {
   }
   function percent(value) {
     if (value === null || value === void 0 || !Number.isFinite(value)) return "\u2014";
-    return `${(value * 100).toFixed(2)}%`;
+    return (value * 100).toFixed(2) + "%";
+  }
+  function percentPoints(value) {
+    if (value === null || value === void 0 || !Number.isFinite(value)) return "\u2014";
+    return value.toFixed(2) + "%";
   }
   function gainText(value) {
     if (value === null || value === void 0 || value.trim() === "") return "\u2014";
@@ -50151,14 +50298,16 @@ function PortfolioReport($$anchor, $$props) {
   function axisLabel(value) {
     return value.toLocaleString(void 0, { maximumFractionDigits: 2 });
   }
-  function buildChart(history2) {
+  function buildChart(history2, mode) {
     if (!Array.isArray(history2) || history2.length < 2) return null;
     const rows = history2.map((point3) => ({
       date: typeof point3.date === "string" ? point3.date : "",
       cost: parseNumeric(point3.cost_basis),
-      market: parseNumeric(point3.market_value)
+      market: parseNumeric(point3.market_value),
+      nav: typeof point3.twrr_nav === "number" && Number.isFinite(point3.twrr_nav) ? point3.twrr_nav : null
     }));
-    const values = rows.flatMap((row) => [row.cost, row.market]).filter((v) => v !== null);
+    const keys = mode === "twrr" ? ["nav"] : ["market", "cost"];
+    const values = rows.flatMap((row) => keys.map((key2) => row[key2])).filter((v) => v !== null);
     if (values.length < 2) return null;
     const min2 = Math.min(...values);
     const max2 = Math.max(...values);
@@ -50170,32 +50319,72 @@ function PortfolioReport($$anchor, $$props) {
     const polyline = (key2) => rows.map((row, index2) => {
       const value = row[key2];
       if (value === null) return null;
-      return `${xAt(index2).toFixed(2)},${yAt(value).toFixed(2)}`;
+      return xAt(index2).toFixed(2) + "," + yAt(value).toFixed(2);
     }).filter((point3) => point3 !== null).join(" ");
-    const cost = polyline("cost");
-    const market = polyline("market");
-    if (cost === "" && market === "") return null;
+    const classes = {
+      market: "swatch-market",
+      cost: "swatch-cost",
+      nav: "swatch-nav"
+    };
+    const lines = [];
+    for (const key2 of keys) {
+      const points = polyline(key2);
+      if (points !== "") lines.push({ cls: classes[key2], points });
+    }
+    if (lines.length === 0) return null;
     return {
-      cost,
-      market,
+      lines,
       start: rows[0].date,
       end: rows[rows.length - 1].date,
       minLabel: axisLabel(min2),
       maxLabel: axisLabel(max2)
     };
   }
+  function toggleRow(commodity) {
+    const key2 = commodity ?? "";
+    set(expandedCommodity, get(expandedCommodity) === key2 ? null : key2);
+  }
+  function clampPct(value) {
+    if (value === null || value === void 0 || !Number.isFinite(value)) return 0;
+    return Math.max(0, Math.min(100, value));
+  }
   onMount(() => {
     void loadPortfolio();
+    void loadPriceStatus();
   });
   legacy_pre_effect(() => get(analytics), () => {
     set(analyticsPositions, new Map((get(analytics).positions ?? []).filter((item) => isRecord3(item) && typeof item.commodity === "string").map((item) => [item.commodity, item])));
   });
+  legacy_pre_effect(() => (get(analytics), get(chartMode)), () => {
+    set(chart2, buildChart(get(analytics).history, get(chartMode)));
+  });
+  legacy_pre_effect(() => get(priceStatus), () => {
+    set(statusCounts, (() => {
+      const items = get(priceStatus)?.items ?? [];
+      let fresh = 0;
+      let stale = 0;
+      let missing = 0;
+      for (const item of items) {
+        const kind = (item.status ?? "").toUpperCase();
+        if (kind === "OK" || kind === "FRESH") fresh += 1;
+        else if (kind === "MISSING" || kind === "UNROUTED") missing += 1;
+        else stale += 1;
+      }
+      return { total: items.length, fresh, stale, missing };
+    })());
+  });
   legacy_pre_effect(() => get(analytics), () => {
-    set(chart2, buildChart(get(analytics).history));
+    set(assetClasses, get(analytics).asset_classes ?? []);
+  });
+  legacy_pre_effect(() => get(analytics), () => {
+    set(topGainers, get(analytics).top_gainers ?? []);
+  });
+  legacy_pre_effect(() => get(analytics), () => {
+    set(topDetractors, get(analytics).top_detractors ?? []);
   });
   legacy_pre_effect_reset();
   init2();
-  var section = root_99();
+  var section = root_30();
   var div = child(section);
   var label = sibling(child(div), 2);
   var input = sibling(child(label));
@@ -50209,107 +50398,574 @@ function PortfolioReport($$anchor, $$props) {
   var input_2 = sibling(child(label_2));
   remove_input_defaults(input_2);
   reset(label_2);
-  var button = sibling(label_2, 2);
+  var label_3 = sibling(label_2, 2);
+  var input_3 = child(label_3);
+  remove_input_defaults(input_3);
+  next();
+  reset(label_3);
+  var label_4 = sibling(label_3, 2);
+  var input_4 = child(label_4);
+  remove_input_defaults(input_4);
+  next();
+  reset(label_4);
+  var label_5 = sibling(label_4, 2);
+  var input_5 = sibling(child(label_5));
+  remove_input_defaults(input_5);
+  reset(label_5);
+  var button = sibling(label_5, 2);
   reset(div);
-  var node = sibling(div, 2);
+  var section_1 = sibling(div, 2);
+  var div_1 = child(section_1);
+  var node = child(div_1);
   {
-    var consequent = ($$anchor2) => {
-      var section_1 = root_150();
-      var text2 = only_child(section_1, true);
-      template_effect(() => set_text(text2, get(error2)));
-      append($$anchor2, section_1);
-    };
-    var consequent_1 = ($$anchor2) => {
-      var section_2 = root_235();
-      append($$anchor2, section_2);
+    var consequent_3 = ($$anchor2) => {
+      var fragment = root_150();
+      var span_1 = first_child(fragment);
+      var text2 = only_child(span_1);
+      var span_2 = sibling(span_1, 2);
+      var text_1 = only_child(span_2);
+      var span_3 = sibling(span_2, 2);
+      var text_2 = only_child(span_3);
+      var span_4 = sibling(span_3, 2);
+      var text_3 = child(span_4);
+      var node_1 = sibling(text_3);
+      {
+        var consequent = ($$anchor3) => {
+          var text_4 = text();
+          template_effect(() => set_text(text_4, `\xB7 Quote ${(get(priceStatus), untrack(() => get(priceStatus).default_quote)) ?? ""}`));
+          append($$anchor3, text_4);
+        };
+        if_block(node_1, ($$render) => {
+          if (get(priceStatus), untrack(() => get(priceStatus).default_quote)) $$render(consequent);
+        });
+      }
+      var node_2 = sibling(node_1);
+      {
+        var consequent_1 = ($$anchor3) => {
+          var text_5 = text();
+          template_effect(() => set_text(text_5, `\xB7 Max age ${(get(priceStatus), untrack(() => get(priceStatus).max_age_days)) ?? ""}d`));
+          append($$anchor3, text_5);
+        };
+        if_block(node_2, ($$render) => {
+          if (get(priceStatus), untrack(() => typeof get(priceStatus).max_age_days === "number")) $$render(consequent_1);
+        });
+      }
+      var node_3 = sibling(node_2);
+      {
+        var consequent_2 = ($$anchor3) => {
+          var text_6 = text("\xB7 No route config");
+          append($$anchor3, text_6);
+        };
+        if_block(node_3, ($$render) => {
+          if (get(priceStatus), untrack(() => get(priceStatus).has_config === false)) $$render(consequent_2);
+        });
+      }
+      reset(span_4);
+      template_effect(
+        ($0) => {
+          set_text(text2, `Fresh ${(get(statusCounts), untrack(() => get(statusCounts).fresh)) ?? ""}`);
+          set_text(text_1, `Stale ${(get(statusCounts), untrack(() => get(statusCounts).stale)) ?? ""}`);
+          set_text(text_2, `Missing ${(get(statusCounts), untrack(() => get(statusCounts).missing)) ?? ""}`);
+          set_text(text_3, `As of ${$0 ?? ""}`);
+        },
+        [
+          () => (get(priceStatus), get(date2), untrack(() => get(priceStatus).date || get(date2) || today()))
+        ]
+      );
+      append($$anchor2, fragment);
     };
     var alternate = ($$anchor2) => {
-      var fragment = root_812();
-      var div_1 = first_child(fragment);
-      var div_2 = child(div_1);
-      var div_3 = sibling(child(div_2), 2);
-      var text_1 = only_child(div_3, true);
-      reset(div_2);
-      var div_4 = sibling(div_2, 2);
+      var span_5 = root_235();
+      append($$anchor2, span_5);
+    };
+    if_block(node, ($$render) => {
+      if (get(priceStatus)) $$render(consequent_3);
+      else $$render(alternate, -1);
+    });
+  }
+  reset(div_1);
+  var div_2 = sibling(div_1, 2);
+  var button_1 = child(div_2);
+  var button_2 = sibling(button_1, 2);
+  reset(div_2);
+  var node_4 = sibling(div_2, 2);
+  {
+    var consequent_4 = ($$anchor2) => {
+      var p = root_327();
+      var text_7 = only_child(p, true);
+      template_effect(() => set_text(text_7, get(batchError)));
+      append($$anchor2, p);
+    };
+    if_block(node_4, ($$render) => {
+      if (get(batchError)) $$render(consequent_4);
+    });
+  }
+  var node_5 = sibling(node_4, 2);
+  {
+    var consequent_5 = ($$anchor2) => {
+      var p_1 = root_424();
+      var text_8 = only_child(p_1, true);
+      template_effect(() => set_text(text_8, get(batchMessage)));
+      append($$anchor2, p_1);
+    };
+    if_block(node_5, ($$render) => {
+      if (get(batchMessage)) $$render(consequent_5);
+    });
+  }
+  var node_6 = sibling(node_5, 2);
+  {
+    var consequent_7 = ($$anchor2) => {
+      var p_2 = root_520();
+      var code = sibling(child(p_2));
+      var text_9 = only_child(code, true);
+      var text_10 = sibling(code);
+      var node_7 = sibling(text_10);
+      {
+        var consequent_6 = ($$anchor3) => {
+          var text_11 = text();
+          template_effect(() => set_text(text_11, `\xB7 target ${(get(stagedBatch), untrack(() => get(stagedBatch).target)) ?? ""}`));
+          append($$anchor3, text_11);
+        };
+        if_block(node_7, ($$render) => {
+          if (get(stagedBatch), untrack(() => get(stagedBatch).target)) $$render(consequent_6);
+        });
+      }
+      reset(p_2);
+      template_effect(() => {
+        set_text(text_9, (get(stagedBatch), untrack(() => get(stagedBatch).preview_id)));
+        set_text(text_10, ` \xB7 updates ${(get(stagedBatch), untrack(() => get(stagedBatch).count)) ?? ""} \xB7 failures ${(get(stagedBatch), untrack(() => get(stagedBatch).failedCount)) ?? ""} \xB7 skipped ${(get(stagedBatch), untrack(() => get(stagedBatch).skippedCount)) ?? ""}`);
+      });
+      append($$anchor2, p_2);
+    };
+    if_block(node_6, ($$render) => {
+      if (get(stagedBatch)) $$render(consequent_7);
+    });
+  }
+  reset(section_1);
+  var node_8 = sibling(section_1, 2);
+  {
+    var consequent_8 = ($$anchor2) => {
+      var section_2 = root_616();
+      var text_12 = only_child(section_2, true);
+      template_effect(() => set_text(text_12, get(error2)));
+      append($$anchor2, section_2);
+    };
+    var consequent_9 = ($$anchor2) => {
+      var section_3 = root_713();
+      append($$anchor2, section_3);
+    };
+    var alternate_3 = ($$anchor2) => {
+      var fragment_4 = root_292();
+      var div_3 = first_child(fragment_4);
+      var div_4 = child(div_3);
       var div_5 = sibling(child(div_4), 2);
-      var text_2 = only_child(div_5, true);
+      var text_13 = only_child(div_5, true);
       reset(div_4);
-      reset(div_1);
-      var div_6 = sibling(div_1, 4);
-      var table_1 = child(div_6);
+      var div_6 = sibling(div_4, 2);
+      var div_7 = sibling(child(div_6), 2);
+      var text_14 = only_child(div_7, true);
+      reset(div_6);
+      var div_8 = sibling(div_6, 2);
+      var div_9 = sibling(child(div_8), 2);
+      var text_15 = only_child(div_9, true);
+      var div_10 = sibling(div_9, 2);
+      var span_6 = child(div_10);
+      var text_16 = only_child(span_6);
+      var span_7 = sibling(span_6, 2);
+      var text_17 = only_child(span_7);
+      var span_8 = sibling(span_7, 2);
+      var text_18 = only_child(span_8);
+      reset(div_10);
+      reset(div_8);
+      var div_11 = sibling(div_8, 2);
+      var div_12 = sibling(child(div_11), 2);
+      var text_19 = only_child(div_12, true);
+      reset(div_11);
+      var div_13 = sibling(div_11, 2);
+      var div_14 = sibling(child(div_13), 2);
+      var text_20 = only_child(div_14, true);
+      reset(div_13);
+      var div_15 = sibling(div_13, 2);
+      var div_16 = sibling(child(div_15), 2);
+      var text_21 = only_child(div_16, true);
+      reset(div_15);
+      var div_17 = sibling(div_15, 2);
+      var div_18 = sibling(child(div_17), 2);
+      var text_22 = only_child(div_18, true);
+      var div_19 = sibling(div_18, 2);
+      var span_9 = child(div_19);
+      var text_23 = only_child(span_9);
+      reset(div_19);
+      reset(div_17);
+      var div_20 = sibling(div_17, 2);
+      var div_21 = sibling(child(div_20), 2);
+      var text_24 = only_child(div_21);
+      reset(div_20);
+      reset(div_3);
+      var div_22 = sibling(div_3, 4);
+      var table_1 = child(div_22);
       var tbody = sibling(child(table_1));
-      var tr = child(tbody);
-      var td = child(tr);
-      var text_3 = only_child(td, true);
-      var td_1 = sibling(td);
-      var text_4 = only_child(td_1, true);
-      var td_2 = sibling(td_1);
-      var text_5 = only_child(td_2, true);
-      var td_3 = sibling(td_2);
-      var text_6 = only_child(td_3, true);
-      var td_4 = sibling(td_3);
-      var text_7 = only_child(td_4, true);
-      var td_5 = sibling(td_4);
-      var text_8 = only_child(td_5, true);
-      var td_6 = sibling(td_5);
-      var text_9 = only_child(td_6, true);
-      reset(tr);
+      each(
+        tbody,
+        7,
+        () => get(assetClasses),
+        (row, index2) => row.asset_class ?? index2,
+        ($$anchor3, row) => {
+          var tr = root_99();
+          var td = child(tr);
+          var text_25 = only_child(td, true);
+          var td_1 = sibling(td);
+          var text_26 = only_child(td_1, true);
+          var td_2 = sibling(td_1);
+          var text_27 = only_child(td_2, true);
+          var td_3 = sibling(td_2);
+          var text_28 = only_child(td_3, true);
+          var td_4 = sibling(td_3);
+          var text_29 = only_child(td_4, true);
+          var td_5 = sibling(td_4);
+          var span_10 = child(td_5);
+          var span_11 = child(span_10);
+          var span_12 = only_child(span_11);
+          var span_13 = sibling(span_11, 2);
+          var text_30 = only_child(span_13, true);
+          reset(span_10);
+          reset(td_5);
+          var td_6 = sibling(td_5);
+          var text_31 = only_child(td_6, true);
+          var td_7 = sibling(td_6);
+          var text_32 = only_child(td_7, true);
+          var td_8 = sibling(td_7);
+          var node_9 = child(td_8);
+          {
+            var consequent_10 = ($$anchor4) => {
+              var text_33 = text("\u2014");
+              append($$anchor4, text_33);
+            };
+            var alternate_1 = ($$anchor4) => {
+              var span_14 = root_812();
+              var text_34 = only_child(span_14);
+              template_effect(
+                ($0) => {
+                  set_class(
+                    span_14,
+                    1,
+                    clsx2((get(row), untrack(() => get(row).rebalance_delta >= 0 ? "delta-buy" : "delta-sell"))),
+                    "svelte-hdv5pa"
+                  );
+                  set_text(text_34, `${(get(row), untrack(() => get(row).rebalance_delta >= 0 ? "Buy " : "Sell ")) ?? ""}${$0 ?? ""}`);
+                },
+                [
+                  () => (get(row), untrack(() => get(row).rebalance_delta.toFixed(2)))
+                ]
+              );
+              append($$anchor4, span_14);
+            };
+            if_block(node_9, ($$render) => {
+              if (get(row), untrack(() => get(row).rebalance_delta === null || get(row).rebalance_delta === void 0)) $$render(consequent_10);
+              else $$render(alternate_1, -1);
+            });
+          }
+          reset(td_8);
+          reset(tr);
+          template_effect(
+            ($0, $1, $2, $3, $4, $5, $6) => {
+              set_text(text_25, (get(row), untrack(() => get(row).asset_class ?? "")));
+              set_text(text_26, (get(row), untrack(() => get(row).count ?? "")));
+              set_text(text_27, $0);
+              set_text(text_28, $1);
+              set_text(text_29, $2);
+              set_style(span_12, $3);
+              set_text(text_30, $4);
+              set_text(text_31, $5);
+              set_text(text_32, $6);
+            },
+            [
+              () => (get(row), untrack(() => gainText(get(row).cost_basis))),
+              () => (get(row), untrack(() => gainText(get(row).market_value))),
+              () => (get(row), untrack(() => gainText(get(row).total_gain))),
+              () => (get(row), untrack(() => "width: " + clampPct(get(row).allocation_pct).toFixed(1) + "%")),
+              () => (get(row), untrack(() => percentPoints(get(row).allocation_pct))),
+              () => (get(row), untrack(() => get(row).target_pct === null || get(row).target_pct === void 0 ? "\u2014" : percentPoints(get(row).target_pct))),
+              () => (get(row), untrack(() => get(row).drift_pct === null || get(row).drift_pct === void 0 ? "\u2014" : (get(row).drift_pct > 0 ? "+" : "") + percentPoints(get(row).drift_pct)))
+            ]
+          );
+          append($$anchor3, tr);
+        },
+        ($$anchor3) => {
+          var tr_1 = root_107();
+          append($$anchor3, tr_1);
+        }
+      );
       reset(tbody);
       reset(table_1);
-      reset(div_6);
-      var div_7 = sibling(div_6, 4);
-      var table_2 = child(div_7);
+      reset(div_22);
+      var div_23 = sibling(div_22, 4);
+      var table_2 = child(div_23);
       var tbody_1 = sibling(child(table_2));
+      var tr_2 = child(tbody_1);
+      var td_9 = child(tr_2);
+      var text_35 = only_child(td_9, true);
+      var td_10 = sibling(td_9);
+      var text_36 = only_child(td_10, true);
+      var td_11 = sibling(td_10);
+      var text_37 = only_child(td_11, true);
+      var td_12 = sibling(td_11);
+      var text_38 = only_child(td_12, true);
+      var td_13 = sibling(td_12);
+      var text_39 = only_child(td_13, true);
+      var td_14 = sibling(td_13);
+      var text_40 = only_child(td_14, true);
+      var td_15 = sibling(td_14);
+      var text_41 = only_child(td_15, true);
+      reset(tr_2);
+      reset(tbody_1);
+      reset(table_2);
+      reset(div_23);
+      var div_24 = sibling(div_23, 4);
+      var table_3 = child(div_24);
+      var tbody_2 = sibling(child(table_3));
       each(
-        tbody_1,
+        tbody_2,
         7,
         () => get(positions),
         (position, index2) => position.commodity ?? index2,
         ($$anchor3, position) => {
-          const analyticsPosition = derived_safe_equal(() => (get(analyticsPositions), get(position), untrack(() => get(analyticsPositions).get(get(position).commodity ?? ""))));
-          var tr_1 = root_327();
-          var td_7 = child(tr_1);
-          var text_10 = only_child(td_7, true);
-          var td_8 = sibling(td_7);
-          var text_11 = only_child(td_8, true);
-          var td_9 = sibling(td_8);
-          var text_12 = only_child(td_9, true);
-          var td_10 = sibling(td_9);
-          var text_13 = only_child(td_10, true);
-          var td_11 = sibling(td_10);
-          var text_14 = only_child(td_11, true);
-          var td_12 = sibling(td_11);
-          var text_15 = only_child(td_12, true);
-          var td_13 = sibling(td_12);
-          var text_16 = only_child(td_13, true);
-          var td_14 = sibling(td_13);
-          var text_17 = only_child(td_14, true);
-          var td_15 = sibling(td_14);
-          var text_18 = only_child(td_15, true);
-          var td_16 = sibling(td_15);
-          var text_19 = only_child(td_16, true);
+          const key2 = derived_safe_equal(() => (get(position), untrack(() => get(position).commodity ?? "")));
+          const analyticsPosition = derived_safe_equal(() => (get(analyticsPositions), deep_read_state(get(key2)), untrack(() => get(analyticsPositions).get(get(key2)))));
+          const isOpen = derived_safe_equal(() => get(expandedCommodity) === get(key2));
+          var fragment_5 = root_184();
+          var tr_3 = first_child(fragment_5);
+          let classes_1;
+          var td_16 = child(tr_3);
+          var span_15 = child(td_16);
+          var text_42 = only_child(span_15, true);
+          var node_10 = sibling(span_15, 2);
+          {
+            var consequent_11 = ($$anchor4) => {
+              var span_16 = root_1113();
+              var text_43 = only_child(span_16, true);
+              template_effect(() => set_text(text_43, (deep_read_state(get(analyticsPosition)), untrack(() => get(analyticsPosition).asset_class))));
+              append($$anchor4, span_16);
+            };
+            if_block(node_10, ($$render) => {
+              if (deep_read_state(get(analyticsPosition)), untrack(() => get(analyticsPosition)?.asset_class)) $$render(consequent_11);
+            });
+          }
+          reset(td_16);
           var td_17 = sibling(td_16);
-          var text_20 = only_child(td_17, true);
+          var text_44 = only_child(td_17, true);
           var td_18 = sibling(td_17);
-          var text_21 = only_child(td_18, true);
+          var text_45 = only_child(td_18, true);
           var td_19 = sibling(td_18);
-          var text_22 = only_child(td_19, true);
-          reset(tr_1);
+          var text_46 = child(td_19);
+          var node_11 = sibling(text_46);
+          {
+            var consequent_12 = ($$anchor4) => {
+              var span_17 = root_1213();
+              var text_47 = only_child(span_17, true);
+              template_effect(() => set_text(text_47, (get(position), untrack(() => get(position).price_date))));
+              append($$anchor4, span_17);
+            };
+            if_block(node_11, ($$render) => {
+              if (get(position), untrack(() => get(position).price_date)) $$render(consequent_12);
+            });
+          }
+          reset(td_19);
+          var td_20 = sibling(td_19);
+          var text_48 = only_child(td_20, true);
+          var td_21 = sibling(td_20);
+          var text_49 = only_child(td_21, true);
+          var td_22 = sibling(td_21);
+          var text_50 = only_child(td_22, true);
+          var td_23 = sibling(td_22);
+          var text_51 = only_child(td_23, true);
+          var td_24 = sibling(td_23);
+          var text_52 = only_child(td_24, true);
+          var td_25 = sibling(td_24);
+          var text_53 = only_child(td_25, true);
+          var td_26 = sibling(td_25);
+          var text_54 = only_child(td_26, true);
+          var td_27 = sibling(td_26);
+          var text_55 = only_child(td_27, true);
+          var td_28 = sibling(td_27);
+          var span_18 = child(td_28);
+          var text_56 = only_child(span_18, true);
+          reset(td_28);
+          reset(tr_3);
+          var node_12 = sibling(tr_3, 2);
+          {
+            var consequent_15 = ($$anchor4) => {
+              var tr_4 = root_176();
+              var td_29 = child(tr_4);
+              var div_25 = child(td_29);
+              var h4 = child(div_25);
+              var text_57 = only_child(h4);
+              var div_26 = sibling(h4, 2);
+              var table_4 = child(div_26);
+              var tbody_3 = sibling(child(table_4));
+              each(
+                tbody_3,
+                5,
+                () => (deep_read_state(get(analyticsPosition)), untrack(() => get(analyticsPosition)?.lots ?? [])),
+                index,
+                ($$anchor5, lot) => {
+                  var tr_5 = root_1313();
+                  var td_30 = child(tr_5);
+                  var text_58 = only_child(td_30, true);
+                  var td_31 = sibling(td_30);
+                  var text_59 = only_child(td_31, true);
+                  var td_32 = sibling(td_31);
+                  var text_60 = only_child(td_32, true);
+                  var td_33 = sibling(td_32);
+                  var text_61 = only_child(td_33, true);
+                  var td_34 = sibling(td_33);
+                  var text_62 = child(td_34, true);
+                  var node_13 = sibling(text_62);
+                  {
+                    var consequent_13 = ($$anchor6) => {
+                      var text_63 = text();
+                      template_effect(() => set_text(text_63, (get(lot), untrack(() => get(lot).cost_currency))));
+                      append($$anchor6, text_63);
+                    };
+                    if_block(node_13, ($$render) => {
+                      if (get(lot), untrack(() => get(lot).cost_currency)) $$render(consequent_13);
+                    });
+                  }
+                  reset(td_34);
+                  var td_35 = sibling(td_34);
+                  var text_64 = only_child(td_35, true);
+                  var td_36 = sibling(td_35);
+                  var text_65 = only_child(td_36, true);
+                  var td_37 = sibling(td_36);
+                  var text_66 = only_child(td_37, true);
+                  var td_38 = sibling(td_37);
+                  var text_67 = only_child(td_38, true);
+                  var td_39 = sibling(td_38);
+                  var text_68 = only_child(td_39, true);
+                  reset(tr_5);
+                  template_effect(
+                    ($0, $1, $2, $3, $4, $5) => {
+                      set_text(text_58, (get(lot), untrack(() => get(lot).account ?? "")));
+                      set_text(text_59, (get(lot), untrack(() => get(lot).acquisition_date ?? "")));
+                      set_text(text_60, (get(lot), untrack(() => get(lot).holding_days ?? "")));
+                      set_text(text_61, $0);
+                      set_text(text_62, $1);
+                      set_text(text_64, $2);
+                      set_text(text_65, $3);
+                      set_text(text_66, $4);
+                      set_text(text_67, $5);
+                      set_text(text_68, (get(lot), untrack(() => get(lot).label ?? "")));
+                    },
+                    [
+                      () => (get(lot), untrack(() => gainText(get(lot).quantity))),
+                      () => (get(lot), untrack(() => gainText(get(lot).unit_cost))),
+                      () => (get(lot), untrack(() => gainText(get(lot).cost_basis))),
+                      () => (get(lot), untrack(() => gainText(get(lot).market_value))),
+                      () => (get(lot), untrack(() => gainText(get(lot).unrealized_gain))),
+                      () => (get(lot), untrack(() => percentPoints(get(lot).return_pct ?? null)))
+                    ]
+                  );
+                  append($$anchor5, tr_5);
+                },
+                ($$anchor5) => {
+                  var tr_6 = root_1411();
+                  append($$anchor5, tr_6);
+                }
+              );
+              reset(tbody_3);
+              reset(table_4);
+              reset(div_26);
+              var h4_1 = sibling(div_26, 2);
+              var text_69 = only_child(h4_1);
+              var div_27 = sibling(h4_1, 2);
+              var table_5 = child(div_27);
+              var tbody_4 = sibling(child(table_5));
+              each(
+                tbody_4,
+                5,
+                () => (deep_read_state(get(analyticsPosition)), untrack(() => get(analyticsPosition)?.recent_events ?? [])),
+                index,
+                ($$anchor5, event2) => {
+                  var tr_7 = root_156();
+                  var td_40 = child(tr_7);
+                  var text_70 = only_child(td_40, true);
+                  var td_41 = sibling(td_40);
+                  var text_71 = only_child(td_41, true);
+                  var td_42 = sibling(td_41);
+                  var text_72 = only_child(td_42, true);
+                  var td_43 = sibling(td_42);
+                  var text_73 = only_child(td_43, true);
+                  var td_44 = sibling(td_43);
+                  var text_74 = child(td_44, true);
+                  var node_14 = sibling(text_74);
+                  {
+                    var consequent_14 = ($$anchor6) => {
+                      var text_75 = text();
+                      template_effect(() => set_text(text_75, (get(event2), untrack(() => get(event2).currency))));
+                      append($$anchor6, text_75);
+                    };
+                    if_block(node_14, ($$render) => {
+                      if (get(event2), untrack(() => get(event2).currency)) $$render(consequent_14);
+                    });
+                  }
+                  reset(td_44);
+                  var td_45 = sibling(td_44);
+                  var text_76 = only_child(td_45, true);
+                  reset(tr_7);
+                  template_effect(
+                    ($0, $1) => {
+                      set_text(text_70, (get(event2), untrack(() => get(event2).date ?? "")));
+                      set_text(text_71, (get(event2), untrack(() => get(event2).type ?? "")));
+                      set_text(text_72, (get(event2), untrack(() => get(event2).account ?? "")));
+                      set_text(text_73, $0);
+                      set_text(text_74, $1);
+                      set_text(text_76, (get(event2), untrack(() => get(event2).narration ?? "")));
+                    },
+                    [
+                      () => (get(event2), untrack(() => gainText(get(event2).quantity))),
+                      () => (get(event2), untrack(() => gainText(get(event2).amount)))
+                    ]
+                  );
+                  append($$anchor5, tr_7);
+                },
+                ($$anchor5) => {
+                  var tr_8 = root_166();
+                  append($$anchor5, tr_8);
+                }
+              );
+              reset(tbody_4);
+              reset(table_5);
+              reset(div_27);
+              reset(div_25);
+              reset(td_29);
+              reset(tr_4);
+              template_effect(() => {
+                set_text(text_57, `Lots \u2014 ${get(key2) ?? ""}`);
+                set_text(text_69, `Recent Events \u2014 ${get(key2) ?? ""}`);
+              });
+              append($$anchor4, tr_4);
+            };
+            if_block(node_12, ($$render) => {
+              if (get(isOpen)) $$render(consequent_15);
+            });
+          }
           template_effect(
-            ($0, $1, $2, $3, $4, $5, $6, $7, $8) => {
-              set_text(text_10, (get(position), untrack(() => get(position).commodity ?? "")));
-              set_text(text_11, $0);
-              set_text(text_12, $1);
-              set_text(text_13, (get(position), untrack(() => get(position).cost_currency ?? "")));
-              set_text(text_14, $2);
-              set_text(text_15, (get(position), untrack(() => get(position).price_date ?? "")));
-              set_text(text_16, $3);
-              set_text(text_17, $4);
-              set_text(text_18, $5);
-              set_text(text_19, $6);
-              set_text(text_20, (get(position), untrack(() => get(position).price_status ?? "")));
-              set_text(text_21, $7);
-              set_text(text_22, $8);
+            ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) => {
+              classes_1 = set_class(tr_3, 1, "position-row svelte-hdv5pa", null, classes_1, { expanded: get(isOpen) });
+              set_text(text_42, (get(position), untrack(() => get(position).commodity ?? "")));
+              set_text(text_44, $0);
+              set_text(text_45, $1);
+              set_text(text_46, `${$2 ?? ""} `);
+              set_text(text_48, $3);
+              set_text(text_49, $4);
+              set_text(text_50, $5);
+              set_text(text_51, $6);
+              set_text(text_52, $7);
+              set_text(text_53, $8);
+              set_text(text_54, $9);
+              set_text(text_55, $10);
+              set_class(span_18, 1, $11, "svelte-hdv5pa");
+              set_text(text_56, (get(position), untrack(() => get(position).price_status ?? "")));
             },
             [
               () => (get(position), untrack(() => display(get(position).quantity))),
@@ -50317,135 +50973,277 @@ function PortfolioReport($$anchor, $$props) {
               () => (get(position), untrack(() => display(get(position).market_price))),
               () => (get(position), untrack(() => display(get(position).market_value))),
               () => (get(position), untrack(() => display(get(position).unrealized_gain))),
-              () => (get(position), untrack(() => display(get(position).return_pct))),
-              () => (get(position), untrack(() => display(get(position).allocation_pct))),
               () => (deep_read_state(get(analyticsPosition)), untrack(() => gainText(get(analyticsPosition)?.realized_gain))),
-              () => (deep_read_state(get(analyticsPosition)), untrack(() => percent(get(analyticsPosition)?.xirr)))
+              () => (deep_read_state(get(analyticsPosition)), untrack(() => gainText(get(analyticsPosition)?.dividends_income))),
+              () => (deep_read_state(get(analyticsPosition)), untrack(() => gainText(get(analyticsPosition)?.total_gain))),
+              () => (deep_read_state(get(analyticsPosition)), get(position), untrack(() => percentPoints(get(analyticsPosition)?.total_return_pct ?? null) === "\u2014" ? display(get(position).return_pct) : percentPoints(get(analyticsPosition)?.total_return_pct ?? null))),
+              () => (deep_read_state(get(analyticsPosition)), untrack(() => percent(get(analyticsPosition)?.xirr))),
+              () => (get(position), untrack(() => display(get(position).allocation_pct))),
+              () => (get(position), untrack(() => "status-tag status-" + (get(position).price_status ?? "").toLowerCase()))
             ]
           );
-          append($$anchor3, tr_1);
+          delegated("click", tr_3, () => toggleRow(get(position).commodity));
+          delegated("keydown", tr_3, (event2) => {
+            if (event2.key === "Enter" || event2.key === " ") {
+              event2.preventDefault();
+              toggleRow(get(position).commodity);
+            }
+          });
+          append($$anchor3, fragment_5);
         },
         ($$anchor3) => {
-          var tr_2 = root_424();
-          append($$anchor3, tr_2);
+          var tr_9 = root_194();
+          append($$anchor3, tr_9);
         }
       );
-      reset(tbody_1);
-      reset(table_2);
-      reset(div_7);
-      var node_1 = sibling(div_7, 2);
+      reset(tbody_2);
+      reset(table_3);
+      reset(div_24);
+      var div_28 = sibling(div_24, 4);
+      var button_3 = child(div_28);
+      let classes_2;
+      var button_4 = sibling(button_3, 2);
+      let classes_3;
+      reset(div_28);
+      var node_15 = sibling(div_28, 2);
       {
-        var consequent_4 = ($$anchor3) => {
-          var fragment_1 = root_713();
-          var figure = sibling(first_child(fragment_1), 2);
-          var div_8 = sibling(child(figure), 2);
-          var svg2 = child(div_8);
-          set_attribute2(svg2, "viewBox", `0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`);
-          var line = child(svg2);
-          set_attribute2(line, "x1", CHART_PAD_LEFT);
-          set_attribute2(line, "y1", CHART_HEIGHT - CHART_PAD_BOTTOM);
-          set_attribute2(line, "x2", CHART_WIDTH - CHART_PAD_RIGHT);
-          set_attribute2(line, "y2", CHART_HEIGHT - CHART_PAD_BOTTOM);
-          var line_1 = sibling(line);
+        var consequent_20 = ($$anchor3) => {
+          var div_29 = root_243();
+          var node_16 = child(div_29);
+          {
+            var consequent_17 = ($$anchor4) => {
+              var div_30 = root_2111();
+              var node_17 = sibling(child(div_30), 2);
+              each(node_17, 3, () => get(topGainers), (item, index2) => item.commodity ?? index2, ($$anchor5, item) => {
+                var span_19 = root_204();
+                var text_77 = child(span_19);
+                var node_18 = sibling(text_77);
+                {
+                  var consequent_16 = ($$anchor6) => {
+                    var text_78 = text();
+                    template_effect(($0) => set_text(text_78, `(${$0 ?? ""})`), [
+                      () => (get(item), untrack(() => percentPoints(get(item).total_return_pct)))
+                    ]);
+                    append($$anchor6, text_78);
+                  };
+                  if_block(node_18, ($$render) => {
+                    if (get(item), untrack(() => get(item).total_return_pct !== null && get(item).total_return_pct !== void 0)) $$render(consequent_16);
+                  });
+                }
+                reset(span_19);
+                template_effect(($0) => set_text(text_77, `${(get(item), untrack(() => get(item).commodity ?? "")) ?? ""} ${$0 ?? ""}`), [
+                  () => (get(item), untrack(() => gainText(get(item).total_gain)))
+                ]);
+                append($$anchor5, span_19);
+              });
+              reset(div_30);
+              append($$anchor4, div_30);
+            };
+            if_block(node_16, ($$render) => {
+              if (get(topGainers), untrack(() => get(topGainers).length > 0)) $$render(consequent_17);
+            });
+          }
+          var node_19 = sibling(node_16, 2);
+          {
+            var consequent_19 = ($$anchor4) => {
+              var div_31 = root_236();
+              var node_20 = sibling(child(div_31), 2);
+              each(node_20, 3, () => get(topDetractors), (item, index2) => item.commodity ?? index2, ($$anchor5, item) => {
+                var span_20 = root_2211();
+                var text_79 = child(span_20);
+                var node_21 = sibling(text_79);
+                {
+                  var consequent_18 = ($$anchor6) => {
+                    var text_80 = text();
+                    template_effect(($0) => set_text(text_80, `(${$0 ?? ""})`), [
+                      () => (get(item), untrack(() => percentPoints(get(item).total_return_pct)))
+                    ]);
+                    append($$anchor6, text_80);
+                  };
+                  if_block(node_21, ($$render) => {
+                    if (get(item), untrack(() => get(item).total_return_pct !== null && get(item).total_return_pct !== void 0)) $$render(consequent_18);
+                  });
+                }
+                reset(span_20);
+                template_effect(($0) => set_text(text_79, `${(get(item), untrack(() => get(item).commodity ?? "")) ?? ""} ${$0 ?? ""}`), [
+                  () => (get(item), untrack(() => gainText(get(item).total_gain)))
+                ]);
+                append($$anchor5, span_20);
+              });
+              reset(div_31);
+              append($$anchor4, div_31);
+            };
+            if_block(node_19, ($$render) => {
+              if (get(topDetractors), untrack(() => get(topDetractors).length > 0)) $$render(consequent_19);
+            });
+          }
+          reset(div_29);
+          append($$anchor3, div_29);
+        };
+        if_block(node_15, ($$render) => {
+          if (get(topGainers), get(topDetractors), untrack(() => get(topGainers).length > 0 || get(topDetractors).length > 0)) $$render(consequent_20);
+        });
+      }
+      var node_22 = sibling(node_15, 2);
+      {
+        var consequent_22 = ($$anchor3) => {
+          var figure = root_283();
+          var figcaption = child(figure);
+          var node_23 = child(figcaption);
+          {
+            var consequent_21 = ($$anchor4) => {
+              var fragment_10 = root_253();
+              next(2);
+              append($$anchor4, fragment_10);
+            };
+            var alternate_2 = ($$anchor4) => {
+              var span_21 = root_263();
+              append($$anchor4, span_21);
+            };
+            if_block(node_23, ($$render) => {
+              if (get(chartMode) === "value") $$render(consequent_21);
+              else $$render(alternate_2, -1);
+            });
+          }
+          reset(figcaption);
+          var div_32 = sibling(figcaption, 2);
+          var svg2 = child(div_32);
+          set_attribute2(svg2, "viewBox", "0 0 " + CHART_WIDTH + " " + CHART_HEIGHT);
+          var line_1 = child(svg2);
           set_attribute2(line_1, "x1", CHART_PAD_LEFT);
-          set_attribute2(line_1, "y1", CHART_PAD_TOP);
+          set_attribute2(line_1, "y1", CHART_HEIGHT - CHART_PAD_BOTTOM);
           set_attribute2(line_1, "x2", CHART_WIDTH - CHART_PAD_RIGHT);
-          set_attribute2(line_1, "y2", CHART_PAD_TOP);
-          var text_23 = sibling(line_1);
-          set_attribute2(text_23, "x", CHART_PAD_LEFT);
-          set_attribute2(text_23, "y", CHART_PAD_TOP - 4);
-          var text_24 = only_child(text_23, true);
-          var text_25 = sibling(text_23);
-          set_attribute2(text_25, "x", CHART_PAD_LEFT);
-          set_attribute2(text_25, "y", CHART_HEIGHT - CHART_PAD_BOTTOM + 16);
-          var text_26 = only_child(text_25, true);
-          var node_2 = sibling(text_25);
-          {
-            var consequent_2 = ($$anchor4) => {
-              var polyline_1 = root_520();
-              template_effect(() => set_attribute2(polyline_1, "points", (get(chart2), untrack(() => get(chart2).market))));
-              append($$anchor4, polyline_1);
-            };
-            if_block(node_2, ($$render) => {
-              if (get(chart2), untrack(() => get(chart2).market !== "")) $$render(consequent_2);
+          set_attribute2(line_1, "y2", CHART_HEIGHT - CHART_PAD_BOTTOM);
+          var line_2 = sibling(line_1);
+          set_attribute2(line_2, "x1", CHART_PAD_LEFT);
+          set_attribute2(line_2, "y1", CHART_PAD_TOP);
+          set_attribute2(line_2, "x2", CHART_WIDTH - CHART_PAD_RIGHT);
+          set_attribute2(line_2, "y2", CHART_PAD_TOP);
+          var text_81 = sibling(line_2);
+          set_attribute2(text_81, "x", CHART_PAD_LEFT);
+          set_attribute2(text_81, "y", CHART_PAD_TOP - 4);
+          var text_82 = only_child(text_81, true);
+          var text_83 = sibling(text_81);
+          set_attribute2(text_83, "x", CHART_PAD_LEFT);
+          set_attribute2(text_83, "y", CHART_HEIGHT - CHART_PAD_BOTTOM + 16);
+          var text_84 = only_child(text_83, true);
+          var node_24 = sibling(text_83);
+          each(node_24, 1, () => (get(chart2), untrack(() => get(chart2).lines)), (line) => line.cls, ($$anchor4, line) => {
+            var polyline_1 = root_273();
+            template_effect(() => {
+              set_class(
+                polyline_1,
+                0,
+                (get(line), untrack(() => "chart-line " + get(line).cls)),
+                "svelte-hdv5pa"
+              );
+              set_attribute2(polyline_1, "points", (get(line), untrack(() => get(line).points)));
             });
-          }
-          var node_3 = sibling(node_2);
-          {
-            var consequent_3 = ($$anchor4) => {
-              var polyline_2 = root_616();
-              template_effect(() => set_attribute2(polyline_2, "points", (get(chart2), untrack(() => get(chart2).cost))));
-              append($$anchor4, polyline_2);
-            };
-            if_block(node_3, ($$render) => {
-              if (get(chart2), untrack(() => get(chart2).cost !== "")) $$render(consequent_3);
-            });
-          }
+            append($$anchor4, polyline_1);
+          });
           reset(svg2);
-          reset(div_8);
-          var div_9 = sibling(div_8, 2);
-          var span_1 = child(div_9);
-          var text_27 = only_child(span_1, true);
-          var span_2 = sibling(span_1, 2);
-          var text_28 = only_child(span_2, true);
-          reset(div_9);
+          reset(div_32);
+          var div_33 = sibling(div_32, 2);
+          var span_22 = child(div_33);
+          var text_85 = only_child(span_22, true);
+          var span_23 = sibling(span_22, 2);
+          var text_86 = only_child(span_23, true);
+          reset(div_33);
           reset(figure);
           template_effect(() => {
-            set_text(text_24, (get(chart2), untrack(() => get(chart2).maxLabel)));
-            set_text(text_26, (get(chart2), untrack(() => get(chart2).minLabel)));
-            set_text(text_27, (get(chart2), untrack(() => get(chart2).start)));
-            set_text(text_28, (get(chart2), untrack(() => get(chart2).end)));
+            set_attribute2(svg2, "aria-label", get(chartMode) === "value" ? "Market value versus cost basis over time" : "TWRR net value over time");
+            set_text(text_82, (get(chart2), untrack(() => get(chart2).maxLabel)));
+            set_text(text_84, (get(chart2), untrack(() => get(chart2).minLabel)));
+            set_text(text_85, (get(chart2), untrack(() => get(chart2).start)));
+            set_text(text_86, (get(chart2), untrack(() => get(chart2).end)));
           });
-          append($$anchor3, fragment_1);
+          append($$anchor3, figure);
         };
-        if_block(node_1, ($$render) => {
-          if (get(chart2)) $$render(consequent_4);
+        if_block(node_22, ($$render) => {
+          if (get(chart2)) $$render(consequent_22);
         });
       }
       template_effect(
-        ($0, $1, $2, $3, $4, $5) => {
-          set_text(text_1, $0);
-          set_text(text_2, $1);
-          set_text(text_3, (get(summary), untrack(() => get(summary).currency ?? "")));
-          set_text(text_4, $2);
-          set_text(text_5, $3);
-          set_text(text_6, $4);
-          set_text(text_7, $5);
-          set_text(text_8, (get(summary), untrack(() => get(summary).positions_count ?? "")));
-          set_text(text_9, (get(summary), untrack(() => get(summary).missing_prices ?? "")));
+        ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => {
+          set_text(text_13, $0);
+          set_text(text_14, $1);
+          set_text(text_15, $2);
+          set_text(text_16, `Unrealized ${$3 ?? ""}`);
+          set_text(text_17, `Realized ${$4 ?? ""}`);
+          set_text(text_18, `Dividends ${$5 ?? ""}`);
+          set_text(text_19, $6);
+          set_text(text_20, $7);
+          set_text(text_21, $8);
+          set_text(text_22, $9);
+          set_text(text_23, `${(get(analytics), untrack(() => get(analytics).max_drawdown_peak_date || "\u2014")) ?? ""} \u2192 ${(get(analytics), untrack(() => get(analytics).max_drawdown_trough_date || "\u2014")) ?? ""}`);
+          set_text(text_24, `${(get(summary), get(positions), untrack(() => get(summary).positions_count ?? get(positions).length)) ?? ""} / ${(get(summary), untrack(() => get(summary).missing_prices ?? 0)) ?? ""}`);
+          set_text(text_35, (get(summary), untrack(() => get(summary).currency ?? "")));
+          set_text(text_36, $10);
+          set_text(text_37, $11);
+          set_text(text_38, $12);
+          set_text(text_39, $13);
+          set_text(text_40, (get(summary), untrack(() => get(summary).positions_count ?? "")));
+          set_text(text_41, (get(summary), untrack(() => get(summary).missing_prices ?? "")));
+          classes_2 = set_class(button_3, 1, "svelte-hdv5pa", null, classes_2, { active: get(chartMode) === "value" });
+          classes_3 = set_class(button_4, 1, "svelte-hdv5pa", null, classes_3, { active: get(chartMode) === "twrr" });
         },
         [
+          () => (get(analytics), get(summary), untrack(() => gainText(get(analytics).total_market_value) === "\u2014" ? numberDisplay(get(summary).total_market_value) : get(analytics).total_market_value)),
+          () => (get(analytics), get(summary), untrack(() => gainText(get(analytics).total_cost) === "\u2014" ? numberDisplay(get(summary).total_cost) : get(analytics).total_cost)),
+          () => (get(analytics), untrack(() => gainText(get(analytics).total_gain))),
+          () => (get(analytics), untrack(() => gainText(get(analytics).total_unrealized_gain))),
           () => (get(analytics), untrack(() => gainText(get(analytics).total_realized_gain))),
+          () => (get(analytics), untrack(() => gainText(get(analytics).total_dividends_income))),
+          () => (get(analytics), untrack(() => percentPoints(get(analytics).total_return_pct))),
           () => (get(analytics), untrack(() => percent(get(analytics).total_xirr))),
+          () => (get(analytics), untrack(() => percent(get(analytics).twrr))),
+          () => (get(analytics), untrack(() => percentPoints(get(analytics).max_drawdown_pct))),
           () => (get(summary), untrack(() => numberDisplay(get(summary).total_cost))),
           () => (get(summary), untrack(() => numberDisplay(get(summary).total_market_value))),
           () => (get(summary), untrack(() => numberDisplay(get(summary).unrealized_gain))),
           () => (get(summary), untrack(() => numberDisplay(get(summary).return_pct)))
         ]
       );
-      append($$anchor2, fragment);
+      delegated("click", button_3, () => set(chartMode, "value"));
+      delegated("click", button_4, () => set(chartMode, "twrr"));
+      append($$anchor2, fragment_4);
     };
-    if_block(node, ($$render) => {
-      if (get(error2)) $$render(consequent);
-      else if (get(loading) && !get(loaded)) $$render(consequent_1, 1);
-      else $$render(alternate, -1);
+    if_block(node_8, ($$render) => {
+      if (get(error2)) $$render(consequent_8);
+      else if (get(loading) && !get(loaded)) $$render(consequent_9, 1);
+      else $$render(alternate_3, -1);
     });
   }
   reset(section);
-  template_effect(() => button.disabled = get(loading));
+  template_effect(() => {
+    button.disabled = get(loading);
+    button_1.disabled = get(batchBusy) !== "";
+    button_2.disabled = get(batchBusy) !== "" || !get(stagedBatch);
+  });
+  delegated("change", input, loadPortfolio);
   bind_value(input, () => get(date2), ($$value) => set(date2, $$value));
+  delegated("change", input_1, loadPortfolio);
   bind_value(input_1, () => get(currency), ($$value) => set(currency, $$value));
+  delegated("change", input_2, loadPortfolio);
   bind_value(input_2, () => get(account), ($$value) => set(account, $$value));
+  delegated("change", input_3, loadPortfolio);
+  bind_checked(input_3, () => get(excludeCash), ($$value) => set(excludeCash, $$value));
+  delegated("change", input_4, loadPortfolio);
+  bind_checked(input_4, () => get(costFallback), ($$value) => set(costFallback, $$value));
+  delegated("change", input_5, loadPortfolio);
+  bind_value(input_5, () => get(targets), ($$value) => set(targets, $$value));
   delegated("click", button, loadPortfolio);
+  delegated("click", button_1, refreshPricesPreview);
+  delegated("click", button_2, commitPrices);
   append($$anchor, section);
   pop();
 }
-delegate(["click"]);
+delegate(["change", "click", "keydown"]);
 
 // src/fava/components/ReportOutlet.svelte
 var root40 = from_html(`<section class="state-panel" role="status" aria-live="polite">Loading report\u2026</section>`);
 var root_151 = from_html(`<section class="state-panel error-panel" role="alert"> </section>`);
-var root_236 = from_html(`<section class="route-placeholder"><p class="headerline"><strong>Fava-aligned shell</strong></p> <h2> </h2> <p>This route is staged until its OrangeCount adapter contract is implemented.</p></section>`);
+var root_237 = from_html(`<section class="route-placeholder"><p class="headerline"><strong>Fava-aligned shell</strong></p> <h2> </h2> <p>This route is staged until its OrangeCount adapter contract is implemented.</p></section>`);
 function ReportOutlet($$anchor, $$props) {
   push($$props, false);
   const requestKey = mutable_source();
@@ -50852,7 +51650,7 @@ function ReportOutlet($$anchor, $$props) {
       }
     };
     var alternate = ($$anchor2) => {
-      var section_2 = root_236();
+      var section_2 = root_237();
       var h2 = sibling(child(section_2), 2);
       var text_1 = only_child(h2, true);
       next(2);
@@ -50890,8 +51688,8 @@ function ReportOutlet($$anchor, $$props) {
 
 // src/fava/components/Sidebar.svelte
 var root41 = from_html(`<div class="overlay svelte-1kxucrp" aria-hidden="true"></div>`);
-var root_156 = from_html(`<li class="navigation-heading svelte-1kxucrp" aria-hidden="true"> </li>`);
-var root_237 = from_html(`<a href="#export" class="secondary svelte-1kxucrp">&#11015;</a>`);
+var root_157 = from_html(`<li class="navigation-heading svelte-1kxucrp" aria-hidden="true"> </li>`);
+var root_238 = from_html(`<a href="#export" class="secondary svelte-1kxucrp">&#11015;</a>`);
 var root_328 = from_html(`<li class="svelte-1kxucrp"><a class="svelte-1kxucrp"> </a></li>`);
 var root_425 = from_html(`<ul class="submenu svelte-1kxucrp"></ul>`);
 var root_521 = from_html(`<li class="svelte-1kxucrp"><a> </a> <!> <!></li>`);
@@ -51033,7 +51831,7 @@ function Sidebar($$anchor, $$props) {
     var node_1 = child(ul);
     {
       var consequent_1 = ($$anchor3) => {
-        var li = root_156();
+        var li = root_157();
         var text2 = only_child(li, true);
         template_effect(() => set_text(text2, heading2()));
         append($$anchor3, li);
@@ -51056,7 +51854,7 @@ function Sidebar($$anchor, $$props) {
           var node_4 = sibling(a_1, 2);
           {
             var consequent_2 = ($$anchor5) => {
-              var a_2 = root_237();
+              var a_2 = root_238();
               template_effect(
                 ($0, $1) => {
                   set_attribute2(a_2, "title", $0);
@@ -51231,8 +52029,8 @@ delegate(["click"]);
 
 // src/fava/modals/QuickEntryPanel.svelte
 var root42 = from_html(`<p class="error" role="alert"> </p>`);
-var root_157 = from_html(`<button type="button" class="undo-btn svelte-1q3rco"> </button>`);
-var root_238 = from_html(`<span class="duplicate-badge svelte-1q3rco">\u26A0</span>`);
+var root_158 = from_html(`<button type="button" class="undo-btn svelte-1q3rco"> </button>`);
+var root_239 = from_html(`<span class="duplicate-badge svelte-1q3rco">\u26A0</span>`);
 var root_329 = from_html(`<li> </li>`);
 var root_426 = from_html(`<ul class="line-errors svelte-1q3rco"></ul>`);
 var root_522 = from_html(`<pre class="line-preview svelte-1q3rco"> </pre>`);
@@ -51360,7 +52158,7 @@ function QuickEntryPanel($$anchor, $$props) {
   var node_1 = sibling(label_1, 2);
   {
     var consequent_1 = ($$anchor2) => {
-      var button = root_157();
+      var button = root_158();
       var text_4 = only_child(button, true);
       template_effect(
         ($0) => {
@@ -51408,7 +52206,7 @@ function QuickEntryPanel($$anchor, $$props) {
         var node_4 = sibling(code, 2);
         {
           var consequent_2 = ($$anchor4) => {
-            var span_4 = root_238();
+            var span_4 = root_239();
             template_effect(($0) => set_attribute2(span_4, "title", $0), [
               () => (get(t4), untrack(() => get(t4)("quickEntryDuplicate")))
             ]);
@@ -51498,8 +52296,8 @@ function QuickEntryPanel($$anchor, $$props) {
 
 // src/fava/modals/AddEntryModal.svelte
 var root43 = from_html(`<p class="error svelte-15qf565" role="alert"> </p>`);
-var root_158 = from_html(`<tr><td class="svelte-15qf565"><input type="text" placeholder="Assets:Cash" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="10.00" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="USD" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><button type="button" class="remove svelte-15qf565" aria-label="Remove posting">\xD7</button></td></tr>`);
-var root_239 = from_html(`<div class="row svelte-15qf565"><div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <select class="svelte-15qf565"><option>*</option><option>!</option></select></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <!></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" autocomplete="off" class="svelte-15qf565"/></div></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="tag1 tag2" autocomplete="off" class="svelte-15qf565"/></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="link1 link2" autocomplete="off" class="svelte-15qf565"/></div></div> <table class="postings svelte-15qf565"><thead><tr><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"></th></tr></thead><tbody></tbody></table> <button type="button" class="add-posting svelte-15qf565"> </button>`, 1);
+var root_159 = from_html(`<tr><td class="svelte-15qf565"><input type="text" placeholder="Assets:Cash" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="10.00" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><input type="text" placeholder="USD" autocomplete="off" class="svelte-15qf565"/></td><td class="svelte-15qf565"><button type="button" class="remove svelte-15qf565" aria-label="Remove posting">\xD7</button></td></tr>`);
+var root_240 = from_html(`<div class="row svelte-15qf565"><div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <select class="svelte-15qf565"><option>*</option><option>!</option></select></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <!></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" autocomplete="off" class="svelte-15qf565"/></div></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="tag1 tag2" autocomplete="off" class="svelte-15qf565"/></div> <div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="link1 link2" autocomplete="off" class="svelte-15qf565"/></div></div> <table class="postings svelte-15qf565"><thead><tr><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"> </th><th class="svelte-15qf565"></th></tr></thead><tbody></tbody></table> <button type="button" class="add-posting svelte-15qf565"> </button>`, 1);
 var root_330 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="row svelte-15qf565"><div class="field grow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="100.00" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field narrow svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="USD" required="" autocomplete="off" class="svelte-15qf565"/></div></div>`, 1);
 var root_427 = from_html(`<div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" placeholder="Assets:Cash" required="" autocomplete="off" class="svelte-15qf565"/></div> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="text" required="" autocomplete="off" class="svelte-15qf565"/></div>`, 1);
 var root_523 = from_html(`<div class="add-backdrop svelte-15qf565" role="presentation"><form class="add-modal svelte-15qf565" role="dialog" aria-modal="true"><h3 class="svelte-15qf565"> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button> <button type="button"> </button></h3> <!> <div class="field svelte-15qf565"><span class="svelte-15qf565"> </span> <input type="date" required="" class="svelte-15qf565"/></div> <!> <!> <div class="actions svelte-15qf565"><span class="spacer svelte-15qf565"></span> <label class="continue svelte-15qf565"><input type="checkbox"/> <span> </span></label> <button type="submit" class="svelte-15qf565"> </button></div></form></div>`);
@@ -51695,7 +52493,7 @@ function AddEntryModal($$anchor, $$props) {
       var node_2 = sibling(div_1, 2);
       {
         var consequent_1 = ($$anchor3) => {
-          var fragment_1 = root_239();
+          var fragment_1 = root_240();
           var div_2 = first_child(fragment_1);
           var div_3 = child(div_2);
           var span_1 = child(div_3);
@@ -51763,7 +52561,7 @@ function AddEntryModal($$anchor, $$props) {
           reset(thead);
           var tbody = sibling(thead);
           each(tbody, 5, () => get(postings), index, ($$anchor4, posting, index2) => {
-            var tr_1 = root_158();
+            var tr_1 = root_159();
             var td = child(tr_1);
             var input_4 = child(td);
             remove_input_defaults(input_4);
@@ -51975,8 +52773,8 @@ function AddEntryModal($$anchor, $$props) {
 
 // src/fava/modals/ContextModal.svelte
 var root44 = from_html(`<p class="error svelte-1b7vw3j" role="alert"> </p>`);
-var root_159 = from_html(`<a class="svelte-1b7vw3j"> </a>`);
-var root_240 = from_html(`<span class="span svelte-1b7vw3j"> </span>`);
+var root_160 = from_html(`<a class="svelte-1b7vw3j"> </a>`);
+var root_241 = from_html(`<span class="span svelte-1b7vw3j"> </span>`);
 var root_331 = from_html(`<dd class="svelte-1b7vw3j"> </dd>`);
 var root_428 = from_html(`<dt class="svelte-1b7vw3j">Balances before</dt> <!>`, 1);
 var root_524 = from_html(`<dt class="svelte-1b7vw3j">Balances after</dt> <!>`, 1);
@@ -52074,7 +52872,7 @@ function ContextModal($$anchor, $$props) {
           var node_2 = child(p_1);
           {
             var consequent_1 = ($$anchor4) => {
-              var a = root_159();
+              var a = root_160();
               var text_2 = only_child(a, true);
               template_effect(
                 ($0) => {
@@ -52094,7 +52892,7 @@ function ContextModal($$anchor, $$props) {
           var node_3 = sibling(node_2, 2);
           {
             var consequent_2 = ($$anchor4) => {
-              var span = root_240();
+              var span = root_241();
               var text_3 = only_child(span, true);
               template_effect(() => set_text(text_3, (get(context), untrack(() => get(context).entry.span))));
               append($$anchor4, span);
@@ -52258,8 +53056,8 @@ function ContextModal($$anchor, $$props) {
 }
 
 // src/fava/modals/DocumentUploadModal.svelte
-var root_160 = from_html(`<p class="error svelte-s2d9cw" role="alert"> </p>`);
-var root_241 = from_html(`<input class="file svelte-s2d9cw" type="text"/>`);
+var root_161 = from_html(`<p class="error svelte-s2d9cw" role="alert"> </p>`);
+var root_244 = from_html(`<input class="file svelte-s2d9cw" type="text"/>`);
 var root_332 = from_html(`<option> </option>`);
 var root_429 = from_html(`<div class="field svelte-s2d9cw"><span class="svelte-s2d9cw"> </span> <select class="svelte-s2d9cw"></select></div>`);
 var root_525 = from_html(`<p class="hint svelte-s2d9cw"> </p>`);
@@ -52391,7 +53189,7 @@ function DocumentUploadModal($$anchor, $$props) {
       var node_1 = sibling(h3, 2);
       {
         var consequent = ($$anchor3) => {
-          var p = root_160();
+          var p = root_161();
           var text_1 = only_child(p, true);
           template_effect(() => set_text(text_1, get(error2)));
           append($$anchor3, p);
@@ -52411,7 +53209,7 @@ function DocumentUploadModal($$anchor, $$props) {
           var fragment_1 = comment();
           var node_3 = first_child(fragment_1);
           each(node_3, 1, () => (get(files), untrack(() => Array.from(get(files)))), index, ($$anchor4, file, index2) => {
-            var input_1 = root_241();
+            var input_1 = root_244();
             remove_input_defaults(input_1);
             template_effect(($0) => set_value(input_1, $0), [
               () => (get(file), index2, untrack(() => getName(get(file), index2)))
@@ -52694,7 +53492,7 @@ function createShellStore(initial) {
 
 // src/fava/App.svelte
 var root46 = from_html(`<meta name="description" content="OrangeCount local ledger interface"/>`);
-var root_161 = from_html(`<!> <!> <article id="main-content" tabindex="-1"><!></article> <!> <!> <!> <!>`, 1);
+var root_167 = from_html(`<!> <!> <article id="main-content" tabindex="-1"><!></article> <!> <!> <!> <!>`, 1);
 function App($$anchor, $$props) {
   push($$props, false);
   const $shell = () => store_get(shell, "$shell", $$stores);
@@ -52849,7 +53647,7 @@ function App($$anchor, $$props) {
   });
   legacy_pre_effect_reset();
   init2();
-  var fragment = root_161();
+  var fragment = root_167();
   head("13vhqf7", ($$anchor2) => {
     var meta2 = root46();
     deferred_template_effect(() => {

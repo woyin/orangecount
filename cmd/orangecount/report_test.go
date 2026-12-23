@@ -49,7 +49,7 @@ func TestRunReportAllCoreReportsEndToEnd(t *testing.T) {
 			}
 			wantTables := 1
 			if id == "portfolio" {
-				wantTables = 2
+				wantTables = 3
 			}
 			if doc.ID != id || len(doc.Tables) != wantTables {
 				t.Fatalf("report=%+v", doc)
@@ -201,6 +201,75 @@ func TestRunReportParametersAndFilters(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "account,currency,balance,opened") {
 		t.Fatalf("swapped args csv=%q", stdout.String())
+	}
+}
+
+func TestRunReportPortfolioInvestmentFlags(t *testing.T) {
+	entry := writeLedger(t, cliReportFixture)
+	runPortfolio := func(t *testing.T, args ...string) report.Report {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		full := append([]string{"report"}, args...)
+		full = append(full, entry, "portfolio")
+		if code := run(full, &stdout, &stderr); code != 0 {
+			t.Fatalf("args=%v code=%d stderr=%q", args, code, stderr.String())
+		}
+		var doc report.Report
+		if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
+			t.Fatalf("json=%q err=%v", stdout.String(), err)
+		}
+		if err := doc.Validate(); err != nil {
+			t.Fatalf("invalid report IR: %v", err)
+		}
+		return doc
+	}
+
+	base := runPortfolio(t)
+	if got := len(base.Tables[0].Rows); got != 2 {
+		t.Fatalf("baseline positions rows=%d want 2", got)
+	}
+
+	excluded := runPortfolio(t, "--exclude-cash")
+	if got := len(excluded.Tables[0].Rows); got != 1 {
+		t.Fatalf("--exclude-cash positions rows=%d want 1: %+v", got, excluded.Tables[0].Rows)
+	}
+	if excluded.Tables[0].Rows[0][0] != "SH" {
+		t.Fatalf("--exclude-cash kept non-cash row only, got %+v", excluded.Tables[0].Rows[0])
+	}
+
+	costFallback := runPortfolio(t, "--param", "date=2000-01-03", "--fallback", "cost")
+	foundFallback := false
+	for _, row := range costFallback.Tables[0].Rows {
+		if row[0] == "SH" {
+			foundFallback = true
+			if row[6] != "20" {
+				t.Fatalf("--fallback cost SH market_value=%v want 20", row[6])
+			}
+		}
+	}
+	if !foundFallback {
+		t.Fatalf("--fallback cost missing SH row: %+v", costFallback.Tables[0].Rows)
+	}
+
+	targeted := runPortfolio(t, "--targets", "Other=40,Cash=30")
+	classes := targeted.Tables[2]
+	hasTarget := false
+	for _, row := range classes.Rows {
+		if len(row) > 7 && row[7] != nil {
+			hasTarget = true
+		}
+	}
+	if !hasTarget {
+		t.Fatalf("--targets did not populate target_pct: %+v", classes.Rows)
+	}
+
+	// Positional args after flags must stay compatible with existing parsing.
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"report", "--exclude-cash", "--fallback", "cost", "--targets", "Other=40,Cash=30", entry, "portfolio"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("combined flags code=%d stderr=%q", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr=%q", stderr.String())
 	}
 }
 
