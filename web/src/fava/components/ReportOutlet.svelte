@@ -133,17 +133,17 @@
 {:else if route === "planning"}
   <PlanningReport {adapter} {locale} />
 {:else if route === "prices"}
-  <PricesReport />
+  <PricesReport {locale} />
 {:else if route === "portfolio"}
-  <PortfolioReport />
+  <PortfolioReport {locale} />
 {:else if route === "dashboard"}
-  <DashboardReport />
+  <DashboardReport {locale} />
 {:else if route === "budget"}
-  <BudgetReport {adapter} />
+  <BudgetReport {adapter} {locale} />
 {:else if route === "reconcile"}
-  <ReconcileReport />
+  <ReconcileReport {locale} />
 {:else if route === "quick-entry"}
-  <QuickEntryReport />
+  <QuickEntryReport {locale} />
 {:else if report}
  <TreeReport {report} {locale} {operatingCurrencies} {renderCommas} {conversion} {interval} {onConversion} {onInterval} singleColumn={route === "trial_balance"} />
 {:else if journal}

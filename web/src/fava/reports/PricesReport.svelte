@@ -2,6 +2,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  export let locale = "en";
+
+  $: isZh = locale === "zh-CN";
+
+  function L(zh: string, en: string): string {
+    return locale === "zh-CN" ? zh : en;
+  }
+
   interface CommodityStatus {
     commodity: string;
     quote_currency?: string;
@@ -112,9 +120,34 @@
   let batchMessage = "";
   let batchBusy = "";
   let batchPreview: StagedBatchPreview | null = null;
+  let dark = false;
 
   function today(): string {
     return new Date().toISOString().slice(0, 10);
+  }
+
+  function detectDark(): boolean {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === "dark") return true;
+    if (explicit === "light") return false;
+    return Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  }
+
+  function statusClass(value: string): string {
+    const key = value.trim().toLowerCase();
+    if (key === "fresh" || key === "ok" || key === "current") return "status-pill status-fresh";
+    if (key === "stale" || key === "old" || key === "aging") return "status-pill status-stale";
+    if (key === "missing" || key === "absent" || key === "none") return "status-pill status-missing";
+    return "status-pill status-unknown";
+  }
+
+  function statusLabel(value: string): string {
+    const key = value.trim().toLowerCase();
+    if (!isZh) return value;
+    if (key === "fresh" || key === "ok" || key === "current") return "新鲜";
+    if (key === "stale" || key === "old" || key === "aging") return "过期";
+    if (key === "missing" || key === "absent" || key === "none") return "缺失";
+    return value;
   }
 
   async function readPayload<T>(response: Response): Promise<T> {
@@ -124,14 +157,14 @@
       try {
         payload = JSON.parse(raw);
       } catch {
-        if (!response.ok) throw new Error(`Request failed (${response.status})`);
-        throw new Error("Expected a JSON response");
+        if (!response.ok) throw new Error(L(`请求失败（${response.status}）`, `Request failed (${response.status})`));
+        throw new Error(L("应为 JSON 响应", "Expected a JSON response"));
       }
     }
     if (!response.ok) {
       const message = payload && typeof payload === "object" && "error" in payload && typeof (payload as { error?: unknown }).error === "string"
         ? (payload as { error: string }).error
-        : `Request failed (${response.status}${response.statusText ? " " + response.statusText : ""})`;
+        : L(`请求失败（${response.status}${response.statusText ? " " + response.statusText : ""}）`, `Request failed (${response.status}${response.statusText ? " " + response.statusText : ""})`);
       throw new Error(message);
     }
     return payload as T;
@@ -147,10 +180,10 @@
         ? await fetch(`/api/v1/prices/status?date=${encodeURIComponent(trimmed)}`, init)
         : await fetch("/api/v1/prices/status", init);
       const payload = await readPayload<PriceStatusResponse>(response);
-      if (!Array.isArray(payload.items)) throw new Error("Invalid price status response");
+      if (!Array.isArray(payload.items)) throw new Error(L("价格状态响应无效", "Invalid price status response"));
       status = payload;
     } catch (e) {
-      error = e instanceof Error ? e.message : "Price status could not load";
+      error = e instanceof Error ? e.message : L("无法加载价格状态", "Price status could not load");
     } finally {
       loading = false;
     }
@@ -176,9 +209,9 @@
         try {
           parsed = JSON.parse(raw);
         } catch {
-          throw new Error("Manual quotes must be a JSON array");
+          throw new Error(L("手动报价必须是 JSON 数组", "Manual quotes must be a JSON array"));
         }
-        if (!Array.isArray(parsed)) throw new Error("Manual quotes must be a JSON array");
+        if (!Array.isArray(parsed)) throw new Error(L("手动报价必须是 JSON 数组", "Manual quotes must be a JSON array"));
         spec.quotes = parsed;
       }
     }
@@ -199,11 +232,11 @@
       const payload = await readPayload<FetchResponse>(response);
       const fetched = payload.quote;
       actionMessage = fetched && fetched.rate
-        ? `Fetched 1 ${fetched.base ?? base} = ${fetched.rate} ${fetched.quote ?? quote}`
-        : "Price fetched";
+        ? L(`已获取 1 ${fetched.base ?? base} = ${fetched.rate} ${fetched.quote ?? quote}`, `Fetched 1 ${fetched.base ?? base} = ${fetched.rate} ${fetched.quote ?? quote}`)
+        : L("价格已获取", "Price fetched");
       await loadStatus();
     } catch (e) {
-      actionError = e instanceof Error ? e.message : "Price fetch failed";
+      actionError = e instanceof Error ? e.message : L("价格获取失败", "Price fetch failed");
     } finally {
       busy = "";
     }
@@ -226,16 +259,16 @@
       const result = await readPayload<PreviewResponse>(response);
       const previewID = result.preview_id || result.token || "";
       const snapshotID = result.snapshot_id || status?.snapshot_id || "";
-      if (!previewID || !snapshotID) throw new Error("Preview response is missing preview_id or snapshot_id");
+      if (!previewID || !snapshotID) throw new Error(L("预览响应缺少 preview_id 或 snapshot_id", "Preview response is missing preview_id or snapshot_id"));
       stagedPreview = {
         preview_id: previewID,
         snapshot_id: snapshotID,
         directive: result.directive || "",
       };
-      actionMessage = "Preview ready. Review the directive before committing.";
+      actionMessage = L("预览已就绪，请在提交前检查指令。", "Preview ready. Review the directive before committing.");
       await loadStatus();
     } catch (e) {
-      actionError = e instanceof Error ? e.message : "Price preview failed";
+      actionError = e instanceof Error ? e.message : L("价格预览失败", "Price preview failed");
     } finally {
       busy = "";
     }
@@ -244,7 +277,7 @@
   async function commitPrice(): Promise<void> {
     if (busy) return;
     if (!stagedPreview) {
-      actionError = "Preview a price before committing";
+      actionError = L("请先预览价格再提交", "Preview a price before committing");
       return;
     }
     busy = "commit";
@@ -260,12 +293,12 @@
         }),
       });
       const result = await readPayload<CommitResponse>(response);
-      if (!result.published) throw new Error("Price could not be committed");
+      if (!result.published) throw new Error(L("无法提交价格", "Price could not be committed"));
       stagedPreview = null;
-      actionMessage = "Price committed";
+      actionMessage = L("价格已提交", "Price committed");
       await loadStatus();
     } catch (e) {
-      actionError = e instanceof Error ? e.message : "Price commit failed";
+      actionError = e instanceof Error ? e.message : L("价格提交失败", "Price commit failed");
     } finally {
       busy = "";
     }
@@ -320,7 +353,7 @@
       const result = await readPayload<BatchPreviewResponse>(response);
       const previewID = result.preview_id || result.token || "";
       const snapshotID = result.snapshot_id || status?.snapshot_id || "";
-      if (!previewID || !snapshotID) throw new Error("Batch preview response is missing preview_id or snapshot_id");
+      if (!previewID || !snapshotID) throw new Error(L("批量预览响应缺少 preview_id 或 snapshot_id", "Batch preview response is missing preview_id or snapshot_id"));
       batchPreview = {
         preview_id: previewID,
         snapshot_id: snapshotID,
@@ -330,9 +363,9 @@
         skipped: summarizeEntries(result.skipped),
         failed: summarizeEntries(result.failed),
       };
-      batchMessage = "Batch preview ready. Review the directive before committing.";
+      batchMessage = L("批量预览已就绪，请在提交前检查指令。", "Batch preview ready. Review the directive before committing.");
     } catch (e) {
-      batchError = e instanceof Error ? e.message : "Batch preview failed";
+      batchError = e instanceof Error ? e.message : L("批量预览失败", "Batch preview failed");
     } finally {
       batchBusy = "";
     }
@@ -341,7 +374,7 @@
   async function commitBatchUpdate(): Promise<void> {
     if (batchBusy) return;
     if (!batchPreview) {
-      batchError = "Preview a batch update before committing";
+      batchError = L("请先预览批量更新再提交", "Preview a batch update before committing");
       return;
     }
     batchBusy = "commit";
@@ -357,54 +390,73 @@
         }),
       });
       const result = await readPayload<BatchCommitResponse>(response);
-      if (result.published === false) throw new Error("Batch update could not be committed");
+      if (result.published === false) throw new Error(L("无法提交批量更新", "Batch update could not be committed"));
       const backupPath = result.backup_path || result.backup || "";
       batchPreview = null;
-      batchMessage = backupPath ? `Batch update committed. Backup: ${backupPath}` : "Batch update committed";
+      batchMessage = backupPath
+        ? L(`批量更新已提交。备份：${backupPath}`, `Batch update committed. Backup: ${backupPath}`)
+        : L("批量更新已提交", "Batch update committed");
       await loadStatus();
     } catch (e) {
-      batchError = e instanceof Error ? e.message : "Batch commit failed";
+      batchError = e instanceof Error ? e.message : L("批量提交失败", "Batch commit failed");
     } finally {
       batchBusy = "";
     }
   }
 
   onMount(() => {
+    dark = detectDark();
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+    const onMedia = () => {
+      dark = detectDark();
+    };
+    media?.addEventListener("change", onMedia);
+    const observer = new MutationObserver(() => {
+      dark = detectDark();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "data-theme", "style"],
+    });
     void loadStatus();
+    return () => {
+      media?.removeEventListener("change", onMedia);
+      observer.disconnect();
+    };
   });
 </script>
 
-<section class="prices-report">
+<section class="prices-report" class:dark>
   <div class="headerline">
-    <h2>Prices</h2>
+    <h2>{isZh ? "价格" : "Prices"}</h2>
     <label>
-      Date
+      {isZh ? "日期" : "Date"}
       <input type="date" bind:value={date} onchange={loadStatus} />
     </label>
-    <button type="button" onclick={loadStatus} disabled={loading}>Refresh</button>
+    <button type="button" onclick={loadStatus} disabled={loading}>{isZh ? "刷新" : "Refresh"}</button>
   </div>
 
   {#if error}
     <section class="state-panel error-panel" role="alert">{error}</section>
   {:else if loading && !status}
-    <section class="state-panel" role="status" aria-live="polite">Loading…</section>
+    <section class="state-panel" role="status" aria-live="polite">{isZh ? "加载中…" : "Loading…"}</section>
   {:else}
     {#if status}
       <p class="muted">
-        As of {status.date || date || today()}{#if status.default_quote} · Quote {status.default_quote}{/if}{#if status.snapshot_id} · Snapshot {status.snapshot_id}{/if}
+        {isZh ? "截至" : "As of"} {status.date || date || today()}{#if status.default_quote} · {isZh ? "报价" : "Quote"} {status.default_quote}{/if}{#if status.snapshot_id} · {isZh ? "快照" : "Snapshot"} {status.snapshot_id}{/if}
       </p>
     {/if}
     <div class="table-scroll">
       <table class="report-table prices-status-table">
         <thead>
           <tr>
-            <th scope="col">Commodity</th>
-            <th scope="col">Quote</th>
-            <th scope="col">Source</th>
-            <th scope="col" class="num">Last Price</th>
-            <th scope="col">Last Date</th>
-            <th scope="col" class="num">Age</th>
-            <th scope="col">Status</th>
+            <th scope="col">{isZh ? "商品" : "Commodity"}</th>
+            <th scope="col">{isZh ? "报价" : "Quote"}</th>
+            <th scope="col">{isZh ? "来源" : "Source"}</th>
+            <th scope="col" class="num">{isZh ? "最新价格" : "Last Price"}</th>
+            <th scope="col">{isZh ? "最新日期" : "Last Date"}</th>
+            <th scope="col" class="num">{isZh ? "天数" : "Age"}</th>
+            <th scope="col">{isZh ? "状态" : "Status"}</th>
           </tr>
         </thead>
         <tbody>
@@ -416,20 +468,20 @@
               <td class="num">{item.last_price ?? ""}</td>
               <td>{item.last_date ?? ""}</td>
               <td class="num">{item.age_days ?? ""}</td>
-              <td>{item.status}</td>
+              <td><span class={statusClass(item.status)}>{statusLabel(item.status)}</span></td>
             </tr>
           {:else}
-            <tr><td colspan="7">No price status rows.</td></tr>
+            <tr><td colspan="7">{isZh ? "暂无价格状态记录。" : "No price status rows."}</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
 
-    <h3>Fetch / Preview / Commit</h3>
+    <h3>{isZh ? "获取 / 预览 / 提交" : "Fetch / Preview / Commit"}</h3>
     <div class="state-panel price-form">
       <div class="form-row">
         <label>
-          Source
+          {isZh ? "来源" : "Source"}
           <select bind:value={source}>
             <option value="manual">manual</option>
             <option value="fixed">fixed</option>
@@ -441,71 +493,71 @@
             <option value="yahoo">yahoo</option>
           </select>
         </label>
-        <label>Base <input type="text" bind:value={base} placeholder="EUR" /></label>
-        <label>Quote <input type="text" bind:value={quote} placeholder="USD" /></label>
-        <label>Target <input type="text" bind:value={target} placeholder="main.bean" /></label>
+        <label>{isZh ? "基础货币" : "Base"} <input type="text" bind:value={base} placeholder="EUR" /></label>
+        <label>{isZh ? "报价货币" : "Quote"} <input type="text" bind:value={quote} placeholder="USD" /></label>
+        <label>{isZh ? "目标文件" : "Target"} <input type="text" bind:value={target} placeholder="main.bean" /></label>
       </div>
 
       {#if source === "fixed"}
         <div class="form-row">
-          <label>Rate <input type="text" inputmode="decimal" bind:value={rate} placeholder="1.10" /></label>
+          <label>{isZh ? "汇率" : "Rate"} <input type="text" inputmode="decimal" bind:value={rate} placeholder="1.10" /></label>
         </div>
       {:else if source === "csv"}
         <div class="form-row">
           <label class="wide">
-            CSV
+            {isZh ? "CSV 数据" : "CSV"}
             <textarea rows="3" bind:value={csv} placeholder="date,base,quote,rate"></textarea>
           </label>
         </div>
       {:else if source === "manual"}
         <div class="form-row">
           <label class="wide">
-            Quotes (JSON)
-            <textarea rows="3" bind:value={manualQuotes} placeholder="JSON array of quotes"></textarea>
+            {isZh ? "报价（JSON）" : "Quotes (JSON)"}
+            <textarea rows="3" bind:value={manualQuotes} placeholder={isZh ? "报价 JSON 数组" : "JSON array of quotes"}></textarea>
           </label>
         </div>
       {:else if source === "yahoo"}
         <div class="form-row">
-          <label>Symbol <input type="text" bind:value={symbol} /></label>
+          <label>{isZh ? "代码" : "Symbol"} <input type="text" bind:value={symbol} /></label>
         </div>
       {:else if source === "sge"}
         <div class="form-row">
-          <label>Product <input type="text" bind:value={product} /></label>
+          <label>{isZh ? "产品" : "Product"} <input type="text" bind:value={product} /></label>
         </div>
       {/if}
 
       <div class="form-actions">
-        <button type="button" onclick={fetchPrice} disabled={busy !== ""}>Fetch</button>
-        <button type="button" onclick={previewPrice} disabled={busy !== ""}>Preview</button>
-        <button type="button" onclick={commitPrice} disabled={busy !== "" || !stagedPreview}>Commit</button>
+        <button type="button" onclick={fetchPrice} disabled={busy !== ""}>{isZh ? "获取" : "Fetch"}</button>
+        <button type="button" onclick={previewPrice} disabled={busy !== ""}>{isZh ? "预览" : "Preview"}</button>
+        <button type="button" onclick={commitPrice} disabled={busy !== "" || !stagedPreview}>{isZh ? "提交" : "Commit"}</button>
       </div>
 
       {#if actionError}<p class="error-panel" role="alert">{actionError}</p>{/if}
       {#if actionMessage}<p class="muted" role="status">{actionMessage}</p>{/if}
       {#if stagedPreview}
         <div class="preview-panel">
-          <p><strong>Preview</strong> {stagedPreview.preview_id}</p>
+          <p><strong>{isZh ? "预览" : "Preview"}</strong> {stagedPreview.preview_id}</p>
           {#if stagedPreview.directive}<pre>{stagedPreview.directive}</pre>{/if}
         </div>
       {/if}
     </div>
 
-    <h3>Batch Update (Preview -&gt; Commit)</h3>
+    <h3>{isZh ? "批量更新（预览 -&gt; 提交）" : "Batch Update (Preview -&gt; Commit)"}</h3>
     <div class="state-panel price-form">
       <div class="form-row">
         <label>
-          Batch date
+          {isZh ? "批量日期" : "Batch date"}
           <input type="date" bind:value={batchDate} />
         </label>
       </div>
 
       <div class="form-actions">
-        <button type="button" onclick={previewBatchUpdate} disabled={batchBusy !== ""}>Preview Batch Update</button>
+        <button type="button" onclick={previewBatchUpdate} disabled={batchBusy !== ""}>{isZh ? "预览批量更新" : "Preview Batch Update"}</button>
         <button
           type="button"
           onclick={commitBatchUpdate}
           disabled={batchBusy !== "" || !batchPreview || batchPreview.count <= 0}
-        >Commit Batch Update</button>
+        >{isZh ? "提交批量更新" : "Commit Batch Update"}</button>
       </div>
 
       {#if batchError}<p class="error-panel" role="alert">{batchError}</p>{/if}
@@ -513,16 +565,16 @@
       {#if batchPreview}
         <div class="preview-panel">
           <p>
-            <strong>Batch preview</strong> {batchPreview.preview_id}
-            {#if batchPreview.target} · Target {batchPreview.target}{/if}
-            · Count {batchPreview.count}
+            <strong>{isZh ? "批量预览" : "Batch preview"}</strong> {batchPreview.preview_id}
+            {#if batchPreview.target} · {isZh ? "目标" : "Target"} {batchPreview.target}{/if}
+            · {isZh ? "数量" : "Count"} {batchPreview.count}
           </p>
           {#if batchPreview.directive}<pre>{batchPreview.directive}</pre>{/if}
           {#if batchPreview.skipped}
-            <p class="muted">Skipped: {batchPreview.skipped}</p>
+            <p class="muted">{isZh ? "已跳过" : "Skipped"}：{batchPreview.skipped}</p>
           {/if}
           {#if batchPreview.failed}
-            <p class="muted">Failed: {batchPreview.failed}</p>
+            <p class="muted">{isZh ? "失败" : "Failed"}：{batchPreview.failed}</p>
           {/if}
         </div>
       {/if}
@@ -585,5 +637,59 @@
     overflow-x: auto;
     padding: 0.5rem;
     border: 1px solid var(--border);
+  }
+
+  .status-pill {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.85em;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .status-pill.status-fresh {
+    background: rgba(16, 185, 129, 0.16);
+    color: #047857;
+  }
+
+  .status-pill.status-stale {
+    background: rgba(245, 158, 11, 0.18);
+    color: #b45309;
+  }
+
+  .status-pill.status-missing {
+    background: rgba(239, 68, 68, 0.16);
+    color: #b91c1c;
+  }
+
+  .status-pill.status-unknown {
+    background: rgba(100, 116, 139, 0.16);
+    color: #475569;
+  }
+
+  .prices-report.dark .status-pill.status-fresh {
+    background: rgba(16, 185, 129, 0.24);
+    color: #6ee7b7;
+  }
+
+  .prices-report.dark .status-pill.status-stale {
+    background: rgba(245, 158, 11, 0.26);
+    color: #fcd34d;
+  }
+
+  .prices-report.dark .status-pill.status-missing {
+    background: rgba(239, 68, 68, 0.26);
+    color: #fca5a5;
+  }
+
+  .prices-report.dark .status-pill.status-unknown {
+    background: rgba(148, 163, 184, 0.22);
+    color: #e2e8f0;
+  }
+
+  .prices-report.dark .table-scroll {
+    overflow-x: auto;
   }
 </style>

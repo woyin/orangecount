@@ -13,7 +13,9 @@
     ToolboxComponent,
   } from "echarts/components";
   import { CanvasRenderer } from "echarts/renderers";
-  import { formatAmount, type DecimalWire } from "./types";
+  import type { DecimalWire } from "./types";
+
+  export let locale = "en";
 
   echarts.use([
     LineChart,
@@ -226,6 +228,212 @@
   const SLATE = "#94a3b8";
   const DONUT_PALETTE = ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#ef4444", "#84cc33", "#f97316", "#6366f1"];
 
+  const EN = {
+    portfolio: "Portfolio",
+    date: "Date",
+    currency: "Currency",
+    account: "Account",
+    excludeCash: "Exclude Cash",
+    costFallback: "Cost Fallback",
+    targets: "Targets",
+    apply: "Apply",
+    priceFreshness: "Price freshness",
+    fresh: "Fresh",
+    stale: "Stale",
+    missing: "Missing",
+    asOf: "As of",
+    quote: "Quote",
+    maxAge: "Max age",
+    dayUnit: "d",
+    noRouteConfig: "No route config",
+    priceStatusUnavailable: "Price status unavailable.",
+    refreshPrices: "Refresh Prices",
+    commitPrices: "Commit Prices",
+    previewId: "preview_id",
+    updates: "updates",
+    failures: "failures",
+    skipped: "skipped",
+    target: "target",
+    loading: "Loading…",
+    totalMarketValue: "Total Market Value",
+    totalCost: "Total Cost",
+    totalGain: "Total Gain",
+    unrealized: "Unrealized",
+    realized: "Realized",
+    dividends: "Dividends",
+    totalReturnPct: "Total Return %",
+    portfolioXirr: "Portfolio XIRR",
+    twrr: "TWRR",
+    maxDrawdownPct: "Max Drawdown %",
+    positionsMissing: "Positions / Missing Prices",
+    assetClassesRebalancing: "Asset Classes & Rebalancing",
+    allocationAria: "Asset allocation donut chart",
+    noAllocation: "No allocation data.",
+    assetClass: "Asset Class",
+    count: "Count",
+    cost: "Cost",
+    marketValue: "Market Value",
+    allocationPct: "Allocation %",
+    targetPct: "Target %",
+    driftPct: "Drift %",
+    rebalanceDelta: "Rebalance Delta",
+    buy: "Buy",
+    sell: "Sell",
+    noAssetClassData: "No asset class data.",
+    unclassified: "Unclassified",
+    summary: "Summary",
+    unrealizedGain: "Unrealized Gain",
+    returnPct: "Return %",
+    positionsTitle: "Positions",
+    positionsCount: "Positions",
+    missingPrices: "Missing Prices",
+    commodity: "Commodity",
+    qty: "Qty",
+    price: "Price",
+    unrealizedShort: "Unrealized",
+    status: "Status",
+    lots: "Lots",
+    acquisitionDate: "Acquisition Date",
+    holdingDays: "Holding Days",
+    unitCost: "Unit Cost",
+    costBasis: "Cost Basis",
+    label: "Label",
+    noOpenLots: "No open lots.",
+    recentEvents: "Recent Events",
+    type: "Type",
+    amount: "Amount",
+    narration: "Narration",
+    noRecentEvents: "No recent events.",
+    noPositions: "No positions.",
+    performance: "Performance",
+    marketValueVsCost: "Market Value vs Cost",
+    twrrNetValue: "TWRR Net Value",
+    topGainers: "Top Gainers",
+    topDetractors: "Top Detractors",
+    chartAriaValue: "Market value versus cost basis over time",
+    chartAriaTwrr: "TWRR net value over time",
+    notEnoughHistory: "Not enough history to draw a chart.",
+    reset: "Reset",
+    high: "High",
+    low: "Low",
+    assetAllocation: "Asset Allocation",
+    allocation: "Allocation",
+    errInvalidResponse: "Invalid portfolio response",
+    errExpectedJson: "Expected a JSON response",
+    errPortfolioLoad: "Portfolio could not load",
+    errPreviewMissingIds: "Batch preview response is missing preview_id or snapshot_id",
+    errPreviewFailed: "Price refresh preview failed",
+    errRunRefreshFirst: "Run Refresh Prices before committing",
+    errBatchNotCommitted: "Price batch could not be committed",
+    errCommitFailed: "Price commit failed",
+    errRequestFailed: "Request failed",
+  };
+
+  type MessageKey = keyof typeof EN;
+  const ZH: Record<MessageKey, string> = {
+    portfolio: "投资组合",
+    date: "日期",
+    currency: "币种",
+    account: "账户",
+    excludeCash: "排除现金",
+    costFallback: "成本回退",
+    targets: "目标配置",
+    apply: "应用",
+    priceFreshness: "价格新鲜度",
+    fresh: "新鲜",
+    stale: "过期",
+    missing: "缺失",
+    asOf: "截至",
+    quote: "报价",
+    maxAge: "最长有效期",
+    dayUnit: "天",
+    noRouteConfig: "未配置价格路由",
+    priceStatusUnavailable: "价格状态不可用。",
+    refreshPrices: "刷新价格",
+    commitPrices: "提交价格",
+    previewId: "预览 ID",
+    updates: "更新",
+    failures: "失败",
+    skipped: "跳过",
+    target: "目标",
+    loading: "加载中…",
+    totalMarketValue: "总市值",
+    totalCost: "总成本",
+    totalGain: "总收益",
+    unrealized: "浮动盈亏",
+    realized: "已实现",
+    dividends: "股息",
+    totalReturnPct: "总收益率",
+    portfolioXirr: "组合 XIRR",
+    twrr: "TWRR",
+    maxDrawdownPct: "最大回撤",
+    positionsMissing: "持仓 / 缺失价格",
+    assetClassesRebalancing: "资产类别与再平衡",
+    allocationAria: "资产配置环形图",
+    noAllocation: "暂无配置数据。",
+    assetClass: "资产类别",
+    count: "数量",
+    cost: "成本",
+    marketValue: "市值",
+    allocationPct: "配置比例",
+    targetPct: "目标比例",
+    driftPct: "偏离",
+    rebalanceDelta: "再平衡差额",
+    buy: "买入",
+    sell: "卖出",
+    noAssetClassData: "暂无资产类别数据。",
+    unclassified: "未分类",
+    summary: "汇总",
+    unrealizedGain: "浮动盈亏",
+    returnPct: "收益率",
+    positionsTitle: "持仓明细",
+    positionsCount: "持仓",
+    missingPrices: "缺失价格",
+    commodity: "标的",
+    qty: "数量",
+    price: "价格",
+    unrealizedShort: "浮动盈亏",
+    status: "状态",
+    lots: "持仓批次",
+    acquisitionDate: "买入日期",
+    holdingDays: "持有天数",
+    unitCost: "单位成本",
+    costBasis: "成本基础",
+    label: "标签",
+    noOpenLots: "暂无未平仓批次。",
+    recentEvents: "近期事件",
+    type: "类型",
+    amount: "金额",
+    narration: "备注",
+    noRecentEvents: "暂无近期事件。",
+    noPositions: "暂无持仓。",
+    performance: "业绩表现",
+    marketValueVsCost: "市值与成本",
+    twrrNetValue: "TWRR 净值",
+    topGainers: "涨幅贡献",
+    topDetractors: "跌幅拖累",
+    chartAriaValue: "市值与成本随时间变化",
+    chartAriaTwrr: "TWRR 净值随时间变化",
+    notEnoughHistory: "历史数据不足，无法绘制图表。",
+    reset: "重置",
+    high: "最高",
+    low: "最低",
+    assetAllocation: "资产配置",
+    allocation: "配置比例",
+    errInvalidResponse: "投资组合响应数据无效",
+    errExpectedJson: "响应不是有效的 JSON",
+    errPortfolioLoad: "投资组合数据加载失败",
+    errPreviewMissingIds: "批量预览响应缺少 preview_id 或 snapshot_id",
+    errPreviewFailed: "价格刷新预览失败",
+    errRunRefreshFirst: "请先刷新价格再提交",
+    errBatchNotCommitted: "价格批量更新未能提交",
+    errCommitFailed: "价格提交失败",
+    errRequestFailed: "请求失败",
+  };
+
+  $: intlTag = locale === "zh-CN" ? "zh-CN" : "en-US";
+  $: tr = (key: MessageKey): string => (locale === "zh-CN" ? ZH[key] : EN[key]);
+
   let mainChartEl: HTMLDivElement | undefined;
   let donutChartEl: HTMLDivElement | undefined;
   let mainInstance: echarts.ECharts | null = null;
@@ -272,7 +480,7 @@
   }
 
   function normalize(payload: unknown): { summary: SummaryRow; positions: PositionRow[]; analytics: Analytics } {
-    if (!isRecord(payload)) throw new Error("Invalid portfolio response");
+    if (!isRecord(payload)) throw new Error(tr("errInvalidResponse"));
     const root: Record<string, unknown> = isRecord(payload.data) ? payload.data : payload;
     let summaryRows = rowsFrom(root.summary);
     let positionRows = rowsFrom(root.positions);
@@ -299,14 +507,24 @@
       try {
         payload = JSON.parse(raw);
       } catch {
-        if (!response.ok) throw new Error("Request failed (" + response.status + ")");
-        throw new Error("Expected a JSON response");
+        if (!response.ok) {
+          throw new Error(
+            locale === "zh-CN"
+              ? "请求失败（" + response.status + "）"
+              : "Request failed (" + response.status + ")",
+          );
+        }
+        throw new Error(tr("errExpectedJson"));
       }
     }
     if (!response.ok) {
+      const fallbackMessage =
+        locale === "zh-CN"
+          ? "请求失败（" + response.status + (response.statusText ? " " + response.statusText : "") + "）"
+          : "Request failed (" + response.status + (response.statusText ? " " + response.statusText : "") + ")";
       const message = isRecord(payload) && typeof payload.error === "string"
         ? payload.error
-        : "Request failed (" + response.status + (response.statusText ? " " + response.statusText : "") + ")";
+        : fallbackMessage;
       throw new Error(message);
     }
     return payload as T;
@@ -335,7 +553,7 @@
       analytics = parsed.analytics;
       loaded = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : "Portfolio could not load";
+      error = e instanceof Error ? e.message : tr("errPortfolioLoad");
     } finally {
       loading = false;
     }
@@ -374,12 +592,12 @@
         body: JSON.stringify(body),
       });
       if (response.status === 404 && url !== urls[urls.length - 1]) {
-        lastError = "Request failed (404)";
+        lastError = locale === "zh-CN" ? "请求失败（404）" : "Request failed (404)";
         continue;
       }
       return await readPayload<T>(response);
     }
-    throw new Error(lastError === "" ? "Request failed" : lastError);
+    throw new Error(lastError === "" ? tr("errRequestFailed") : lastError);
   }
 
   async function refreshPricesPreview(): Promise<void> {
@@ -395,7 +613,7 @@
       );
       const previewID = result.preview_id || result.token || "";
       const snapshotID = result.snapshot_id || priceStatus?.snapshot_id || "";
-      if (previewID === "" || snapshotID === "") throw new Error("Batch preview response is missing preview_id or snapshot_id");
+      if (previewID === "" || snapshotID === "") throw new Error(tr("errPreviewMissingIds"));
       const updates = Array.isArray(result.updates) ? result.updates.length : 0;
       const failedCount = Array.isArray(result.failed) ? result.failed.length : 0;
       const skippedCount = Array.isArray(result.skipped) ? result.skipped.length : 0;
@@ -409,9 +627,12 @@
         skippedCount,
         directive: result.directive || "",
       };
-      batchMessage = "Price preview ready: " + String(count) + " update(s), " + String(failedCount) + " failure(s), " + String(skippedCount) + " skipped.";
+      batchMessage =
+        locale === "zh-CN"
+          ? "价格预览已生成：" + String(count) + " 条更新，" + String(failedCount) + " 条失败，" + String(skippedCount) + " 条跳过。"
+          : "Price preview ready: " + String(count) + " update(s), " + String(failedCount) + " failure(s), " + String(skippedCount) + " skipped.";
     } catch (e) {
-      batchError = e instanceof Error ? e.message : "Price refresh preview failed";
+      batchError = e instanceof Error ? e.message : tr("errPreviewFailed");
     } finally {
       batchBusy = "";
     }
@@ -420,7 +641,7 @@
   async function commitPrices(): Promise<void> {
     if (batchBusy !== "") return;
     if (!stagedBatch) {
-      batchError = "Run Refresh Prices before committing";
+      batchError = tr("errRunRefreshFirst");
       return;
     }
     batchBusy = "commit";
@@ -431,13 +652,16 @@
         ["/api/v1/prices/batch-commit", "/api/v1/prices/batch/commit"],
         { preview_id: stagedBatch.preview_id, snapshot_id: stagedBatch.snapshot_id },
       );
-      if (result.published === false) throw new Error("Price batch could not be committed");
+      if (result.published === false) throw new Error(tr("errBatchNotCommitted"));
       const count = typeof result.count === "number" ? result.count : stagedBatch.count;
       stagedBatch = null;
-      batchMessage = "Committed " + String(count) + " price update(s).";
+      batchMessage =
+        locale === "zh-CN"
+          ? "已提交 " + String(count) + " 条价格更新。"
+          : "Committed " + String(count) + " price update(s).";
       await Promise.all([loadPortfolio(), loadPriceStatus()]);
     } catch (e) {
-      batchError = e instanceof Error ? e.message : "Price commit failed";
+      batchError = e instanceof Error ? e.message : tr("errCommitFailed");
     } finally {
       batchBusy = "";
     }
@@ -447,18 +671,81 @@
     return new Date().toISOString().slice(0, 10);
   }
 
-  function display(value: Cell): string {
+  function rawText(value: Cell): string {
     if (value === null || value === undefined) return "";
-    if (isRecord(value) && typeof value.display === "string" && typeof value.exact === "string" && typeof value.approximate === "boolean") {
-      return formatAmount(value as unknown as DecimalWire, true);
+    if (isRecord(value)) {
+      if (typeof value.exact === "string" && value.exact !== "") return value.exact;
+      if (typeof value.display === "string") return value.display;
+      return "";
     }
     return String(value);
   }
 
-  function numberDisplay(value: Cell): string {
-    if (value === null || value === undefined) return "";
-    if (isRecord(value) && typeof value.display === "string") return formatAmount(value as unknown as DecimalWire, true);
-    return String(value);
+  function groupInteger(intPart: string): string {
+    return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function formatFraction(raw: string, digits: number, tag: string): string | null {
+    const parts = raw.split("/");
+    if (parts.length !== 2) return null;
+    const numStr = parts[0].trim();
+    const denStr = parts[1].trim();
+    if (!/^[+-]?\d+$/.test(numStr) || !/^\d+$/.test(denStr)) return null;
+    const den = BigInt(denStr);
+    if (den === 0n) return null;
+    let num = BigInt(numStr);
+    const negative = num < 0n;
+    if (negative) num = -num;
+    const scale = 10n ** BigInt(Math.max(0, digits));
+    const product = num * scale;
+    let scaled = product / den;
+    const remainder = product % den;
+    if (remainder * 2n >= den) scaled += 1n;
+    const padded = scaled.toString().padStart(digits + 1, "0");
+    const intPart = padded.slice(0, padded.length - digits);
+    const fracPart = digits > 0 ? padded.slice(padded.length - digits) : "";
+    const sign = negative && scaled !== 0n ? "-" : "";
+    const decimalString = sign + intPart + (digits > 0 ? "." + fracPart : "");
+    const numeric = Number(decimalString);
+    if (Number.isFinite(numeric) && intPart.length <= 15) {
+      try {
+        return new Intl.NumberFormat(tag, {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        }).format(numeric);
+      } catch {
+        // fall through to manual grouping
+      }
+    }
+    return sign + groupInteger(intPart) + (digits > 0 ? "." + fracPart : "");
+  }
+
+  function formatMoney(value: Cell, digits = 2, tag = "en-US"): string {
+    const raw = rawText(value).trim();
+    if (raw === "") return "—";
+    if (raw.includes("/")) {
+      const fromFraction = formatFraction(raw, digits, tag);
+      if (fromFraction !== null) return fromFraction;
+    }
+    const cleaned = raw.replace(/,/g, "");
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed)) return raw;
+    try {
+      return new Intl.NumberFormat(tag, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(parsed);
+    } catch {
+      return raw;
+    }
+  }
+
+  function formatPercentCell(value: Cell, tag = "en-US"): string {
+    const raw = rawText(value).trim();
+    if (raw === "") return "—";
+    const formatted = formatMoney(value, 2, tag);
+    if (formatted === "—") return "—";
+    return formatted + "%";
   }
 
   function percent(value: number | null | undefined): string {
@@ -471,15 +758,26 @@
     return value.toFixed(2) + "%";
   }
 
-  function gainText(value: string | null | undefined): string {
-    if (value === null || value === undefined || value.trim() === "") return "—";
-    return value;
-  }
-
   function parseNumeric(value: string | null | undefined): number | null {
     if (value === null || value === undefined) return null;
-    const cleaned = value.replace(/,/g, "").trim();
-    if (cleaned === "") return null;
+    const trimmed = value.trim();
+    if (trimmed === "") return null;
+    if (trimmed.includes("/")) {
+      const parts = trimmed.split("/");
+      if (parts.length === 2) {
+        const numStr = parts[0].trim();
+        const denStr = parts[1].trim();
+        if (/^[+-]?\d+$/.test(numStr) && /^\d+$/.test(denStr)) {
+          const den = BigInt(denStr);
+          if (den === 0n) return null;
+          const num = BigInt(numStr);
+          const scale = 10n ** 12n;
+          return Number((num * scale) / den) / 1e12;
+        }
+      }
+      return null;
+    }
+    const cleaned = trimmed.replace(/,/g, "");
     const parsed = Number(cleaned);
     return Number.isFinite(parsed) ? parsed : null;
   }
@@ -497,8 +795,11 @@
     return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
   }
 
-  const compactFmt = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
-  const valueFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  $: compactFmt = new Intl.NumberFormat(intlTag, { notation: "compact", maximumFractionDigits: 2 });
+  $: valueFmt = new Intl.NumberFormat(intlTag, { maximumFractionDigits: 2 });
+  $: money = (value: Cell, digits = 2): string => formatMoney(value, digits, intlTag);
+  $: pctCell = (value: Cell): string => formatPercentCell(value, intlTag);
+  $: rawValue = (value: Cell): string => rawText(value);
 
   function renderPerformanceChart(): void {
     if (!mainInstance) return;
@@ -545,7 +846,7 @@
           backgroundColor: "#ffffff",
           name: mode === "twrr" ? "twrr-net-value" : "market-value-vs-cost",
         },
-        restore: { title: "Reset" },
+        restore: { title: tr("reset") },
       },
     };
     const base: echarts.EChartsCoreOption = {
@@ -610,7 +911,7 @@
           coord: [dates[maxIdx], navValues[maxIdx]],
           value: navValues[maxIdx],
           itemStyle: { color: EMERALD, borderColor: "#ffffff", borderWidth: 2, shadowBlur: 10, shadowColor: hexToRgba(EMERALD, 0.6) },
-          label: { position: "top", color: "#047857", fontSize: 10, formatter: "High " + (navValues[maxIdx] as number).toFixed(4) },
+          label: { position: "top", color: "#047857", fontSize: 10, formatter: tr("high") + " " + (navValues[maxIdx] as number).toFixed(4) },
         });
       }
       if (minIdx >= 0) {
@@ -619,7 +920,7 @@
           coord: [dates[minIdx], navValues[minIdx]],
           value: navValues[minIdx],
           itemStyle: { color: "#ef4444", borderColor: "#ffffff", borderWidth: 2, shadowBlur: 10, shadowColor: hexToRgba("#ef4444", 0.6) },
-          label: { position: "bottom", color: "#b91c1c", fontSize: 10, formatter: "Low " + (navValues[minIdx] as number).toFixed(4) },
+          label: { position: "bottom", color: "#b91c1c", fontSize: 10, formatter: tr("low") + " " + (navValues[minIdx] as number).toFixed(4) },
         });
       }
       base.tooltip = {
@@ -637,7 +938,7 @@
               <span style="font-weight:600;color:#0f172a">${escapeHtml(rows[idx].date)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.5">
-              <span style="color:#64748b">TWRR Net Value</span>
+              <span style="color:#64748b">${escapeHtml(tr("twrrNetValue"))}</span>
               <span style="font-weight:600;color:#047857">${navText}</span>
             </div>
           </div>`;
@@ -645,7 +946,7 @@
       };
       base.series = [
         {
-          name: "TWRR Net Value",
+          name: tr("twrrNetValue"),
           type: "line",
           smooth: true,
           smoothMonotone: "x",
@@ -706,19 +1007,19 @@
               <span style="font-weight:600;color:#0f172a">${escapeHtml(row.date)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
-              <span style="color:#64748b">Market Value</span>
+              <span style="color:#64748b">${escapeHtml(tr("marketValue"))}</span>
               <span style="font-weight:600;color:${BLUE}">${marketText}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
-              <span style="color:#64748b">Cost Basis</span>
+              <span style="color:#64748b">${escapeHtml(tr("costBasis"))}</span>
               <span style="font-weight:600;color:${AMBER}">${costText}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
-              <span style="color:#64748b">Unrealized Gain</span>
+              <span style="color:#64748b">${escapeHtml(tr("unrealizedGain"))}</span>
               <span style="font-weight:600;color:${gainColor}">${gainText}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
-              <span style="color:#64748b">Return %</span>
+              <span style="color:#64748b">${escapeHtml(tr("returnPct"))}</span>
               <span style="font-weight:600;color:${gainColor}">${returnText}</span>
             </div>
           </div>`;
@@ -726,7 +1027,7 @@
       };
       base.series = [
         {
-          name: "Market Value",
+          name: tr("marketValue"),
           type: "line",
           smooth: true,
           smoothMonotone: "x",
@@ -748,7 +1049,7 @@
           data: marketSeries,
         },
         {
-          name: "Cost Basis",
+          name: tr("costBasis"),
           type: "line",
           smooth: true,
           smoothMonotone: "x",
@@ -778,7 +1079,7 @@
     if (!donutInstance) return;
     const items = assetClasses
       .map((row) => ({
-        name: row.asset_class ?? "Unclassified",
+        name: row.asset_class ?? tr("unclassified"),
         value: parseNumeric(row.market_value) ?? 0,
       }))
       .filter((item) => item.value > 0);
@@ -795,7 +1096,7 @@
       color: DONUT_PALETTE,
       title: {
         text: totalText,
-        subtext: "Total Market Value",
+        subtext: tr("totalMarketValue"),
         left: "center",
         top: "43%",
         textStyle: { color: "#0f172a", fontSize: 18, fontWeight: 700 },
@@ -823,11 +1124,11 @@
               <span style="font-weight:600;color:#0f172a">${name}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
-              <span style="color:#64748b">Market Value</span>
+              <span style="color:#64748b">${escapeHtml(tr("marketValue"))}</span>
               <span style="font-weight:600">${value}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;line-height:1.55">
-              <span style="color:#64748b">Allocation</span>
+              <span style="color:#64748b">${escapeHtml(tr("allocation"))}</span>
               <span style="font-weight:600;color:${color}">${pct}</span>
             </div>
           </div>`;
@@ -844,7 +1145,7 @@
       },
       series: [
         {
-          name: "Asset Allocation",
+          name: tr("assetAllocation"),
           type: "pie",
           radius: ["56%", "78%"],
           center: ["50%", "47%"],
@@ -930,13 +1231,18 @@
   $: if (mainInstance) {
     void historyRows;
     void chartMode;
+    void locale;
     renderPerformanceChart();
   }
 
   $: if (donutInstance) {
     void assetClasses;
+    void locale;
     renderDonutChart();
   }
+
+  $: kpiMarketValue = (analytics.total_market_value ?? "") !== "" ? analytics.total_market_value : summary.total_market_value;
+  $: kpiTotalCost = (analytics.total_cost ?? "") !== "" ? analytics.total_cost : summary.total_cost;
 
   $: statusCounts = (() => {
     const items = priceStatus?.items ?? [];
@@ -951,6 +1257,39 @@
     }
     return { total: items.length, fresh, stale, missing };
   })();
+
+  $: displayPositionsCount = (() => {
+    const fromSummary =
+      typeof summary.positions_count === "number" && summary.positions_count > 0 ? summary.positions_count : 0;
+    const fromRows = positions.length;
+    const fromAnalytics = Array.isArray(analytics.positions) ? analytics.positions.length : 0;
+    return fromSummary || fromRows || fromAnalytics;
+  })();
+
+  $: displayMissingPrices = (() => {
+    const fromSummary =
+      typeof summary.missing_prices === "number" && summary.missing_prices > 0 ? summary.missing_prices : 0;
+    if (fromSummary > 0) return fromSummary;
+    const fromPositions = positions.filter((item) => {
+      const kind = (item.price_status ?? "").toUpperCase();
+      return kind === "MISSING" || kind === "UNROUTED";
+    }).length;
+    if (fromPositions > 0) return fromPositions;
+    if (statusCounts.total > 0 && statusCounts.missing > 0) return statusCounts.missing;
+    return typeof summary.missing_prices === "number" ? summary.missing_prices : 0;
+  })();
+
+  $: statusLabel = (value: string | undefined): string => {
+    const raw = (value ?? "").trim();
+    const key = raw.toLowerCase();
+    const zh = locale === "zh-CN";
+    if (key === "ok" || key === "fresh") return zh ? "正常" : "OK";
+    if (key === "missing") return zh ? "缺失" : "Missing";
+    if (key === "cost_fallback") return zh ? "成本回退" : "Cost fallback";
+    if (key === "stale" || key === "old") return zh ? "过期" : "Stale";
+    if (key === "unrouted") return zh ? "未路由" : "Unrouted";
+    return raw;
+  };
 
   $: assetClasses = analytics.asset_classes ?? [];
   $: topGainers = analytics.top_gainers ?? [];
@@ -994,56 +1333,56 @@
 
 <section class="portfolio-report">
   <div class="headerline">
-    <h2>Portfolio</h2>
+    <h2>{tr("portfolio")}</h2>
     <label>
-      Date
+      {tr("date")}
       <input type="date" bind:value={date} onchange={loadPortfolio} />
     </label>
     <label>
-      Currency
+      {tr("currency")}
       <input type="text" bind:value={currency} placeholder="USD" onchange={loadPortfolio} />
     </label>
     <label>
-      Account
+      {tr("account")}
       <input type="text" bind:value={account} placeholder="Assets:Broker" onchange={loadPortfolio} />
     </label>
     <label class="checkbox-label">
       <input type="checkbox" bind:checked={excludeCash} onchange={loadPortfolio} />
-      Exclude Cash
+      {tr("excludeCash")}
     </label>
     <label class="checkbox-label">
       <input type="checkbox" bind:checked={costFallback} onchange={loadPortfolio} />
-      Cost Fallback
+      {tr("costFallback")}
     </label>
     <label>
-      Targets
+      {tr("targets")}
       <input type="text" bind:value={targets} placeholder="A-Shares=40,Funds=30" onchange={loadPortfolio} />
     </label>
-    <button type="button" onclick={loadPortfolio} disabled={loading}>Apply</button>
+    <button type="button" onclick={loadPortfolio} disabled={loading}>{tr("apply")}</button>
   </div>
 
-  <section class="price-freshness" aria-label="Price freshness">
+  <section class="price-freshness" aria-label={tr("priceFreshness")}>
     <div class="freshness-stats">
       {#if priceStatus}
-        <span class="freshness-chip chip-fresh">Fresh {statusCounts.fresh}</span>
-        <span class="freshness-chip chip-stale">Stale {statusCounts.stale}</span>
-        <span class="freshness-chip chip-missing">Missing {statusCounts.missing}</span>
+        <span class="freshness-chip chip-fresh">{tr("fresh")} {statusCounts.fresh}</span>
+        <span class="freshness-chip chip-stale">{tr("stale")} {statusCounts.stale}</span>
+        <span class="freshness-chip chip-missing">{tr("missing")} {statusCounts.missing}</span>
         <span class="muted">
-          As of {priceStatus.date || date || today()}{#if priceStatus.default_quote} · Quote {priceStatus.default_quote}{/if}{#if typeof priceStatus.max_age_days === "number"} · Max age {priceStatus.max_age_days}d{/if}{#if priceStatus.has_config === false} · No route config{/if}
+          {tr("asOf")} {priceStatus.date || date || today()}{#if priceStatus.default_quote} · {tr("quote")} {priceStatus.default_quote}{/if}{#if typeof priceStatus.max_age_days === "number"} · {tr("maxAge")} {priceStatus.max_age_days}{tr("dayUnit")}{/if}{#if priceStatus.has_config === false} · {tr("noRouteConfig")}{/if}
         </span>
       {:else}
-        <span class="muted">Price status unavailable.</span>
+        <span class="muted">{tr("priceStatusUnavailable")}</span>
       {/if}
     </div>
     <div class="freshness-actions">
-      <button type="button" onclick={refreshPricesPreview} disabled={batchBusy !== ""}>Refresh Prices</button>
-      <button type="button" onclick={commitPrices} disabled={batchBusy !== "" || !stagedBatch}>Commit Prices</button>
+      <button type="button" onclick={refreshPricesPreview} disabled={batchBusy !== ""}>{tr("refreshPrices")}</button>
+      <button type="button" onclick={commitPrices} disabled={batchBusy !== "" || !stagedBatch}>{tr("commitPrices")}</button>
     </div>
     {#if batchError}<p class="error-panel" role="alert">{batchError}</p>{/if}
     {#if batchMessage}<p class="muted" role="status">{batchMessage}</p>{/if}
     {#if stagedBatch}
       <p class="batch-summary">
-        preview_id <code>{stagedBatch.preview_id}</code> · updates {stagedBatch.count} · failures {stagedBatch.failedCount} · skipped {stagedBatch.skippedCount}{#if stagedBatch.target} · target {stagedBatch.target}{/if}
+        {tr("previewId")} <code>{stagedBatch.preview_id}</code> · {tr("updates")} {stagedBatch.count} · {tr("failures")} {stagedBatch.failedCount} · {tr("skipped")} {stagedBatch.skippedCount}{#if stagedBatch.target} · {tr("target")} {stagedBatch.target}{/if}
       </p>
     {/if}
   </section>
@@ -1051,77 +1390,77 @@
   {#if error}
     <section class="state-panel error-panel" role="alert">{error}</section>
   {:else if loading && !loaded}
-    <section class="state-panel" role="status" aria-live="polite">Loading…</section>
+    <section class="state-panel" role="status" aria-live="polite">{tr("loading")}</section>
   {:else}
     <div class="analytics-cards kpi-cards">
       <div class="analytics-card">
-        <div class="analytics-label">Total Market Value</div>
-        <div class="analytics-value">{gainText(analytics.total_market_value) === "—" ? numberDisplay(summary.total_market_value) : analytics.total_market_value}</div>
+        <div class="analytics-label">{tr("totalMarketValue")}</div>
+        <div class="analytics-value" title={rawValue(kpiMarketValue)}>{money(kpiMarketValue)}</div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">Total Cost</div>
-        <div class="analytics-value">{gainText(analytics.total_cost) === "—" ? numberDisplay(summary.total_cost) : analytics.total_cost}</div>
+        <div class="analytics-label">{tr("totalCost")}</div>
+        <div class="analytics-value" title={rawValue(kpiTotalCost)}>{money(kpiTotalCost)}</div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">Total Gain</div>
-        <div class="analytics-value">{gainText(analytics.total_gain)}</div>
+        <div class="analytics-label">{tr("totalGain")}</div>
+        <div class="analytics-value" title={rawValue(analytics.total_gain)}>{money(analytics.total_gain)}</div>
         <div class="analytics-breakdown">
-          <span>Unrealized {gainText(analytics.total_unrealized_gain)}</span>
-          <span>Realized {gainText(analytics.total_realized_gain)}</span>
-          <span>Dividends {gainText(analytics.total_dividends_income)}</span>
+          <span>{tr("unrealized")} <span class="breakdown-value" title={rawValue(analytics.total_unrealized_gain)}>{money(analytics.total_unrealized_gain)}</span></span>
+          <span>{tr("realized")} <span class="breakdown-value" title={rawValue(analytics.total_realized_gain)}>{money(analytics.total_realized_gain)}</span></span>
+          <span>{tr("dividends")} <span class="breakdown-value" title={rawValue(analytics.total_dividends_income)}>{money(analytics.total_dividends_income)}</span></span>
         </div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">Total Return %</div>
+        <div class="analytics-label">{tr("totalReturnPct")}</div>
         <div class="analytics-value">{percentPoints(analytics.total_return_pct)}</div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">Portfolio XIRR</div>
+        <div class="analytics-label">{tr("portfolioXirr")}</div>
         <div class="analytics-value">{percent(analytics.total_xirr)}</div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">TWRR</div>
+        <div class="analytics-label">{tr("twrr")}</div>
         <div class="analytics-value">{percent(analytics.twrr)}</div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">Max Drawdown %</div>
+        <div class="analytics-label">{tr("maxDrawdownPct")}</div>
         <div class="analytics-value">{percentPoints(analytics.max_drawdown_pct)}</div>
         <div class="analytics-breakdown">
           <span>{analytics.max_drawdown_peak_date || "—"} → {analytics.max_drawdown_trough_date || "—"}</span>
         </div>
       </div>
       <div class="analytics-card">
-        <div class="analytics-label">Positions / Missing Prices</div>
-        <div class="analytics-value">{summary.positions_count ?? positions.length} / {summary.missing_prices ?? 0}</div>
+        <div class="analytics-label">{tr("positionsMissing")}</div>
+        <div class="analytics-value">{displayPositionsCount} / {displayMissingPrices}</div>
       </div>
     </div>
 
-    <h3>Asset Classes &amp; Rebalancing</h3>
+    <h3>{tr("assetClassesRebalancing")}</h3>
     <div class="allocation-layout">
       <div class="allocation-donut-card" class:chart-empty={!hasDonutData}>
         <div
           class="echarts-host donut-chart"
           bind:this={donutChartEl}
           role="img"
-          aria-label="Asset allocation donut chart"
+          aria-label={tr("allocationAria")}
         ></div>
         {#if !hasDonutData}
-          <p class="chart-empty-note">No allocation data.</p>
+          <p class="chart-empty-note">{tr("noAllocation")}</p>
         {/if}
       </div>
       <div class="table-scroll allocation-table">
       <table class="report-table portfolio-asset-class-table">
         <thead>
           <tr>
-            <th scope="col">Asset Class</th>
-            <th scope="col" class="num">Count</th>
-            <th scope="col" class="num">Cost</th>
-            <th scope="col" class="num">Market Value</th>
-            <th scope="col" class="num">Total Gain</th>
-            <th scope="col" class="num">Allocation %</th>
-            <th scope="col" class="num">Target %</th>
-            <th scope="col" class="num">Drift %</th>
-            <th scope="col" class="num">Rebalance Delta</th>
+            <th scope="col">{tr("assetClass")}</th>
+            <th scope="col" class="num">{tr("count")}</th>
+            <th scope="col" class="num">{tr("cost")}</th>
+            <th scope="col" class="num">{tr("marketValue")}</th>
+            <th scope="col" class="num">{tr("totalGain")}</th>
+            <th scope="col" class="num">{tr("allocationPct")}</th>
+            <th scope="col" class="num">{tr("targetPct")}</th>
+            <th scope="col" class="num">{tr("driftPct")}</th>
+            <th scope="col" class="num">{tr("rebalanceDelta")}</th>
           </tr>
         </thead>
         <tbody>
@@ -1129,9 +1468,9 @@
             <tr>
               <td>{row.asset_class ?? ""}</td>
               <td class="num">{row.count ?? ""}</td>
-              <td class="num">{gainText(row.cost_basis)}</td>
-              <td class="num">{gainText(row.market_value)}</td>
-              <td class="num">{gainText(row.total_gain)}</td>
+              <td class="num" title={rawValue(row.cost_basis)}>{money(row.cost_basis)}</td>
+              <td class="num" title={rawValue(row.market_value)}>{money(row.market_value)}</td>
+              <td class="num" title={rawValue(row.total_gain)}>{money(row.total_gain)}</td>
               <td class="num">
                 <span class="allocation-cell">
                   <span class="allocation-bar" aria-hidden="true">
@@ -1147,65 +1486,65 @@
                   —
                 {:else}
                   <span class={row.rebalance_delta >= 0 ? "delta-buy" : "delta-sell"}>
-                    {row.rebalance_delta >= 0 ? "Buy " : "Sell "}{row.rebalance_delta.toFixed(2)}
+                    {row.rebalance_delta >= 0 ? tr("buy") + " " : tr("sell") + " "}{row.rebalance_delta.toFixed(2)}
                   </span>
                 {/if}
               </td>
             </tr>
           {:else}
-            <tr><td colspan="9" class="empty-state">No asset class data.</td></tr>
+            <tr><td colspan="9" class="empty-state">{tr("noAssetClassData")}</td></tr>
           {/each}
         </tbody>
       </table>
       </div>
     </div>
 
-    <h3>Summary</h3>
+    <h3>{tr("summary")}</h3>
     <div class="table-scroll">
       <table class="report-table portfolio-summary-table">
         <thead>
           <tr>
-            <th scope="col">Currency</th>
-            <th scope="col" class="num">Total Cost</th>
-            <th scope="col" class="num">Total Market Value</th>
-            <th scope="col" class="num">Unrealized Gain</th>
-            <th scope="col" class="num">Return %</th>
-            <th scope="col" class="num">Positions</th>
-            <th scope="col" class="num">Missing Prices</th>
+            <th scope="col">{tr("currency")}</th>
+            <th scope="col" class="num">{tr("totalCost")}</th>
+            <th scope="col" class="num">{tr("totalMarketValue")}</th>
+            <th scope="col" class="num">{tr("unrealizedGain")}</th>
+            <th scope="col" class="num">{tr("returnPct")}</th>
+            <th scope="col" class="num">{tr("positionsCount")}</th>
+            <th scope="col" class="num">{tr("missingPrices")}</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td>{summary.currency ?? ""}</td>
-            <td class="num">{numberDisplay(summary.total_cost)}</td>
-            <td class="num">{numberDisplay(summary.total_market_value)}</td>
-            <td class="num">{numberDisplay(summary.unrealized_gain)}</td>
-            <td class="num">{numberDisplay(summary.return_pct)}</td>
-            <td class="num">{summary.positions_count ?? ""}</td>
-            <td class="num">{summary.missing_prices ?? ""}</td>
+            <td class="num" title={rawValue(summary.total_cost)}>{money(summary.total_cost)}</td>
+            <td class="num" title={rawValue(summary.total_market_value)}>{money(summary.total_market_value)}</td>
+            <td class="num" title={rawValue(summary.unrealized_gain)}>{money(summary.unrealized_gain)}</td>
+            <td class="num" title={rawValue(summary.return_pct)}>{money(summary.return_pct)}</td>
+            <td class="num">{displayPositionsCount}</td>
+            <td class="num">{displayMissingPrices}</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <h3>Positions</h3>
+    <h3>{tr("positionsTitle")}</h3>
     <div class="table-scroll">
       <table class="report-table portfolio-positions-table">
         <thead>
           <tr>
-            <th scope="col">Commodity</th>
-            <th scope="col" class="num">Qty</th>
-            <th scope="col" class="num">Cost</th>
-            <th scope="col" class="num">Price</th>
-            <th scope="col" class="num">Market Value</th>
-            <th scope="col" class="num">Unrealized</th>
-            <th scope="col" class="num">Realized</th>
-            <th scope="col" class="num">Dividends</th>
-            <th scope="col" class="num">Total Gain</th>
-            <th scope="col" class="num">Return %</th>
+            <th scope="col">{tr("commodity")}</th>
+            <th scope="col" class="num">{tr("qty")}</th>
+            <th scope="col" class="num">{tr("cost")}</th>
+            <th scope="col" class="num">{tr("price")}</th>
+            <th scope="col" class="num">{tr("marketValue")}</th>
+            <th scope="col" class="num">{tr("unrealizedShort")}</th>
+            <th scope="col" class="num">{tr("realized")}</th>
+            <th scope="col" class="num">{tr("dividends")}</th>
+            <th scope="col" class="num">{tr("totalGain")}</th>
+            <th scope="col" class="num">{tr("returnPct")}</th>
             <th scope="col" class="num">XIRR</th>
-            <th scope="col" class="num">Allocation %</th>
-            <th scope="col">Status</th>
+            <th scope="col" class="num">{tr("allocationPct")}</th>
+            <th scope="col">{tr("status")}</th>
           </tr>
         </thead>
         <tbody>
@@ -1222,41 +1561,41 @@
                   <span class="asset-class-tag">{analyticsPosition.asset_class}</span>
                 {/if}
               </td>
-              <td class="num">{display(position.quantity)}</td>
-              <td class="num">{display(position.cost_basis)}</td>
-              <td class="num">
-                {display(position.market_price)}
+              <td class="num" title={rawValue(position.quantity)}>{money(position.quantity)}</td>
+              <td class="num" title={rawValue(position.cost_basis)}>{money(position.cost_basis)}</td>
+              <td class="num" title={rawValue(position.market_price)}>
+                {money(position.market_price)}
                 {#if position.price_date}<span class="price-date">{position.price_date}</span>{/if}
               </td>
-              <td class="num">{display(position.market_value)}</td>
-              <td class="num">{display(position.unrealized_gain)}</td>
-              <td class="num">{gainText(analyticsPosition?.realized_gain)}</td>
-              <td class="num">{gainText(analyticsPosition?.dividends_income)}</td>
-              <td class="num">{gainText(analyticsPosition?.total_gain)}</td>
-              <td class="num">{percentPoints(analyticsPosition?.total_return_pct ?? null) === "—" ? display(position.return_pct) : percentPoints(analyticsPosition?.total_return_pct ?? null)}</td>
+              <td class="num" title={rawValue(position.market_value)}>{money(position.market_value)}</td>
+              <td class="num" title={rawValue(position.unrealized_gain)}>{money(position.unrealized_gain)}</td>
+              <td class="num" title={rawValue(analyticsPosition?.realized_gain)}>{money(analyticsPosition?.realized_gain)}</td>
+              <td class="num" title={rawValue(analyticsPosition?.dividends_income)}>{money(analyticsPosition?.dividends_income)}</td>
+              <td class="num" title={rawValue(analyticsPosition?.total_gain)}>{money(analyticsPosition?.total_gain)}</td>
+              <td class="num" title={rawValue(position.return_pct)}>{(analyticsPosition?.total_return_pct ?? null) !== null ? percentPoints(analyticsPosition?.total_return_pct ?? null) : pctCell(position.return_pct)}</td>
               <td class="num">{percent(analyticsPosition?.xirr)}</td>
-              <td class="num">{display(position.allocation_pct)}</td>
-              <td><span class={"status-tag status-" + (position.price_status ?? "").toLowerCase()}>{position.price_status ?? ""}</span></td>
+              <td class="num" title={rawValue(position.allocation_pct)}>{pctCell(position.allocation_pct)}</td>
+              <td><span class={"status-tag status-" + (position.price_status ?? "").toLowerCase()}>{statusLabel(position.price_status)}</span></td>
             </tr>
             {#if isOpen}
               <tr class="detail-row">
                 <td colspan="13">
                   <div class="detail-panel">
-                    <h4>Lots — {key}</h4>
+                    <h4>{tr("lots")} — {key}</h4>
                     <div class="table-scroll">
                       <table class="report-table lots-table">
                         <thead>
                           <tr>
-                            <th scope="col">Account</th>
-                            <th scope="col">Acquisition Date</th>
-                            <th scope="col" class="num">Holding Days</th>
-                            <th scope="col" class="num">Qty</th>
-                            <th scope="col" class="num">Unit Cost</th>
-                            <th scope="col" class="num">Cost Basis</th>
-                            <th scope="col" class="num">Market Value</th>
-                            <th scope="col" class="num">Unrealized</th>
-                            <th scope="col" class="num">Return %</th>
-                            <th scope="col">Label</th>
+                            <th scope="col">{tr("account")}</th>
+                            <th scope="col">{tr("acquisitionDate")}</th>
+                            <th scope="col" class="num">{tr("holdingDays")}</th>
+                            <th scope="col" class="num">{tr("qty")}</th>
+                            <th scope="col" class="num">{tr("unitCost")}</th>
+                            <th scope="col" class="num">{tr("costBasis")}</th>
+                            <th scope="col" class="num">{tr("marketValue")}</th>
+                            <th scope="col" class="num">{tr("unrealizedShort")}</th>
+                            <th scope="col" class="num">{tr("returnPct")}</th>
+                            <th scope="col">{tr("label")}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1265,31 +1604,31 @@
                               <td>{lot.account ?? ""}</td>
                               <td>{lot.acquisition_date ?? ""}</td>
                               <td class="num">{lot.holding_days ?? ""}</td>
-                              <td class="num">{gainText(lot.quantity)}</td>
-                              <td class="num">{gainText(lot.unit_cost)}{#if lot.cost_currency} {lot.cost_currency}{/if}</td>
-                              <td class="num">{gainText(lot.cost_basis)}</td>
-                              <td class="num">{gainText(lot.market_value)}</td>
-                              <td class="num">{gainText(lot.unrealized_gain)}</td>
+                              <td class="num" title={lot.quantity ?? ""}>{money(lot.quantity)}</td>
+                              <td class="num" title={lot.unit_cost ?? ""}>{money(lot.unit_cost)}{#if lot.cost_currency} {lot.cost_currency}{/if}</td>
+                              <td class="num" title={lot.cost_basis ?? ""}>{money(lot.cost_basis)}</td>
+                              <td class="num" title={lot.market_value ?? ""}>{money(lot.market_value)}</td>
+                              <td class="num" title={lot.unrealized_gain ?? ""}>{money(lot.unrealized_gain)}</td>
                               <td class="num">{percentPoints(lot.return_pct ?? null)}</td>
                               <td>{lot.label ?? ""}</td>
                             </tr>
                           {:else}
-                            <tr><td colspan="10" class="empty-state">No open lots.</td></tr>
+                            <tr><td colspan="10" class="empty-state">{tr("noOpenLots")}</td></tr>
                           {/each}
                         </tbody>
                       </table>
                     </div>
-                    <h4>Recent Events — {key}</h4>
+                    <h4>{tr("recentEvents")} — {key}</h4>
                     <div class="table-scroll">
                       <table class="report-table events-table">
                         <thead>
                           <tr>
-                            <th scope="col">Date</th>
-                            <th scope="col">Type</th>
-                            <th scope="col">Account</th>
-                            <th scope="col" class="num">Qty</th>
-                            <th scope="col" class="num">Amount</th>
-                            <th scope="col">Narration</th>
+                            <th scope="col">{tr("date")}</th>
+                            <th scope="col">{tr("type")}</th>
+                            <th scope="col">{tr("account")}</th>
+                            <th scope="col" class="num">{tr("qty")}</th>
+                            <th scope="col" class="num">{tr("amount")}</th>
+                            <th scope="col">{tr("narration")}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1298,12 +1637,12 @@
                               <td>{event.date ?? ""}</td>
                               <td>{event.type ?? ""}</td>
                               <td>{event.account ?? ""}</td>
-                              <td class="num">{gainText(event.quantity)}</td>
-                              <td class="num">{gainText(event.amount)}{#if event.currency} {event.currency}{/if}</td>
+                              <td class="num" title={event.quantity ?? ""}>{money(event.quantity)}</td>
+                              <td class="num" title={event.amount ?? ""}>{money(event.amount)}{#if event.currency} {event.currency}{/if}</td>
                               <td>{event.narration ?? ""}</td>
                             </tr>
                           {:else}
-                            <tr><td colspan="6" class="empty-state">No recent events.</td></tr>
+                            <tr><td colspan="6" class="empty-state">{tr("noRecentEvents")}</td></tr>
                           {/each}
                         </tbody>
                       </table>
@@ -1313,36 +1652,36 @@
               </tr>
             {/if}
           {:else}
-            <tr><td colspan="13" class="empty-state">No positions.</td></tr>
+            <tr><td colspan="13" class="empty-state">{tr("noPositions")}</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
 
-    <h3>Performance</h3>
+    <h3>{tr("performance")}</h3>
     <div class="chart-controls">
-      <button type="button" class:active={chartMode === "value"} onclick={() => (chartMode = "value")}>Market Value vs Cost</button>
-      <button type="button" class:active={chartMode === "twrr"} onclick={() => (chartMode = "twrr")}>TWRR Net Value</button>
+      <button type="button" class:active={chartMode === "value"} onclick={() => (chartMode = "value")}>{tr("marketValueVsCost")}</button>
+      <button type="button" class:active={chartMode === "twrr"} onclick={() => (chartMode = "twrr")}>{tr("twrrNetValue")}</button>
     </div>
 
     {#if topGainers.length > 0 || topDetractors.length > 0}
       <div class="contributors">
         {#if topGainers.length > 0}
           <div class="contributor-group">
-            <span class="contributor-label">Top Gainers</span>
+            <span class="contributor-label">{tr("topGainers")}</span>
             {#each topGainers as item, index (item.commodity ?? index)}
-              <span class="contributor-badge badge-gain">
-                {item.commodity ?? ""} {gainText(item.total_gain)}{#if item.total_return_pct !== null && item.total_return_pct !== undefined} ({percentPoints(item.total_return_pct)}){/if}
+              <span class="contributor-badge badge-gain" title={rawValue(item.total_gain)}>
+                {item.commodity ?? ""} {money(item.total_gain)}{#if item.total_return_pct !== null && item.total_return_pct !== undefined} ({percentPoints(item.total_return_pct)}){/if}
               </span>
             {/each}
           </div>
         {/if}
         {#if topDetractors.length > 0}
           <div class="contributor-group">
-            <span class="contributor-label">Top Detractors</span>
+            <span class="contributor-label">{tr("topDetractors")}</span>
             {#each topDetractors as item, index (item.commodity ?? index)}
-              <span class="contributor-badge badge-loss">
-                {item.commodity ?? ""} {gainText(item.total_gain)}{#if item.total_return_pct !== null && item.total_return_pct !== undefined} ({percentPoints(item.total_return_pct)}){/if}
+              <span class="contributor-badge badge-loss" title={rawValue(item.total_gain)}>
+                {item.commodity ?? ""} {money(item.total_gain)}{#if item.total_return_pct !== null && item.total_return_pct !== undefined} ({percentPoints(item.total_return_pct)}){/if}
               </span>
             {/each}
           </div>
@@ -1355,10 +1694,10 @@
         class="echarts-host performance-chart"
         bind:this={mainChartEl}
         role="img"
-        aria-label={chartMode === "value" ? "Market value versus cost basis over time" : "TWRR net value over time"}
+        aria-label={chartMode === "value" ? tr("chartAriaValue") : tr("chartAriaTwrr")}
       ></div>
       {#if !hasPerformanceChart}
-        <p class="chart-empty-note">Not enough history to draw a chart.</p>
+        <p class="chart-empty-note">{tr("notEnoughHistory")}</p>
       {/if}
     </figure>
   {/if}
@@ -1377,6 +1716,13 @@
 
   .report-table .num {
     text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .report-table td,
+  .report-table th {
+    overflow-wrap: anywhere;
   }
 
   .empty-state {
@@ -1422,25 +1768,51 @@
 
   .freshness-chip {
     display: inline-block;
-    padding: 0.1rem 0.5rem;
+    padding: 0.1rem 0.55rem;
     border-radius: 999px;
     font-size: 0.8em;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
   }
 
   .chip-fresh {
-    background: var(--color-green, #d9f2e0);
-    color: var(--text-color, #222);
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #047857;
   }
 
   .chip-stale {
-    background: var(--color-yellow, #f7f0c6);
-    color: var(--text-color, #222);
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.38);
+    color: #b45309;
   }
 
   .chip-missing {
-    background: var(--color-red, #f7d6d6);
-    color: var(--text-color, #222);
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.38);
+    color: #b91c1c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .chip-fresh { color: #34d399; }
+    .chip-stale { color: #fbbf24; }
+    .chip-missing { color: #f87171; }
+  }
+
+  :global(html[data-theme="dark"]) .chip-fresh,
+  :global(body[data-theme="dark"]) .chip-fresh {
+    color: #34d399;
+  }
+
+  :global(html[data-theme="dark"]) .chip-stale,
+  :global(body[data-theme="dark"]) .chip-stale {
+    color: #fbbf24;
+  }
+
+  :global(html[data-theme="dark"]) .chip-missing,
+  :global(body[data-theme="dark"]) .chip-missing {
+    color: #f87171;
   }
 
   .batch-summary {
@@ -1458,8 +1830,10 @@
   }
 
   .analytics-card {
-    flex: 1 1 12rem;
-    min-width: 10rem;
+    flex: 1 1 11rem;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     padding: 0.75rem 1rem;
     border: 1px solid var(--border, #d0d0d0);
     border-radius: 4px;
@@ -1467,6 +1841,9 @@
   }
 
   .analytics-label {
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text-color-lighter, #666);
     font-size: 0.85em;
     text-transform: uppercase;
@@ -1474,8 +1851,12 @@
   }
 
   .analytics-value {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     margin-top: 0.25rem;
-    font-size: 1.35em;
+    font-size: clamp(1.05rem, 1.6vw, 1.35rem);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--text-color, #222);
@@ -1484,11 +1865,25 @@
   .analytics-breakdown {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.25rem 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     margin-top: 0.25rem;
     font-size: 0.78em;
     color: var(--text-color-lighter, #666);
     font-variant-numeric: tabular-nums;
+  }
+
+  .analytics-breakdown > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .breakdown-value {
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
   .allocation-cell {
@@ -1560,19 +1955,49 @@
     padding: 0.05rem 0.4rem;
     border-radius: 3px;
     font-size: 0.78em;
+    font-weight: 600;
     border: 1px solid var(--border, #d0d0d0);
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text-color, #222);
   }
 
   .status-ok {
-    background: var(--color-green, #d9f2e0);
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #047857;
   }
 
   .status-cost_fallback {
-    background: var(--color-yellow, #f7f0c6);
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.38);
+    color: #b45309;
   }
 
   .status-missing {
-    background: var(--color-red, #f7d6d6);
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.38);
+    color: #b91c1c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .status-ok { color: #34d399; }
+    .status-cost_fallback { color: #fbbf24; }
+    .status-missing { color: #f87171; }
+  }
+
+  :global(html[data-theme="dark"]) .status-ok,
+  :global(body[data-theme="dark"]) .status-ok {
+    color: #34d399;
+  }
+
+  :global(html[data-theme="dark"]) .status-cost_fallback,
+  :global(body[data-theme="dark"]) .status-cost_fallback {
+    color: #fbbf24;
+  }
+
+  :global(html[data-theme="dark"]) .status-missing,
+  :global(body[data-theme="dark"]) .status-missing {
+    color: #f87171;
   }
 
   .detail-row td {
@@ -1620,6 +2045,8 @@
 
   .contributor-badge {
     display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     padding: 0.1rem 0.5rem;
     border-radius: 999px;
     font-size: 0.8em;
@@ -1627,11 +2054,28 @@
   }
 
   .badge-gain {
-    background: var(--color-green, #d9f2e0);
+    background: rgba(16, 185, 129, 0.18);
+    color: #047857;
   }
 
   .badge-loss {
-    background: var(--color-red, #f7d6d6);
+    background: rgba(239, 68, 68, 0.18);
+    color: #b91c1c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .badge-gain { color: #34d399; }
+    .badge-loss { color: #f87171; }
+  }
+
+  :global(html[data-theme="dark"]) .badge-gain,
+  :global(body[data-theme="dark"]) .badge-gain {
+    color: #34d399;
+  }
+
+  :global(html[data-theme="dark"]) .badge-loss,
+  :global(body[data-theme="dark"]) .badge-loss {
+    color: #f87171;
   }
 
   .allocation-layout {

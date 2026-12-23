@@ -2,6 +2,63 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  export let locale = "en";
+
+  const messages: Record<string, [string, string]> = {
+    pageTitle: ["Quick Entry · OrangeCount", "记一笔 · OrangeCount"],
+    heading: ["Quick Entry", "记一笔"],
+    defaultFile: ["Default file: ", "默认文件："],
+    kindAria: ["Transaction type", "交易方向"],
+    kindExpense: ["Expense", "支出"],
+    kindIncome: ["Income", "收入"],
+    kindTransfer: ["Transfer", "转账"],
+    loading: ["Loading ledger info…", "正在加载账本信息…"],
+    retry: ["Retry", "重试"],
+    metaLoadError: ["Unable to load quick-entry metadata", "无法加载快速记账元数据"],
+    requestFailed: ["Request failed", "请求失败"],
+    emptyResponse: ["Server returned an empty response", "服务器返回空响应"],
+    amountRequired: ["Enter an amount", "请输入金额"],
+    previewInvalid: ["Entry validation failed", "分录校验未通过"],
+    previewFailed: ["Preview failed", "预览失败"],
+    commitFailed: ["Failed to save entry", "入账失败"],
+    savedPrefix: ["Saved: ", "已入账："],
+    amountLabel: ["Amount", "金额"],
+    currencyAria: ["Currency", "币种"],
+    date: ["Date", "日期"],
+    quickAccounts: ["Quick accounts", "快捷账户"],
+    fillSideAria: ["Account side to fill", "填入账户方向"],
+    sideFrom: ["From", "付款"],
+    sideTo: ["To", "收款"],
+    accounts: ["Accounts", "账户"],
+    paymentAccountFrom: ["Payment account (From)", "付款账户"],
+    expenseAccount: ["Category account (Expense)", "分类账户"],
+    incomeAccount: ["Income account (Income)", "收入账户"],
+    receivingAccountTo: ["Receiving account (To)", "收款账户"],
+    details: ["Details", "详情"],
+    payee: ["Payee", "交易对象"],
+    payeePlaceholder: ["e.g. Starbucks", "例如：星巴克"],
+    recentPayees: ["Recent payees", "常用交易对象"],
+    narration: ["Narration", "备注"],
+    narrationPlaceholder: ["Optional", "可选"],
+    tags: ["Tags", "标签"],
+    tagsPlaceholder: ["e.g. food, coffee", "例如：餐饮, 咖啡"],
+    previewing: ["Previewing…", "预览中…"],
+    preview: ["Preview", "预览"],
+    committing: ["Saving…", "入账中…"],
+    commit: ["Save Entry", "入账"],
+    clear: ["Clear", "清空"],
+    nextEntry: ["Enter another", "继续记下一笔"],
+    normalizedEntry: ["Normalized entry", "规范化分录"],
+    staleBadge: ["Input changed; preview again", "输入已变更，请重新预览"],
+    targetFile: ["Target file", "目标文件"],
+  };
+
+  $: t = (key: string): string => {
+    const pair = messages[key];
+    if (!pair) return key;
+    return locale === "zh-CN" ? pair[1] : pair[0];
+  };
+
   interface QuickAccount {
     alias: string;
     account: string;
@@ -46,14 +103,15 @@
 
   type Kind = "expense" | "income" | "transfer";
 
-  const kinds: { value: Kind; label: string }[] = [
-    { value: "expense", label: "支出 Expense" },
-    { value: "income", label: "收入 Income" },
-    { value: "transfer", label: "转账 Transfer" },
+  const kinds: { value: Kind; labelKey: string }[] = [
+    { value: "expense", labelKey: "kindExpense" },
+    { value: "income", labelKey: "kindIncome" },
+    { value: "transfer", labelKey: "kindTransfer" },
   ];
 
   const COMMON_CURRENCIES = ["CNY", "USD", "EUR", "JPY", "GBP", "HKD", "AUD", "CAD", "CHF", "SGD"];
 
+  let dark = false;
   let meta: QuickEntryMeta | null = null;
   let loadingMeta = true;
   let metaError = "";
@@ -93,8 +151,75 @@
   );
 
   onMount(() => {
+    dark = detectDark();
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+    const onMedia = () => {
+      dark = detectDark();
+    };
+    media?.addEventListener("change", onMedia);
+    const observer = new MutationObserver(() => {
+      dark = detectDark();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "data-theme", "style"],
+    });
     void loadMeta();
+    return () => {
+      media?.removeEventListener("change", onMedia);
+      observer.disconnect();
+    };
   });
+
+  function detectDark(): boolean {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === "dark") return true;
+    if (explicit === "light") return false;
+    return Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  }
+
+  function fractionToNumber(raw: string): number | null {
+    const trimmed = raw.trim();
+    if (!trimmed.includes("/")) return null;
+    const parts = trimmed.split("/");
+    if (parts.length !== 2) return null;
+    try {
+      const num = BigInt(parts[0].trim());
+      const den = BigInt(parts[1].trim());
+      if (den === 0n) return null;
+      const negative = (num < 0n) !== (den < 0n);
+      const absNum = num < 0n ? -num : num;
+      const absDen = den < 0n ? -den : den;
+      const integer = absNum / absDen;
+      const remainder = absNum % absDen;
+      const scale = 100000000n;
+      const fraction = (remainder * scale) / absDen;
+      const value = Number(integer) + Number(fraction) / 100000000;
+      return negative ? -value : value;
+    } catch {
+      return null;
+    }
+  }
+
+  function formatMoney(val: unknown, digits = 2): string {
+    const raw = typeof val === "string" ? val : String(val ?? "");
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    let numeric: number;
+    if (trimmed.includes("/")) {
+      const parsed = fractionToNumber(trimmed);
+      if (parsed === null) return raw;
+      numeric = parsed;
+    } else {
+      const parsed = Number(trimmed.replace(/,/g, ""));
+      if (!Number.isFinite(parsed)) return raw;
+      numeric = parsed;
+    }
+    return new Intl.NumberFormat(locale === "zh-CN" ? "zh-CN" : "en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(numeric);
+  }
 
   function todayISO(): string {
     const now = new Date();
@@ -124,7 +249,7 @@
       meta = normalizeMeta((await response.json()) as QuickEntryMeta);
       if (!currency.trim()) currency = meta.currency || "CNY";
     } catch (err) {
-      metaError = err instanceof Error ? err.message : "无法加载快速记账元数据";
+      metaError = err instanceof Error ? err.message : t("metaLoadError");
     } finally {
       loadingMeta = false;
     }
@@ -144,7 +269,7 @@
       }
       return raw.trim();
     }
-    return `${response.status} ${response.statusText}`.trim() || "请求失败";
+    return `${response.status} ${response.statusText}`.trim() || t("requestFailed");
   }
 
   async function postJson<T>(path: string, body: unknown): Promise<T> {
@@ -167,9 +292,9 @@
         payload && typeof payload === "object" && payload !== null && typeof (payload as { error?: unknown }).error === "string"
           ? (payload as { error: string }).error
           : raw.trim() || `${response.status} ${response.statusText}`;
-      throw new Error(message || "请求失败");
+      throw new Error(message || t("requestFailed"));
     }
-    if (payload === null) throw new Error("服务器返回空响应");
+    if (payload === null) throw new Error(t("emptyResponse"));
     return payload as T;
   }
 
@@ -253,7 +378,7 @@
     actionError = "";
     success = "";
     if (!amount.trim()) {
-      actionError = "请输入金额";
+      actionError = t("amountRequired");
       return;
     }
     previewing = true;
@@ -261,11 +386,11 @@
       const result = await postJson<QuickEntryPreview>("/api/v1/quick-entry/preview", buildPayload());
       preview = result;
       previewSignature = currentSignature;
-      if (!result.valid) actionError = "分录校验未通过";
+      if (!result.valid) actionError = t("previewInvalid");
     } catch (err) {
       preview = null;
       previewSignature = "";
-      actionError = err instanceof Error ? err.message : "Preview 失败";
+      actionError = err instanceof Error ? err.message : t("previewFailed");
     } finally {
       previewing = false;
     }
@@ -282,9 +407,9 @@
     };
     try {
       const result = await postJson<QuickEntryCommit>("/api/v1/quick-entry/commit", payload);
-      if (!result.published) throw new Error(result.error || "入账失败");
+      if (!result.published) throw new Error(result.error || t("commitFailed"));
       const savedPath = result.path || result.target || preview.path || preview.target;
-      success = `已入账：${savedPath}`;
+      success = `${t("savedPrefix")}${savedPath}`;
       if (meta && result.snapshot_id) meta = { ...meta, snapshot_id: result.snapshot_id };
       preview = null;
       previewSignature = "";
@@ -294,7 +419,7 @@
       tagsInput = "";
       void loadMeta(true);
     } catch (err) {
-      actionError = err instanceof Error ? err.message : "入账失败";
+      actionError = err instanceof Error ? err.message : t("commitFailed");
     } finally {
       committing = false;
     }
@@ -313,18 +438,18 @@
 </script>
 
 <svelte:head>
-  <title>记一笔 · OrangeCount</title>
+  <title>{t("pageTitle")}</title>
 </svelte:head>
 
-<main class="quick-entry-workbench">
+<main class="quick-entry-workbench" class:dark={dark}>
   <header class="qe-header">
-    <h1>记一笔</h1>
+    <h1>{t("heading")}</h1>
     {#if meta?.default_target}
-      <span class="qe-sub">默认文件：{meta.default_target}</span>
+      <span class="qe-sub">{t("defaultFile")}{meta.default_target}</span>
     {/if}
   </header>
 
-  <div class="kind-tabs" role="tablist" aria-label="交易方向">
+  <div class="kind-tabs" role="tablist" aria-label={t("kindAria")}>
     {#each kinds as item}
       <button
         type="button"
@@ -334,21 +459,21 @@
         class:active={kind === item.value}
         on:click={() => setKind(item.value)}
       >
-        {item.label}
+        {t(item.labelKey)}
       </button>
     {/each}
   </div>
 
   {#if loadingMeta}
-    <p class="qe-state" role="status">正在加载账本信息…</p>
+    <p class="qe-state" role="status">{t("loading")}</p>
   {:else if metaError}
     <div class="qe-error" role="alert">
       {metaError}
-      <button type="button" class="link-btn" on:click={() => loadMeta()}>重试</button>
+      <button type="button" class="link-btn" on:click={() => loadMeta()}>{t("retry")}</button>
     </div>
   {:else if meta}
     <section class="qe-card amount-card">
-      <label class="amount-label" for="qe-amount">金额</label>
+      <label class="amount-label" for="qe-amount">{t("amountLabel")}</label>
       <div class="amount-row">
         <input
           id="qe-amount"
@@ -363,7 +488,7 @@
           class="currency-input"
           type="text"
           list="qe-currencies"
-          aria-label="币种"
+          aria-label={t("currencyAria")}
           autocomplete="off"
           bind:value={currency}
         />
@@ -374,7 +499,7 @@
         {/each}
       </datalist>
       <label class="field date-field">
-        <span>日期</span>
+        <span>{t("date")}</span>
         <input type="date" bind:value={date} />
       </label>
     </section>
@@ -382,16 +507,16 @@
     {#if meta.quick_accounts.length > 0}
       <section class="qe-card">
         <div class="section-head">
-          <h2>快捷账户</h2>
+          <h2>{t("quickAccounts")}</h2>
           {#if kind === "transfer"}
-            <div class="side-toggle" role="group" aria-label="填入账户方向">
+            <div class="side-toggle" role="group" aria-label={t("fillSideAria")}>
               <button
                 type="button"
                 class="side-btn"
                 class:active={activeSide === "from"}
                 on:click={() => (activeSide = "from")}
               >
-                付款
+                {t("sideFrom")}
               </button>
               <button
                 type="button"
@@ -399,7 +524,7 @@
                 class:active={activeSide === "to"}
                 on:click={() => (activeSide = "to")}
               >
-                收款
+                {t("sideTo")}
               </button>
             </div>
           {/if}
@@ -422,10 +547,10 @@
     {/if}
 
     <section class="qe-card">
-      <h2>账户</h2>
+      <h2>{t("accounts")}</h2>
       {#if kind === "expense"}
         <label class="field">
-          <span>付款账户 (From)</span>
+          <span>{t("paymentAccountFrom")}</span>
           <input
             type="text"
             list="qe-payment-accounts"
@@ -436,7 +561,7 @@
           />
         </label>
         <label class="field">
-          <span>分类账户 (Expense)</span>
+          <span>{t("expenseAccount")}</span>
           <input
             type="text"
             list="qe-expense-accounts"
@@ -447,7 +572,7 @@
         </label>
       {:else if kind === "income"}
         <label class="field">
-          <span>收入账户 (Income)</span>
+          <span>{t("incomeAccount")}</span>
           <input
             type="text"
             list="qe-income-accounts"
@@ -457,7 +582,7 @@
           />
         </label>
         <label class="field">
-          <span>收款账户 (To)</span>
+          <span>{t("receivingAccountTo")}</span>
           <input
             type="text"
             list="qe-payment-accounts"
@@ -469,7 +594,7 @@
         </label>
       {:else}
         <label class="field">
-          <span>付款账户 (From)</span>
+          <span>{t("paymentAccountFrom")}</span>
           <input
             type="text"
             list="qe-payment-accounts"
@@ -480,7 +605,7 @@
           />
         </label>
         <label class="field">
-          <span>收款账户 (To)</span>
+          <span>{t("receivingAccountTo")}</span>
           <input
             type="text"
             list="qe-payment-accounts"
@@ -509,12 +634,13 @@
     </section>
 
     <section class="qe-card">
-      <h2>详情</h2>
+      <h2>{t("details")}</h2>
       <label class="field">
-        <span>交易对象 (Payee)</span>
-        <input type="text" autocomplete="off" placeholder="例如：星巴克" bind:value={payee} />
+        <span>{t("payee")}</span>
+        <input type="text" autocomplete="off" placeholder={t("payeePlaceholder")} bind:value={payee} />
       </label>
       {#if meta.recent_payees.length > 0}
+        <h3 class="subhead">{t("recentPayees")}</h3>
         <div class="chip-row payee-row">
           {#each meta.recent_payees as recent}
             <button
@@ -529,12 +655,12 @@
         </div>
       {/if}
       <label class="field">
-        <span>备注 (Narration)</span>
-        <input type="text" autocomplete="off" placeholder="可选" bind:value={narration} />
+        <span>{t("narration")}</span>
+        <input type="text" autocomplete="off" placeholder={t("narrationPlaceholder")} bind:value={narration} />
       </label>
       <label class="field">
-        <span>标签 (Tags)</span>
-        <input type="text" autocomplete="off" placeholder="例如：food, coffee" bind:value={tagsInput} />
+        <span>{t("tags")}</span>
+        <input type="text" autocomplete="off" placeholder={t("tagsPlaceholder")} bind:value={tagsInput} />
       </label>
     </section>
 
@@ -545,7 +671,7 @@
         on:click={doPreview}
         disabled={previewing || committing || !amount.trim()}
       >
-        {previewing ? "Previewing…" : "Preview"}
+        {previewing ? t("previewing") : t("preview")}
       </button>
       <button
         type="button"
@@ -553,10 +679,10 @@
         on:click={doCommit}
         disabled={!preview || stale || committing || previewing}
       >
-        {committing ? "Saving…" : "Save Entry"}
+        {committing ? t("committing") : t("commit")}
       </button>
       <button type="button" class="btn ghost" on:click={clearForm} disabled={previewing || committing}>
-        清空
+        {t("clear")}
       </button>
     </div>
 
@@ -566,25 +692,25 @@
     {#if success}
       <div class="qe-success" role="status" aria-live="polite">
         <span>{success}</span>
-        <button type="button" class="link-btn" on:click={clearForm}>继续记下一笔</button>
+        <button type="button" class="link-btn" on:click={clearForm}>{t("nextEntry")}</button>
       </div>
     {/if}
 
     {#if preview}
       <section class="qe-card preview-card">
         <div class="section-head">
-          <h2>规范化分录</h2>
+          <h2>{t("normalizedEntry")}</h2>
           {#if stale}
-            <span class="stale-badge">输入已变更，请重新 Preview</span>
+            <span class="stale-badge">{t("staleBadge")}</span>
           {/if}
         </div>
         <dl class="preview-meta">
-          <dt>目标文件</dt>
+          <dt>{t("targetFile")}</dt>
           <dd><code>{preview.path || preview.target}</code></dd>
-          <dt>日期</dt>
+          <dt>{t("date")}</dt>
           <dd>{preview.date}</dd>
-          <dt>金额</dt>
-          <dd>{preview.amount} {preview.currency}</dd>
+          <dt>{t("amountLabel")}</dt>
+          <dd class="preview-amount" title={preview.amount}>{formatMoney(preview.amount)} {preview.currency}</dd>
         </dl>
         <pre class="preview-code"><code>{preview.text || preview.preview}</code></pre>
       </section>
@@ -603,6 +729,8 @@
     box-sizing: border-box;
     color: var(--text-color, #333);
     font-family: var(--font-family, "Fira Sans", system-ui, sans-serif);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .qe-header {
@@ -612,24 +740,34 @@
     justify-content: space-between;
     gap: 0.5rem;
     margin-bottom: var(--qe-gap);
+    min-width: 0;
+    overflow: hidden;
   }
 
   .qe-header h1 {
     margin: 0;
     font-size: 1.35rem;
     font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
 
   .qe-sub {
     font-size: 0.78rem;
     color: var(--text-color-lightest, hsl(0deg 0% 40%));
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     overflow-wrap: anywhere;
   }
 
   .kind-tabs {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
     gap: 0.35rem;
+    min-width: 0;
+    overflow: hidden;
     margin-bottom: var(--qe-gap);
     padding: 0.25rem;
     border-radius: var(--qe-radius);
@@ -638,8 +776,12 @@
   }
 
   .kind-tab {
+    min-width: 0;
     min-height: 44px;
     padding: 0.4rem 0.35rem;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
     border: 0;
     border-radius: calc(var(--qe-radius) - 0.25rem);
     background: transparent;
@@ -661,6 +803,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
+    min-width: 0;
+    overflow: hidden;
     margin-bottom: var(--qe-gap);
     padding: 0.85rem;
     border-radius: var(--qe-radius);
@@ -672,6 +816,19 @@
     margin: 0;
     font-size: 0.95rem;
     font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .subhead {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-color-lightest, hsl(0deg 0% 40%));
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
 
   .section-head {
@@ -680,37 +837,51 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .amount-card {
     gap: 0.5rem;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .amount-label {
     font-size: 0.82rem;
     color: var(--text-color-lightest, hsl(0deg 0% 40%));
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
 
   .amount-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     align-items: stretch;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .amount-input {
-    flex: 1 1 auto;
+    flex: 1 1 6rem;
     min-width: 0;
     min-height: 52px;
     padding: 0.3rem 0.6rem;
-    font-size: 1.8rem;
+    font-size: clamp(1.4rem, 4vw, 1.8rem);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    overflow: hidden;
   }
 
   .currency-input {
     flex: 0 0 5.5rem;
     width: 5.5rem;
+    min-width: 0;
+    max-width: 100%;
     min-height: 52px;
+    overflow: hidden;
     padding: 0.3rem 0.5rem;
     font-size: 1rem;
     font-weight: 600;
@@ -721,6 +892,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    min-width: 0;
     font-size: 0.85rem;
     color: var(--text-color-lighter, hsl(0deg 0% 30%));
   }
@@ -728,6 +900,8 @@
   .field span {
     font-size: 0.8rem;
     color: var(--text-color-lightest, hsl(0deg 0% 40%));
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   input {
@@ -742,6 +916,8 @@
     border: 1px solid var(--border-darker, hsl(0deg 0% 80%));
     border-radius: 0.5rem;
     outline: none;
+    min-width: 0;
+    max-width: 100%;
   }
 
   input:focus {
@@ -753,6 +929,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+    min-width: 0;
   }
 
   .account-chip {
@@ -761,8 +938,12 @@
     align-items: flex-start;
     gap: 0.1rem;
     min-height: 44px;
+    min-width: 0;
     max-width: 100%;
     padding: 0.4rem 0.65rem;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
     border-radius: 0.55rem;
     border: 1px solid var(--border, hsl(0deg 0% 85%));
     background: var(--background-darker, hsl(0deg 0% 95%));
@@ -780,17 +961,27 @@
   .chip-alias {
     font-size: 0.92rem;
     font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
 
   .chip-account {
     font-size: 0.72rem;
     color: var(--text-color-lightest, hsl(0deg 0% 40%));
+    max-width: 100%;
+    overflow: hidden;
     overflow-wrap: anywhere;
   }
 
   .payee-chip {
+    min-width: 0;
+    max-width: 100%;
     min-height: 40px;
     padding: 0.35rem 0.7rem;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
     border-radius: 999px;
     border: 1px solid var(--border, hsl(0deg 0% 85%));
     background: var(--background-darker, hsl(0deg 0% 95%));
@@ -807,11 +998,16 @@
 
   .side-toggle {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 0.25rem;
+    min-width: 0;
   }
 
   .side-btn {
+    min-width: 0;
     min-height: 40px;
+    overflow-wrap: anywhere;
+    white-space: normal;
     padding: 0.3rem 0.7rem;
     border-radius: 0.45rem;
     border: 1px solid var(--border, hsl(0deg 0% 85%));
@@ -832,12 +1028,17 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+    min-width: 0;
     margin-bottom: var(--qe-gap);
   }
 
   .btn {
     flex: 1 1 8rem;
+    min-width: 0;
     min-height: 48px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
     padding: 0.55rem 0.9rem;
     border-radius: 0.6rem;
     border: 1px solid transparent;
@@ -873,6 +1074,8 @@
   .qe-state {
     padding: 1rem;
     text-align: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--text-color-lightest, hsl(0deg 0% 40%));
   }
 
@@ -887,6 +1090,10 @@
     padding: 0.65rem 0.8rem;
     border-radius: 0.55rem;
     font-size: 0.9rem;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .qe-error {
@@ -919,25 +1126,47 @@
   }
 
   .stale-badge {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
     font-size: 0.76rem;
-    color: var(--warning, hsl(52deg 84% 56%));
     font-weight: 600;
+    color: #92400e;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    overflow-wrap: anywhere;
   }
 
   .preview-meta {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
     gap: 0.25rem 0.6rem;
     margin: 0;
+    min-width: 0;
+    overflow: hidden;
     font-size: 0.85rem;
   }
 
   .preview-meta dt {
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text-color-lightest, hsl(0deg 0% 40%));
   }
 
   .preview-meta dd {
     margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .preview-meta dd.preview-amount {
+    font-size: clamp(1.05rem, 1.6vw, 1.35rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
 
@@ -949,13 +1178,107 @@
   .preview-code {
     margin: 0;
     padding: 0.75rem;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
     border-radius: 0.5rem;
     background: var(--code-background, var(--background-darker, hsl(0deg 0% 95%)));
     border: 1px solid var(--border-lighter, hsl(0deg 0% 90%));
     font-size: 0.82rem;
     line-height: 1.45;
     white-space: pre;
+  }
+
+  .quick-entry-workbench.dark {
+    color: #e5e7eb;
+  }
+
+  .quick-entry-workbench.dark .qe-sub,
+  .quick-entry-workbench.dark .amount-label,
+  .quick-entry-workbench.dark .field span,
+  .quick-entry-workbench.dark .chip-account,
+  .quick-entry-workbench.dark .preview-meta dt,
+  .quick-entry-workbench.dark .qe-state {
+    color: #94a3b8;
+  }
+
+  .quick-entry-workbench.dark .kind-tabs {
+    background: rgba(15, 23, 42, 0.55);
+    border-color: rgba(148, 163, 184, 0.24);
+  }
+
+  .quick-entry-workbench.dark .kind-tab {
+    color: #cbd5e1;
+  }
+
+  .quick-entry-workbench.dark .kind-tab.active {
+    background: rgba(59, 130, 246, 0.28);
+    color: #dbeafe;
+    box-shadow: none;
+  }
+
+  .quick-entry-workbench.dark .account-chip,
+  .quick-entry-workbench.dark .payee-chip,
+  .quick-entry-workbench.dark .side-btn {
+    background: rgba(148, 163, 184, 0.16);
+    border-color: rgba(148, 163, 184, 0.32);
+    color: #e2e8f0;
+  }
+
+  .quick-entry-workbench.dark .account-chip.selected,
+  .quick-entry-workbench.dark .payee-chip.selected {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: #38bdf8;
+    color: #bae6fd;
+  }
+
+  .quick-entry-workbench.dark .side-btn.active {
+    background: rgba(59, 130, 246, 0.28);
+    border-color: rgba(96, 165, 250, 0.6);
+    color: #dbeafe;
+  }
+
+  .quick-entry-workbench.dark .btn.secondary {
+    background: rgba(148, 163, 184, 0.18);
+    border-color: rgba(148, 163, 184, 0.32);
+    color: #e2e8f0;
+  }
+
+  .quick-entry-workbench.dark .btn.ghost {
+    background: rgba(148, 163, 184, 0.1);
+    border-color: rgba(148, 163, 184, 0.32);
+    color: #cbd5e1;
+  }
+
+  .quick-entry-workbench.dark .btn.primary {
+    background: rgba(59, 130, 246, 0.3);
+    border-color: rgba(96, 165, 250, 0.6);
+    color: #eff6ff;
+  }
+
+  .quick-entry-workbench.dark .qe-success {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.45);
+  }
+
+  .quick-entry-workbench.dark .qe-error {
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.45);
+  }
+
+  .quick-entry-workbench.dark .stale-badge {
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+
+  .quick-entry-workbench.dark .preview-code {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: rgba(148, 163, 184, 0.24);
+    color: #e2e8f0;
   }
 
   @media (min-width: 720px) {

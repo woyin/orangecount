@@ -26,36 +26,40 @@
     CanvasRenderer,
   ]);
 
+  export let locale = "en";
+
+  type Numeric = number | string;
+
   interface DashboardKPIs {
-    net_worth: number;
-    total_assets: number;
-    total_liabilities: number;
-    month_income: number;
-    month_expense: number;
-    month_savings: number;
-    savings_rate_pct: number;
-    prev_month_expense: number;
-    expense_mom_pct: number;
-    investment_market_value: number;
-    investment_total_gain: number;
-    investment_return_pct: number;
+    net_worth: Numeric;
+    total_assets: Numeric;
+    total_liabilities: Numeric;
+    month_income: Numeric;
+    month_expense: Numeric;
+    month_savings: Numeric;
+    savings_rate_pct: Numeric;
+    prev_month_expense: Numeric;
+    expense_mom_pct: Numeric;
+    investment_market_value: Numeric;
+    investment_total_gain: Numeric;
+    investment_return_pct: Numeric;
   }
 
   interface DashboardAccountBalance {
     account: string;
     name: string;
-    balance: number;
+    balance: Numeric;
     currency: string;
   }
 
   interface DashboardMonthPoint {
     month: string;
-    assets: number;
-    liabilities: number;
-    net_worth: number;
-    income: number;
-    expense: number;
-    savings: number;
+    assets: Numeric;
+    liabilities: Numeric;
+    net_worth: Numeric;
+    income: Numeric;
+    expense: Numeric;
+    savings: Numeric;
   }
 
   interface SankeyNode {
@@ -66,7 +70,7 @@
   interface SankeyLink {
     source: string;
     target: string;
-    value: number;
+    value: Numeric;
   }
 
   interface DashboardSankey {
@@ -77,9 +81,9 @@
   interface DashboardCategoryItem {
     category: string;
     name: string;
-    amount: number;
-    percentage: number;
-    pct: number;
+    amount: Numeric;
+    percentage: Numeric;
+    pct: Numeric;
   }
 
   interface DashboardSummary {
@@ -131,6 +135,7 @@
   let data: DashboardResponse | null = null;
   let dark = false;
   let mounted = false;
+  let isZh = locale === "zh-CN";
 
   let networthEl: HTMLDivElement | undefined;
   let sankeyEl: HTMLDivElement | undefined;
@@ -142,52 +147,112 @@
   let themeObserver: MutationObserver | null = null;
   let mediaQuery: MediaQueryList | null = null;
 
+  $: isZh = locale === "zh-CN";
   $: kpis = data?.dashboard.kpis ?? EMPTY_KPIS;
   $: summary = data?.dashboard ?? null;
   $: currencyCode = summary?.currency || currency || "";
-  $: totalCardDebt = (summary?.credit_cards ?? []).reduce((acc, card) => acc + (card.balance || 0), 0);
+  $: totalCardDebt = (summary?.credit_cards ?? []).reduce((acc, card) => acc + toNumber(card.balance), 0);
   $: topExpenses = (summary?.top_expenses ?? []).slice(0, 8);
-  $: momPositive = kpis.expense_mom_pct > 0;
-  $: momZero = Math.abs(kpis.expense_mom_pct) < 0.0001;
+  $: momPositive = toNumber(kpis.expense_mom_pct) > 0;
+  $: momZero = Math.abs(toNumber(kpis.expense_mom_pct)) < 0.0001;
 
-  function n(value: number | undefined | null): number {
-    return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  function t(zh: string, en: string): string {
+    return isZh ? zh : en;
   }
 
-  function numberFormat(value: number, digits = 2): string {
-    return new Intl.NumberFormat("zh-CN", {
+  function numericLocale(): string {
+    return locale === "zh-CN" ? "zh-CN" : "en-US";
+  }
+
+  function toBigIntScaled(text: string): { value: bigint; scale: number } | null {
+    const normalized = text.trim().replace(/,/g, "");
+    const match = /^([+-])?(\d+)(?:\.(\d+))?$/.exec(normalized);
+    if (!match) return null;
+    const sign = match[1] === "-" ? -1n : 1n;
+    const frac = match[3] ?? "";
+    return { value: sign * BigInt(match[2] + frac), scale: frac.length };
+  }
+
+  function parseRational(text: string): number {
+    const trimmed = text.trim();
+    if (!trimmed) return 0;
+    if (trimmed.includes("/")) {
+      const parts = trimmed.split("/");
+      const num = toBigIntScaled(parts[0] ?? "");
+      const den = toBigIntScaled(parts[1] ?? "");
+      if (!num || !den || den.value === 0n) return 0;
+      const precision = 6;
+      const numerator = num.value * 10n ** BigInt(den.scale + precision);
+      const denominator = den.value * 10n ** BigInt(num.scale);
+      const scaled = numerator / denominator;
+      const result = Number(scaled) / 10 ** precision;
+      return Number.isFinite(result) ? result : 0;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function toNumber(value: Numeric | undefined | null): number {
+    if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+    if (typeof value === "string") return parseRational(value);
+    return 0;
+  }
+
+  function rawTitle(value: Numeric | undefined | null): string {
+    if (typeof value === "string") return value;
+    if (typeof value === "number") return String(value);
+    return "";
+  }
+
+  /** Safe number formatter: handles exact rational strings (e.g. "-149974527543963209/6673525000"). */
+  function formatMoney(val: Numeric | undefined | null, digits = 2): string {
+    const value = toNumber(val);
+    return new Intl.NumberFormat(numericLocale(), {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
-    }).format(n(value));
+    }).format(value);
   }
 
-  function money(value: number, digits = 2): string {
+  function money(val: Numeric | undefined | null, digits = 2): string {
+    const value = toNumber(val);
     const code = currencyCode;
     if (code) {
       try {
-        return new Intl.NumberFormat("zh-CN", {
+        return new Intl.NumberFormat(numericLocale(), {
           style: "currency",
           currency: code,
           currencyDisplay: "narrowSymbol",
           minimumFractionDigits: digits,
           maximumFractionDigits: digits,
-        }).format(n(value));
+        }).format(value);
       } catch {
         /* fall through to plain formatting for non-ISO currency codes */
       }
     }
-    return `${numberFormat(value, digits)} ${code}`.trim();
+    const formatted = formatMoney(val, digits);
+    return code ? `${formatted} ${code}` : formatted;
   }
 
-  function compactMoney(value: number): string {
-    const abs = Math.abs(n(value));
-    if (abs >= 100000000) return `${numberFormat(value / 100000000, 2)}亿`;
-    if (abs >= 10000) return `${numberFormat(value / 10000, 2)}万`;
-    return numberFormat(value, 0);
+  function compactMoney(val: Numeric | undefined | null): string {
+    const value = toNumber(val);
+    const abs = Math.abs(value);
+    if (isZh) {
+      if (abs >= 100000000) return `${formatMoney(value / 100000000, 2)}亿`;
+      if (abs >= 10000) return `${formatMoney(value / 10000, 2)}万`;
+      return formatMoney(value, 0);
+    }
+    try {
+      return new Intl.NumberFormat("en-US", {
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }).format(value);
+    } catch {
+      return formatMoney(value, 0);
+    }
   }
 
-  function percent(value: number): string {
-    return `${numberFormat(value, 1)}%`;
+  function percent(val: Numeric | undefined | null, digits = 1): string {
+    return `${formatMoney(val, digits)}%`;
   }
 
   function detectDark(): boolean {
@@ -251,14 +316,16 @@
         throw new Error(body || `HTTP ${response.status}`);
       }
       const payload = (await response.json()) as DashboardResponse;
-      if (!payload || !payload.dashboard) throw new Error("响应缺少 dashboard 数据");
+      if (!payload || !payload.dashboard) {
+        throw new Error(t("响应缺少 dashboard 数据", "Response is missing dashboard data"));
+      }
       data = payload;
       error = "";
       if (payload.dashboard.month) month = payload.dashboard.month;
       await tick();
       renderAll();
     } catch (err) {
-      error = err instanceof Error ? err.message : "仪表盘数据加载失败";
+      error = err instanceof Error ? err.message : t("仪表盘数据加载失败", "Failed to load dashboard data");
     } finally {
       loading = false;
       refreshing = false;
@@ -316,8 +383,8 @@
         left: 4,
         feature: {
           saveAsImage: {
-            title: "导出 PNG",
-            name: `净资产走势-${summary.month}`,
+            title: t("导出 PNG", "Export PNG"),
+            name: t(`净资产走势-${summary.month}`, `net-worth-trend-${summary.month}`),
             pixelRatio: 2,
             iconStyle: { borderColor: p.subtext },
           },
@@ -356,7 +423,7 @@
       ],
       series: [
         {
-          name: "净资产",
+          name: t("净资产", "Net worth"),
           type: "line",
           smooth: true,
           symbol: "circle",
@@ -385,25 +452,25 @@
               ],
             },
           },
-          data: history.map((point) => n(point.net_worth)),
+          data: history.map((point) => toNumber(point.net_worth)),
         },
         {
-          name: "总资产",
+          name: t("总资产", "Total assets"),
           type: "line",
           smooth: true,
           symbol: "none",
           lineStyle: { width: 1.8, color: "#10b981", type: "dashed", opacity: 0.85 },
           itemStyle: { color: "#10b981" },
-          data: history.map((point) => n(point.assets)),
+          data: history.map((point) => toNumber(point.assets)),
         },
         {
-          name: "总负债",
+          name: t("总负债", "Total liabilities"),
           type: "line",
           smooth: true,
           symbol: "none",
           lineStyle: { width: 1.8, color: "#f59e0b", type: "dashed", opacity: 0.85 },
           itemStyle: { color: "#f59e0b" },
-          data: history.map((point) => n(point.liabilities)),
+          data: history.map((point) => toNumber(point.liabilities)),
         },
       ],
     };
@@ -431,8 +498,8 @@
         left: 4,
         feature: {
           saveAsImage: {
-            title: "导出 PNG",
-            name: `收支对比-${summary.month}`,
+            title: t("导出 PNG", "Export PNG"),
+            name: t(`收支对比-${summary.month}`, `income-expense-${summary.month}`),
             pixelRatio: 2,
             iconStyle: { borderColor: p.subtext },
           },
@@ -470,7 +537,7 @@
       ],
       series: [
         {
-          name: "收入",
+          name: t("收入", "Income"),
           type: "bar",
           barMaxWidth: 22,
           itemStyle: {
@@ -488,10 +555,10 @@
             },
           },
           emphasis: { itemStyle: { shadowBlur: 12, shadowColor: "rgba(16,185,129,0.4)" } },
-          data: history.map((point) => n(point.income)),
+          data: history.map((point) => toNumber(point.income)),
         },
         {
-          name: "支出",
+          name: t("支出", "Expense"),
           type: "bar",
           barMaxWidth: 22,
           itemStyle: {
@@ -509,10 +576,10 @@
             },
           },
           emphasis: { itemStyle: { shadowBlur: 12, shadowColor: "rgba(244,63,94,0.4)" } },
-          data: history.map((point) => n(point.expense)),
+          data: history.map((point) => toNumber(point.expense)),
         },
         {
-          name: "净结余",
+          name: t("净结余", "Net savings"),
           type: "bar",
           barMaxWidth: 22,
           itemStyle: {
@@ -530,7 +597,7 @@
             },
           },
           emphasis: { itemStyle: { shadowBlur: 12, shadowColor: "rgba(59,130,246,0.4)" } },
-          data: history.map((point) => n(point.savings)),
+          data: history.map((point) => toNumber(point.savings)),
         },
       ],
     };
@@ -560,6 +627,7 @@
     const links = summary.sankey?.links ?? [];
     const colorByName = new Map<string, string>();
     for (const node of nodes) colorByName.set(node.name, sankeyColors(node.category));
+    const scopeLabel = summary?.period === "year" ? t("全年", "Full year") : t("本月", "This month");
 
     const option: EChartsCoreOption = {
       animationDuration: 900,
@@ -569,11 +637,11 @@
         ...tooltipBase(),
         formatter: (params: any) => {
           if (params.dataType === "edge") {
-            const value = money(n(Number(params.data?.value)));
+            const value = money(toNumber(params.data?.value));
             return `${params.data.source} → ${params.data.target}<br/><strong>${value}</strong>`;
           }
-          const total = n(Number(params.value));
-          return `<strong>${params.name}</strong><br/><span style="opacity:.75">${summary?.period === "year" ? "全年" : "本月"}累计：</span>${money(total)}`;
+          const total = toNumber(params.value);
+          return `<strong>${params.name}</strong><br/><span style="opacity:.75">${t(`${scopeLabel}累计：`, `${scopeLabel} total: `)}</span>${money(total)}`;
         },
       },
       graphic: nodes.length
@@ -583,7 +651,11 @@
               type: "text",
               left: "center",
               top: "middle",
-              style: { text: "当前周期没有可展示的现金流", fill: p.subtext, fontSize: 13 },
+              style: {
+                text: t("当前周期没有可展示的现金流", "No cash flow to display for this period"),
+                fill: p.subtext,
+                fontSize: 13,
+              },
             },
           ],
       series: [
@@ -616,13 +688,17 @@
             value:
               node.category === "total"
                 ? Math.max(
-                    links.filter((link) => link.target === node.name).reduce((acc, link) => acc + n(link.value), 0),
+                    links
+                      .filter((link) => link.target === node.name)
+                      .reduce((acc, link) => acc + toNumber(link.value), 0),
                     1,
                   )
                 : links
                     .filter((link) => link.source === node.name)
-                    .reduce((acc, link) => acc + n(link.value), 0) ||
-                  links.filter((link) => link.target === node.name).reduce((acc, link) => acc + n(link.value), 0),
+                    .reduce((acc, link) => acc + toNumber(link.value), 0) ||
+                  links
+                    .filter((link) => link.target === node.name)
+                    .reduce((acc, link) => acc + toNumber(link.value), 0),
             itemStyle: {
               color: colorByName.get(node.name) ?? "#3b82f6",
               shadowColor: (colorByName.get(node.name) ?? "#3b82f6") + "66",
@@ -632,7 +708,7 @@
           links: links.map((link) => ({
             source: link.source,
             target: link.target,
-            value: n(link.value),
+            value: toNumber(link.value),
           })),
         },
       ],
@@ -643,7 +719,7 @@
   function renderGauge(): void {
     if (!gaugeChart || !summary) return;
     const p = palette();
-    const rate = n(summary.kpis.savings_rate_pct);
+    const rate = toNumber(summary.kpis.savings_rate_pct);
     const clamped = Math.max(-50, Math.min(100, rate));
     const positive = rate >= 0;
     const option: EChartsCoreOption = {
@@ -652,7 +728,10 @@
       tooltip: {
         trigger: "item",
         ...tooltipBase(),
-        formatter: () => `储蓄率 <strong>${percent(rate)}</strong><br/>净结余：${money(n(summary?.kpis.month_savings ?? 0))}`,
+        formatter: () =>
+          isZh
+            ? `储蓄率 <strong>${percent(rate)}</strong><br/>净结余：${money(toNumber(summary?.kpis.month_savings ?? 0))}`
+            : `Savings rate <strong>${percent(rate)}</strong><br/>Net savings: ${money(toNumber(summary?.kpis.month_savings ?? 0))}`,
       },
       series: [
         {
@@ -726,9 +805,9 @@
             color: positive ? "#10b981" : "#ef4444",
             fontSize: 26,
             fontWeight: 700,
-            formatter: (value: number) => `${numberFormat(value, 1)}%`,
+            formatter: (value: number) => `${formatMoney(value, 1)}%`,
           },
-          data: [{ value: clamped, name: "本月储蓄率" }],
+          data: [{ value: clamped, name: t("本月储蓄率", "Monthly savings rate") }],
         },
       ],
     };
@@ -812,6 +891,7 @@
   });
 
   $: if (mounted && summary) {
+    locale;
     void tick().then(() => renderAll());
   }
 
@@ -821,97 +901,101 @@
 </script>
 
 <svelte:head>
-  <title>家庭财务总览</title>
+  <title>{t("家庭财务总览", "Family Finance Overview")}</title>
 </svelte:head>
 
 <div class="dash-shell" class:dark>
   <header class="dash-toolbar">
     <div class="toolbar-title">
-      <span class="title-badge">FINANCE OVERVIEW</span>
-      <h1>家庭财务总览</h1>
+      <span class="title-badge">{t("财务总览", "FINANCE OVERVIEW")}</span>
+      <h1>{t("家庭财务总览", "Family Finance Overview")}</h1>
       {#if summary}
-        <span class="period-chip">{summary.month} · {summary.period === "year" ? "全年" : "本月"}{summary.currency ? ` · ${summary.currency}` : ""}</span>
+        <span class="period-chip" title={`${summary.month} · ${summary.period === "year" ? t("全年", "Full year") : t("本月", "This month")}${summary.currency ? ` · ${summary.currency}` : ""}`}>
+          {summary.month} · {summary.period === "year" ? t("全年", "Full year") : t("本月", "This month")}{summary.currency ? ` · ${summary.currency}` : ""}
+        </span>
       {/if}
     </div>
     <div class="toolbar-controls">
       <label class="control-field">
-        <span>月份</span>
+        <span>{t("月份", "Month")}</span>
         <input type="month" bind:value={month} on:change={handleMonthChange} />
       </label>
-      <div class="control-field segmented" role="group" aria-label="桑基图周期">
-        <span>周期</span>
+      <div class="control-field segmented" role="group" aria-label={t("桑基图周期", "Sankey period")}>
+        <span>{t("周期", "Period")}</span>
         <div class="segmented-buttons">
-          <button type="button" class:active={period === "month"} on:click={() => setPeriod("month")}>本月</button>
-          <button type="button" class:active={period === "year"} on:click={() => setPeriod("year")}>全年</button>
+          <button type="button" class:active={period === "month"} on:click={() => setPeriod("month")}>{t("本月", "Month")}</button>
+          <button type="button" class:active={period === "year"} on:click={() => setPeriod("year")}>{t("全年", "Year")}</button>
         </div>
       </div>
       <label class="control-field">
-        <span>币种</span>
-        <input type="text" placeholder="默认币种" bind:value={currency} on:change={() => load()} maxlength="8" />
+        <span>{t("币种", "Currency")}</span>
+        <input type="text" placeholder={t("默认币种", "Default currency")} bind:value={currency} on:change={() => load()} maxlength="8" />
       </label>
       <button type="button" class="refresh-button" on:click={() => load()} disabled={loading}>
         <span class:spinning={refreshing} aria-hidden="true">⟳</span>
-        {loading ? "加载中" : "刷新"}
+        {loading ? t("加载中", "Loading") : t("刷新", "Refresh")}
       </button>
     </div>
   </header>
 
   {#if error}
     <div class="dash-error" role="alert">
-      <span>数据加载失败：{error}</span>
-      <button type="button" on:click={() => load()}>重试</button>
+      <span>{t("数据加载失败：", "Failed to load data: ")}{error}</span>
+      <button type="button" on:click={() => load()}>{t("重试", "Retry")}</button>
     </div>
   {/if}
 
-  <section class="kpi-grid" aria-label="关键指标">
+  <section class="kpi-grid" aria-label={t("关键指标", "Key metrics")}>
     <article class="kpi-card kpi-blue">
-      <div class="kpi-label">净资产</div>
-      <div class="kpi-value">{money(kpis.net_worth)}</div>
+      <div class="kpi-label">{t("净资产", "Net worth")}</div>
+      <div class="kpi-value" title={rawTitle(kpis.net_worth)}>{money(kpis.net_worth)}</div>
       <div class="kpi-sub">
-        <span>总资产 {money(kpis.total_assets)}</span>
-        <span>总负债 {money(kpis.total_liabilities)}</span>
+        <span title={rawTitle(kpis.total_assets)}>{t("总资产", "Total assets")} {money(kpis.total_assets)}</span>
+        <span title={rawTitle(kpis.total_liabilities)}>{t("总负债", "Total liabilities")} {money(kpis.total_liabilities)}</span>
       </div>
     </article>
 
     <article class="kpi-card kpi-emerald">
-      <div class="kpi-label">本月收入</div>
-      <div class="kpi-value">{money(kpis.month_income)}</div>
-      <div class="kpi-sub"><span>本月正向现金流</span></div>
+      <div class="kpi-label">{t("本月收入", "Monthly income")}</div>
+      <div class="kpi-value" title={rawTitle(kpis.month_income)}>{money(kpis.month_income)}</div>
+      <div class="kpi-sub"><span>{t("本月正向现金流", "Positive cash flow this month")}</span></div>
     </article>
 
     <article class="kpi-card kpi-rose">
-      <div class="kpi-label">本月支出</div>
-      <div class="kpi-value">{money(kpis.month_expense)}</div>
+      <div class="kpi-label">{t("本月支出", "Monthly expense")}</div>
+      <div class="kpi-value" title={rawTitle(kpis.month_expense)}>{money(kpis.month_expense)}</div>
       <div class="kpi-sub">
-        <span class="mom-badge" class:up={momPositive} class:down={!momPositive && !momZero} class:flat={momZero}>
-          {#if momZero}环比持平{:else}{momPositive ? "▲" : "▼"} {percent(Math.abs(kpis.expense_mom_pct))}{/if}
+        <span class="mom-badge" class:up={momPositive} class:down={!momPositive && !momZero} class:flat={momZero} title={rawTitle(kpis.expense_mom_pct)}>
+          {#if momZero}{t("环比持平", "Flat MoM")}{:else}{momPositive ? "▲" : "▼"} {percent(Math.abs(toNumber(kpis.expense_mom_pct)))}{/if}
         </span>
-        <span>上月 {money(kpis.prev_month_expense)}</span>
+        <span title={rawTitle(kpis.prev_month_expense)}>{t("上月", "Last month")} {money(kpis.prev_month_expense)}</span>
       </div>
     </article>
 
     <article class="kpi-card kpi-violet">
-      <div class="kpi-label">本月净结余</div>
-      <div class="kpi-value" class:negative={kpis.month_savings < 0}>{money(kpis.month_savings)}</div>
+      <div class="kpi-label">{t("本月净结余", "Net savings this month")}</div>
+      <div class="kpi-value" class:negative={toNumber(kpis.month_savings) < 0} title={rawTitle(kpis.month_savings)}>{money(kpis.month_savings)}</div>
       <div class="kpi-sub">
-        <span>储蓄率 {percent(kpis.savings_rate_pct)}</span>
-        <div class="mini-bar"><i style={`width:${Math.max(0, Math.min(100, kpis.savings_rate_pct))}%`}></i></div>
+        <span title={rawTitle(kpis.savings_rate_pct)}>{t("储蓄率", "Savings rate")} {percent(kpis.savings_rate_pct)}</span>
+        <div class="mini-bar"><i style={`width:${Math.max(0, Math.min(100, toNumber(kpis.savings_rate_pct)))}%`}></i></div>
       </div>
     </article>
 
     <article class="kpi-card kpi-cyan">
-      <div class="kpi-label">纯投资市值</div>
-      <div class="kpi-value">{money(kpis.investment_market_value)}</div>
+      <div class="kpi-label">{t("纯投资市值", "Investment market value")}</div>
+      <div class="kpi-value" title={rawTitle(kpis.investment_market_value)}>{money(kpis.investment_market_value)}</div>
       <div class="kpi-sub">
-        <span class:negative={kpis.investment_total_gain < 0}>总盈亏 {money(kpis.investment_total_gain)}</span>
-        <span class:negative={kpis.investment_return_pct < 0}>{percent(kpis.investment_return_pct)}</span>
+        <span class:negative={toNumber(kpis.investment_total_gain) < 0} title={rawTitle(kpis.investment_total_gain)}>{t("总盈亏", "Total gain/loss")} {money(kpis.investment_total_gain)}</span>
+        <span class:negative={toNumber(kpis.investment_return_pct) < 0} title={rawTitle(kpis.investment_return_pct)}>{percent(kpis.investment_return_pct)}</span>
       </div>
     </article>
 
     <article class="kpi-card kpi-amber">
-      <div class="kpi-label">信用卡待还总额</div>
-      <div class="kpi-value">{money(totalCardDebt)}</div>
-      <div class="kpi-sub"><span>{(summary?.credit_cards ?? []).length} 张卡片待还</span></div>
+      <div class="kpi-label">{t("信用卡待还总额", "Total credit card due")}</div>
+      <div class="kpi-value" title={rawTitle(totalCardDebt)}>{money(totalCardDebt)}</div>
+      <div class="kpi-sub">
+        <span>{t(`${(summary?.credit_cards ?? []).length} 张卡片待还`, `${(summary?.credit_cards ?? []).length} ${(summary?.credit_cards ?? []).length === 1 ? "card" : "cards"} due`)}</span>
+      </div>
     </article>
   </section>
 
@@ -919,12 +1003,12 @@
     <article class="panel panel-wide">
       <div class="panel-head">
         <div>
-          <h2>净资产与收支月度走势</h2>
-          <p>切换面积走势或收入 / 支出 / 结余对比</p>
+          <h2>{t("净资产与收支月度走势", "Monthly net worth and cash flow trend")}</h2>
+          <p>{t("切换面积走势或收入 / 支出 / 结余对比", "Toggle area trend or income / expense / balance comparison")}</p>
         </div>
         <div class="segmented-buttons">
-          <button type="button" class:active={trendView === "area"} on:click={() => setTrendView("area")}>净资产走势</button>
-          <button type="button" class:active={trendView === "bars"} on:click={() => setTrendView("bars")}>收支对比</button>
+          <button type="button" class:active={trendView === "area"} on:click={() => setTrendView("area")}>{t("净资产走势", "Net worth trend")}</button>
+          <button type="button" class:active={trendView === "bars"} on:click={() => setTrendView("bars")}>{t("收支对比", "Income vs expense")}</button>
         </div>
       </div>
       <div class="chart-box" bind:this={networthEl}></div>
@@ -933,12 +1017,12 @@
     <article class="panel panel-sankey">
       <div class="panel-head">
         <div>
-          <h2>家庭现金流桑基图</h2>
-          <p>收入来源 → 总收入 → 支出大类与净储蓄</p>
+          <h2>{t("家庭现金流桑基图", "Household cash flow Sankey")}</h2>
+          <p>{t("收入来源 → 总收入 → 支出大类与净储蓄", "Income sources → total income → expense categories and net savings")}</p>
         </div>
         <div class="segmented-buttons">
-          <button type="button" class:active={period === "month"} on:click={() => setPeriod("month")}>本月</button>
-          <button type="button" class:active={period === "year"} on:click={() => setPeriod("year")}>全年</button>
+          <button type="button" class:active={period === "month"} on:click={() => setPeriod("month")}>{t("本月", "Month")}</button>
+          <button type="button" class:active={period === "year"} on:click={() => setPeriod("year")}>{t("全年", "Year")}</button>
         </div>
       </div>
       <div class="chart-box sankey-box" bind:this={sankeyEl}></div>
@@ -947,8 +1031,8 @@
     <article class="panel panel-gauge">
       <div class="panel-head">
         <div>
-          <h2>储蓄率仪表盘</h2>
-          <p>本月净结余 / 本月收入</p>
+          <h2>{t("储蓄率仪表盘", "Savings rate gauge")}</h2>
+          <p>{t("本月净结余 / 本月收入", "Net savings this month / income this month")}</p>
         </div>
       </div>
       <div class="chart-box gauge-box" bind:this={gaugeEl}></div>
@@ -957,55 +1041,59 @@
     <article class="panel panel-rank">
       <div class="panel-head">
         <div>
-          <h2>本月前 8 大支出排行</h2>
-          <p>按支出大类占比排序</p>
+          <h2>{t("本月前 8 大支出排行", "Top 8 expenses this month")}</h2>
+          <p>{t("按支出大类占比排序", "Ranked by share of total expenses")}</p>
         </div>
       </div>
       {#if topExpenses.length === 0}
-        <div class="empty-state">本月暂无支出记录</div>
+        <div class="empty-state">{t("本月暂无支出记录", "No expenses recorded this month")}</div>
       {:else}
-        <ul class="rank-list">
-          {#each topExpenses as item, index (item.category || item.name)}
-            <li>
-              <div class="rank-top">
-                <span class="rank-index">{index + 1}</span>
-                <span class="rank-name" title={item.name}>{item.name}</span>
-                <span class="rank-amount">{money(item.amount)}</span>
-              </div>
-              <div class="rank-track">
-                <i style={`width:${Math.max(0, Math.min(100, n(item.percentage || item.pct)))}%`}></i>
-              </div>
-              <div class="rank-pct">{percent(n(item.percentage || item.pct))}</div>
-            </li>
-          {/each}
-        </ul>
+        <div class="list-scroll">
+          <ul class="rank-list">
+            {#each topExpenses as item, index (item.category || item.name)}
+              <li>
+                <div class="rank-top">
+                  <span class="rank-index">{index + 1}</span>
+                  <span class="rank-name" title={item.name}>{item.name}</span>
+                  <span class="rank-amount" title={rawTitle(item.amount)}>{money(item.amount)}</span>
+                </div>
+                <div class="rank-track">
+                  <i style={`width:${Math.max(0, Math.min(100, toNumber(item.percentage || item.pct)))}%`}></i>
+                </div>
+                <div class="rank-pct" title={rawTitle(item.percentage || item.pct)}>{percent(toNumber(item.percentage || item.pct))}</div>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {/if}
     </article>
 
     <article class="panel panel-cards">
       <div class="panel-head">
         <div>
-          <h2>信用卡待还明细</h2>
-          <p>共 {money(totalCardDebt)} 待还</p>
+          <h2>{t("信用卡待还明细", "Credit card balances")}</h2>
+          <p title={rawTitle(totalCardDebt)}>{t(`共 ${money(totalCardDebt)} 待还`, `${money(totalCardDebt)} total due`)}</p>
         </div>
       </div>
       {#if (summary?.credit_cards ?? []).length === 0}
-        <div class="empty-state">当前没有待还信用卡</div>
+        <div class="empty-state">{t("当前没有待还信用卡", "No credit cards due")}</div>
       {:else}
-        <ul class="card-list">
-          {#each summary?.credit_cards ?? [] as card (card.account || card.name)}
-            <li>
-              <div class="card-info">
-                <span class="card-name">{card.name || card.account}</span>
-                <span class="card-account">{card.account}</span>
-              </div>
-              <div class="card-balance">
-                <strong>{money(card.balance)}</strong>
-                <span>{card.currency || summary?.currency}</span>
-              </div>
-            </li>
-          {/each}
-        </ul>
+        <div class="list-scroll">
+          <ul class="card-list">
+            {#each summary?.credit_cards ?? [] as card (card.account || card.name)}
+              <li>
+                <div class="card-info">
+                  <span class="card-name" title={card.name || card.account}>{card.name || card.account}</span>
+                  <span class="card-account" title={card.account}>{card.account}</span>
+                </div>
+                <div class="card-balance">
+                  <strong title={rawTitle(card.balance)}>{money(card.balance)}</strong>
+                  <span>{card.currency || summary?.currency}</span>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {/if}
     </article>
   </section>
@@ -1025,6 +1113,7 @@
     flex-direction: column;
     gap: 18px;
     min-height: 100%;
+    min-width: 0;
     padding: 20px 22px 28px;
     color: var(--text);
     background:
@@ -1046,7 +1135,7 @@
     --glow: 0 0 0 1px rgba(148, 163, 184, 0.08) inset;
     background:
       radial-gradient(1200px 520px at 8% -10%, rgba(59, 130, 246, 0.22), transparent 62%),
-      radial-gradient(900px 460px at 92% 0%, rgba(139, 92, 246, 0.18), transparent 60%),
+      radial-gradient(900px 460px at 92% 0%, rgba(139, 92, 246, 0.18), transparent 62%),
       var(--bg);
   }
 
@@ -1056,6 +1145,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px 20px;
+    min-width: 0;
     padding: 16px 20px;
     background: var(--surface);
     border: 1px solid var(--border);
@@ -1069,6 +1159,7 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 10px;
+    min-width: 0;
   }
 
   .toolbar-title h1 {
@@ -1076,6 +1167,7 @@
     font-size: 21px;
     font-weight: 700;
     letter-spacing: 0.01em;
+    overflow-wrap: anywhere;
   }
 
   .title-badge {
@@ -1083,17 +1175,31 @@
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.12em;
-    color: #3b82f6;
+    color: #1d4ed8;
     background: rgba(59, 130, 246, 0.12);
     border-radius: 999px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dash-shell.dark .title-badge {
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.18);
   }
 
   .period-chip {
+    min-width: 0;
+    max-width: 100%;
     padding: 2px 9px;
     font-size: 11px;
     color: var(--muted);
     border: 1px solid var(--border);
     border-radius: 999px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .toolbar-controls {
@@ -1101,12 +1207,14 @@
     flex-wrap: wrap;
     align-items: flex-end;
     gap: 12px;
+    min-width: 0;
   }
 
   .control-field {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -1117,6 +1225,7 @@
   .control-field input {
     height: 34px;
     min-width: 132px;
+    max-width: 100%;
     padding: 0 10px;
     font-size: 13px;
     color: var(--text);
@@ -1138,6 +1247,7 @@
     background: rgba(148, 163, 184, 0.16);
     border-radius: 10px;
     gap: 2px;
+    max-width: 100%;
   }
 
   .segmented-buttons button {
@@ -1150,6 +1260,7 @@
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.18s ease;
+    white-space: nowrap;
   }
 
   .segmented-buttons button:hover {
@@ -1205,6 +1316,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
     padding: 10px 14px;
     font-size: 13px;
     color: #b91c1c;
@@ -1213,12 +1325,18 @@
     border-radius: 12px;
   }
 
+  .dash-error span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .dash-shell.dark .dash-error {
     color: #fecaca;
     background: rgba(127, 29, 29, 0.35);
   }
 
   .dash-error button {
+    flex: 0 0 auto;
     padding: 4px 10px;
     font-size: 12px;
     color: inherit;
@@ -1230,12 +1348,14 @@
 
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 14px;
+    min-width: 0;
   }
 
   .kpi-card {
     position: relative;
+    min-width: 0;
     overflow: hidden;
     padding: 16px 16px 14px;
     background: var(--surface);
@@ -1280,19 +1400,26 @@
   .kpi-amber { --accent: #f59e0b; }
 
   .kpi-label {
+    min-width: 0;
+    overflow: hidden;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.05em;
     color: var(--muted);
+    overflow-wrap: anywhere;
   }
 
   .kpi-value {
+    min-width: 0;
+    overflow: hidden;
     margin: 8px 0 8px;
-    font-size: 20px;
+    font-size: clamp(1.05rem, 1.6vw, 1.35rem);
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.01em;
-    word-break: break-all;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .kpi-sub {
@@ -1300,8 +1427,15 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
+    min-width: 0;
+    overflow: hidden;
     font-size: 11px;
     color: var(--muted);
+  }
+
+  .kpi-sub > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .negative {
@@ -1316,6 +1450,7 @@
     font-size: 10px;
     font-weight: 700;
     border-radius: 999px;
+    white-space: nowrap;
   }
 
   .mom-badge.up {
@@ -1333,11 +1468,24 @@
     background: rgba(148, 163, 184, 0.18);
   }
 
-  .dash-shell.dark .mom-badge.up { color: #fecaca; background: rgba(244, 63, 94, 0.28); }
-  .dash-shell.dark .mom-badge.down { color: #a7f3d0; background: rgba(16, 185, 129, 0.28); }
+  .dash-shell.dark .mom-badge.up {
+    color: #fb7185;
+    background: rgba(244, 63, 94, 0.18);
+  }
+
+  .dash-shell.dark .mom-badge.down {
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.18);
+  }
+
+  .dash-shell.dark .mom-badge.flat {
+    color: #cbd5e1;
+    background: rgba(148, 163, 184, 0.18);
+  }
 
   .mini-bar {
     flex: 1 1 100%;
+    min-width: 0;
     height: 5px;
     overflow: hidden;
     background: rgba(148, 163, 184, 0.22);
@@ -1356,6 +1504,7 @@
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 16px;
+    min-width: 0;
   }
 
   .panel {
@@ -1378,45 +1527,61 @@
 
   .panel-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
     margin-bottom: 10px;
+  }
+
+  .panel-head > div {
+    min-width: 0;
   }
 
   .panel-head h2 {
     margin: 0;
     font-size: 15px;
     font-weight: 700;
+    overflow-wrap: anywhere;
   }
 
   .panel-head p {
     margin: 3px 0 0;
     font-size: 11px;
     color: var(--muted);
+    overflow-wrap: anywhere;
   }
 
   .chart-box {
     width: 100%;
+    min-width: 0;
     height: 340px;
   }
 
   .sankey-box { height: 380px; }
   .gauge-box { height: 300px; }
 
+  .list-scroll {
+    min-width: 0;
+    overflow-x: auto;
+  }
+
   .rank-list,
   .card-list {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .rank-list li {
+    min-width: 0;
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 10px;
   }
 
@@ -1425,6 +1590,7 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
+    overflow: hidden;
     grid-column: 1 / 2;
   }
 
@@ -1443,6 +1609,7 @@
   }
 
   .rank-name {
+    min-width: 0;
     overflow: hidden;
     font-size: 12px;
     font-weight: 600;
@@ -1451,14 +1618,19 @@
   }
 
   .rank-amount {
+    min-width: 0;
     margin-left: auto;
+    overflow: hidden;
     font-size: 12px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .rank-track {
     grid-column: 1 / 2;
+    min-width: 0;
     height: 6px;
     overflow: hidden;
     background: rgba(148, 163, 184, 0.2);
@@ -1477,10 +1649,12 @@
     grid-column: 2 / 3;
     grid-row: 1 / 3;
     align-self: center;
+    min-width: 0;
     font-size: 11px;
     font-weight: 600;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .card-list li {
@@ -1488,6 +1662,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
     padding: 10px 12px;
     background: rgba(148, 163, 184, 0.1);
     border: 1px solid var(--border);
@@ -1504,15 +1679,22 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
   }
 
   .card-name {
+    min-width: 0;
+    overflow: hidden;
     font-size: 12px;
     font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .card-account {
+    min-width: 0;
     overflow: hidden;
     font-size: 10px;
     color: var(--muted);
@@ -1525,38 +1707,50 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 2px;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
   }
 
   .card-balance strong {
-    font-size: 13px;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: clamp(0.85rem, 1.2vw, 1rem);
     font-variant-numeric: tabular-nums;
     color: #f59e0b;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .card-balance span {
+    max-width: 100%;
+    overflow: hidden;
     font-size: 10px;
     color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .empty-state {
     display: flex;
     align-items: center;
     justify-content: center;
+    min-width: 0;
     min-height: 120px;
     font-size: 12px;
     color: var(--muted);
+    text-align: center;
+    overflow-wrap: anywhere;
   }
 
   @media (max-width: 1280px) {
-    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .panel-sankey { grid-column: span 12; }
     .panel-gauge { grid-column: span 6; }
   }
 
   @media (max-width: 860px) {
     .dash-shell { padding: 14px; }
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panel-gauge,
     .panel-rank,
     .panel-cards { grid-column: span 12; }
