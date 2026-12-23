@@ -265,8 +265,29 @@ func (s *Server) favaJournal(w http.ResponseWriter, r *http.Request, current *sn
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	projection := favaadapter.ProjectJournal(current.Evaluation(), current.Graph(), filters, journalFiltersFromQuery(r))
+	projection := stripAverageMergingPostings(favaadapter.ProjectJournal(current.Evaluation(), current.Graph(), filters, journalFiltersFromQuery(r)))
 	writeJSON(w, favaadapter.NewEnvelope(projection, current.BuiltAt))
+}
+
+// stripAverageMergingPostings removes the synthetic AVERAGE-cost merge legs
+// (posting flag "M") from the projected Fava journal so the UI only shows real
+// economic postings.
+func stripAverageMergingPostings(projection favaadapter.JournalReport) favaadapter.JournalReport {
+	for index := range projection.Entries {
+		postings := projection.Entries[index].Postings
+		if len(postings) == 0 {
+			continue
+		}
+		kept := postings[:0]
+		for _, posting := range postings {
+			if posting.Flag == "M" {
+				continue
+			}
+			kept = append(kept, posting)
+		}
+		projection.Entries[index].Postings = kept
+	}
+	return projection
 }
 
 // journalFiltersFromQuery reads the directive-level journal filter controls

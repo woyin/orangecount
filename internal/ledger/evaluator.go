@@ -23,6 +23,14 @@ const (
 	flagMerging = "M"
 )
 
+// AVERAGE rejection reasons. The default E-EVAL-INVENTORY catalog text is kept
+// for oversell; these more specific texts explain the other refusals.
+const (
+	averageRejectExplicitCost   = "AVERAGE booking does not allow an explicit cost on a reducing posting"
+	averageRejectMixedCurrency  = "AVERAGE booking cannot merge lots with mixed cost currencies"
+	averageRejectEmptyInventory = "AVERAGE booking does not support short positions or empty inventory reduction"
+)
+
 // EvalOptions controls deterministic compatibility behavior. A zero tolerance
 // requests exact balancing; when InferDecimalTolerance is true, transaction
 // tolerances are inferred from the decimal places present in their postings.
@@ -279,6 +287,10 @@ type evaluator struct {
 	toleranceMultiplier      Decimal
 	inferToleranceFromCost   bool
 	bookingSpan              source.Span
+	// averageRejectReasons carries the precise AVERAGE rejection text for a
+	// posting span so applyPosting can report why booking refused it without
+	// changing the atomic no-mutation semantics.
+	averageRejectReasons map[source.Span]string
 }
 
 type balanceEvent struct {
@@ -887,7 +899,22 @@ func (e *evaluator) bookPosting(posting Posting, working *workingInventory) []Po
 	ordered := orderBookingMatches(bookingMatches(working.get(posting.Account), posting.Units.Currency, constraints), account.state.Booking)
 	if len(ordered) == 0 {
 		if e.options.SemanticsProfile == V3 {
-			e.bookingFailure("E-EVAL-INVENTORY", "", posting.Span())
+			reason := ""
+			if strings.EqualFold(account.state.Booking, "AVERAGE") {
+				reason = averageRejectEmptyInventory
+				if constraints.number != nil {
+					reason = averageRejectExplicitCost
+				}
+			}
+			e.bookingFailure("E-EVAL-INVENTORY", reason, posting.Span())
+			return []Posting{posting}
+		}
+		if strings.EqualFold(account.state.Booking, "AVERAGE") {
+			reason := averageRejectEmptyInventory
+			if constraints.number != nil {
+				reason = averageRejectExplicitCost
+			}
+			return []Posting{e.rejectAverageReduction(posting, reason)}
 		}
 		return []Posting{posting}
 	}
@@ -904,7 +931,7 @@ func (e *evaluator) bookPosting(posting Posting, working *workingInventory) []Po
 				total = total.Add(lot.Units)
 			}
 			if total.Cmp(requested) < 0 || result[0].averageRejected {
-				e.bookingFailure("E-EVAL-INVENTORY", "", posting.Span())
+				e.bookingFailure("E-EVAL-INVENTORY", e.averageRejectReason(posting), posting.Span())
 			}
 		}
 		return result
@@ -1077,7 +1104,7 @@ func (e *evaluator) bookAverageReduction(posting Posting, matches []Position, re
 	if constraints.number != nil {
 		// AVERAGE's contract is that the engine owns the cost; an explicit
 		// reduction cost is rejected. applyPosting reports it once.
-		return []Posting{rejectAverageReduction(posting)}
+		return []Posting{e.rejectAverageReduction(posting, averageRejectExplicitCost)}
 	}
 	if len(matches) == 0 {
 		return []Posting{posting}
@@ -1086,7 +1113,7 @@ func (e *evaluator) bookAverageReduction(posting Posting, matches []Position, re
 	for _, match := range matches[1:] {
 		if match.Cost.Currency != costCurrency {
 			// Cross-cost-currency lots cannot be averaged together.
-			return []Posting{rejectAverageReduction(posting)}
+			return []Posting{e.rejectAverageReduction(posting, averageRejectMixedCurrency)}
 		}
 	}
 	totalUnits := Zero()
@@ -1141,9 +1168,26 @@ func (e *evaluator) bookAverageReduction(posting Posting, matches []Position, re
 	return legs
 }
 
-func rejectAverageReduction(posting Posting) Posting {
+// rejectAverageReduction marks a posting as a refused AVERAGE reduction and
+// records the specific reason for the single diagnostic applyPosting emits.
+func (e *evaluator) rejectAverageReduction(posting Posting, reason string) Posting {
+	if reason != "" {
+		if e.averageRejectReasons == nil {
+			e.averageRejectReasons = make(map[source.Span]string)
+		}
+		e.averageRejectReasons[posting.Span()] = reason
+	}
 	posting.averageRejected = true
 	return posting
+}
+
+// averageRejectReason returns the recorded AVERAGE refusal text for a posting
+// span, or "" when the default E-EVAL-INVENTORY message applies.
+func (e *evaluator) averageRejectReason(posting Posting) string {
+	if e.averageRejectReasons == nil {
+		return ""
+	}
+	return e.averageRejectReasons[posting.Span()]
 }
 
 type costConstraints struct {
@@ -1245,6 +1289,18 @@ func costSpecFromCost(cost Cost, original *CostSpec) CostSpec {
 	if cost.Label != "" || cost.LabelPresent {
 		spec.Components = append(spec.Components, Value{Kind: ValueString, Raw: cost.Label, String: cost.Label})
 	}
+	raw := amount.Number.Raw + " " + amount.Currency
+	if cost.Date != nil {
+		dateText := cost.Date.Raw
+		if dateText == "" {
+			dateText = cost.Date.String()
+		}
+		raw += ", " + dateText
+	}
+	if cost.Label != "" || cost.LabelPresent {
+		raw += ", " + fmt.Sprintf("%q", cost.Label)
+	}
+	spec.Raw = "{" + raw + "}"
 	return spec
 }
 
@@ -1465,7 +1521,7 @@ func (e *evaluator) applyPosting(date Date, posting Posting, amount Decimal, cur
 		return
 	}
 	if posting.averageRejected {
-		e.add("E-EVAL-INVENTORY", diagnostic.Error, posting.Span(), e.pathFor(posting.Span()))
+		e.addInventoryError(posting.Span(), e.averageRejectReason(posting))
 		return
 	}
 	if len(account.state.Currencies) != 0 && !contains(account.state.Currencies, currency) {
@@ -1532,7 +1588,7 @@ func (e *evaluator) applyInventory(date Date, posting Posting, account *accountW
 	}
 	remaining := consumePositions(&account.state.Positions, amount.Neg(), currency, costConstraints{number: &cost.Number, currency: cost.Currency, date: cost.Date, label: cost.Label, labelExact: e.options.SemanticsProfile == V3, labelPresent: cost.LabelPresent})
 	if remaining.Sign() > 0 {
-		e.add("E-EVAL-INVENTORY", diagnostic.Error, posting.Span(), e.pathFor(posting.Span()))
+		e.addInventoryError(posting.Span(), e.averageRejectReason(posting))
 	}
 }
 
@@ -1789,6 +1845,13 @@ func (e *evaluator) eventBeforeBalance(event balanceEvent, balance pendingBalanc
 
 func (e *evaluator) add(code string, severity diagnostic.Severity, span source.Span, path string) {
 	d := diagnostic.New(code, severity, span).WithPath(path)
+	e.result.Diagnostics = append(e.result.Diagnostics, d)
+}
+
+// addInventoryError emits E-EVAL-INVENTORY with message when one was recorded
+// (a precise AVERAGE refusal reason), falling back to the catalog text.
+func (e *evaluator) addInventoryError(span source.Span, message string) {
+	d := diagnostic.New("E-EVAL-INVENTORY", diagnostic.Error, span, message).WithPath(e.pathFor(span))
 	e.result.Diagnostics = append(e.result.Diagnostics, d)
 }
 

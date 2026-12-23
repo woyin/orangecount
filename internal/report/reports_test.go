@@ -691,6 +691,52 @@ func TestPostingsPerAccountSortsByCountThenAccount(t *testing.T) {
 	}
 }
 
+func TestAverageMergingLegsExcludedFromJournalAndPostingsPerAccount(t *testing.T) {
+	text := `2000-01-01 open Assets:Cash USD
+2000-01-01 open Assets:Shares SH "AVERAGE"
+2000-01-01 open Income:Gains USD
+2000-01-05 * "buy first lot"
+  Assets:Shares 100 SH {10 USD}
+  Assets:Cash -1000 USD
+2000-02-05 * "buy second lot"
+  Assets:Shares 200 SH {12 USD}
+  Assets:Cash -2400 USD
+2000-03-05 * "sell part"
+  Assets:Shares -100 SH {} @ 15 USD
+  Assets:Cash 1500 USD
+  Income:Gains
+`
+	file, diagnostics := ledger.ParseText("average-merging-legs.bean", []byte(text))
+	if diagnostics.HasErrors() {
+		t.Fatalf("parse=%+v", diagnostics.All())
+	}
+	evaluation := ledger.EvaluateFiles(map[source.FileID]*ledger.File{1: file}, []source.FileID{1}, ledger.EvalOptions{})
+	if !evaluation.Valid {
+		t.Fatalf("evaluation=%+v", evaluation.Diagnostics)
+	}
+	journal := Journal(*evaluation)
+	if len(journal.Rows) != 7 {
+		t.Fatalf("journal rows=%d rows=%+v, want 7 real postings", len(journal.Rows), journal.Rows)
+	}
+	shares := 0
+	for _, row := range journal.Rows {
+		if row["account"] == "Assets:Shares" {
+			shares++
+		}
+	}
+	if shares != 3 {
+		t.Fatalf("journal Assets:Shares rows=%d, want 3", shares)
+	}
+	stats := PostingsPerAccount(*evaluation)
+	counts := map[string]int{}
+	for _, row := range stats.Rows {
+		counts[row["account"].(string)] = row["postings"].(int)
+	}
+	if counts["Assets:Shares"] != 3 || counts["Assets:Cash"] != 3 || counts["Income:Gains"] != 1 {
+		t.Fatalf("postings per account=%v, want Shares=3 Cash=3 Gains=1", counts)
+	}
+}
+
 func TestHoldingsAsOfAndValuationControlsAreDeterministic(t *testing.T) {
 	cost, err := ledger.ParseDecimal("10")
 	if err != nil {

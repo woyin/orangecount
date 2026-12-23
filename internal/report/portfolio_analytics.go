@@ -360,7 +360,11 @@ func BuildPortfolioAnalytics(evaluation ledger.Evaluation, date, currency, accou
 // values as BuildPortfolioAnalytics.
 func BuildPortfolioAnalyticsWithOptions(evaluation ledger.Evaluation, opts PortfolioAnalyticsOptions) PortfolioAnalytics {
 	types := evaluation.AccountTypes()
-	asOf := strings.TrimSpace(opts.Date)
+	requestedAsOf := strings.TrimSpace(opts.Date)
+	asOf := requestedAsOf
+	if asOf == "" {
+		asOf = portfolioEffectiveAsOf(evaluation)
+	}
 	account := strings.TrimSpace(opts.Account)
 	currency := strings.TrimSpace(opts.Currency)
 	if currency == "" {
@@ -391,7 +395,7 @@ func BuildPortfolioAnalyticsWithOptions(evaluation ledger.Evaluation, opts Portf
 
 	result := PortfolioAnalytics{
 		Currency:          currency,
-		AsOf:              asOf,
+		AsOf:              requestedAsOf,
 		TotalRealizedGain: ledger.Zero().String(),
 		Positions:         []PortfolioPositionAnalytics{},
 		History:           []PortfolioHistoryPoint{},
@@ -448,30 +452,10 @@ func BuildPortfolioAnalyticsWithOptions(evaluation ledger.Evaluation, opts Portf
 				Narration: tx.Narration,
 			})
 		case -1:
-			if change.Consumed.IsZero() || posting.Price == nil {
+			if change.Consumed.IsZero() {
 				continue
 			}
-			basis := ledger.Zero()
-			costCurrency := ""
-			valid := len(change.ConsumedLots) > 0
-			for _, lot := range change.ConsumedLots {
-				if lot.Cost == nil {
-					valid = false
-					break
-				}
-				if costCurrency == "" {
-					costCurrency = lot.Cost.Currency
-				}
-				basis = basis.Add(lot.Units.Mul(lot.Cost.Number))
-			}
-			if !valid {
-				continue
-			}
-			proceeds := ledger.DecimalFromNumber(posting.Price.Amount.Number)
-			if !posting.Price.Total {
-				proceeds = proceeds.Mul(change.Consumed)
-			}
-			proceedsAtCost, ok := convertPortfolioAmount(evaluation, proceeds, posting.Price.Amount.Currency, costCurrency, tx.Date.Raw)
+			proceedsAtCost, basis, costCurrency, ok := portfolioSellProceeds(evaluation, tx, change, tx.Date.Raw)
 			if !ok {
 				continue
 			}
@@ -847,14 +831,26 @@ func portfolioNetFlows(evaluation ledger.Evaluation, asOf, currency, account str
 			}
 			result[tx.Date.Raw] = result[tx.Date.Raw].Add(converted)
 		case -1:
-			if change.Consumed.IsZero() || posting.Price == nil {
+			if change.Consumed.IsZero() {
 				continue
 			}
-			proceeds := ledger.DecimalFromNumber(posting.Price.Amount.Number)
-			if !posting.Price.Total {
-				proceeds = proceeds.Mul(change.Consumed)
+			if posting.Price != nil {
+				proceeds := ledger.DecimalFromNumber(posting.Price.Amount.Number)
+				if !posting.Price.Total {
+					proceeds = proceeds.Mul(change.Consumed)
+				}
+				converted, ok := convertPortfolioAmount(evaluation, proceeds, posting.Price.Amount.Currency, currency, tx.Date.Raw)
+				if !ok {
+					continue
+				}
+				result[tx.Date.Raw] = result[tx.Date.Raw].Sub(converted)
+				continue
 			}
-			converted, ok := convertPortfolioAmount(evaluation, proceeds, posting.Price.Amount.Currency, currency, tx.Date.Raw)
+			proceedsAtCost, _, costCurrency, ok := portfolioSellProceeds(evaluation, tx, change, tx.Date.Raw)
+			if !ok {
+				continue
+			}
+			converted, ok := convertPortfolioAmount(evaluation, proceedsAtCost, costCurrency, currency, tx.Date.Raw)
 			if !ok {
 				continue
 			}
@@ -864,16 +860,162 @@ func portfolioNetFlows(evaluation ledger.Evaluation, asOf, currency, account str
 	return result
 }
 
+// portfolioEffectiveAsOf picks the deterministic end date used when the
+// caller did not supply one: the latest entry or price date, falling back to
+// today when the evaluation carries no dated data.
+func portfolioEffectiveAsOf(evaluation ledger.Evaluation) string {
+	latest := ""
+	for _, entry := range evaluation.Entries {
+		if date := entry.Date.Raw; date != "" && date > latest {
+			latest = date
+		}
+	}
+	for _, quotes := range evaluation.Prices {
+		for _, quote := range quotes {
+			if date := quote.Date.Raw; date != "" && date > latest {
+				latest = date
+			}
+		}
+	}
+	if latest == "" {
+		latest = time.Now().Format("2006-01-02")
+	}
+	return latest
+}
+
+// portfolioDisposalEntries reports the entry indexes whose transaction reduces
+// or disposes a position. Their Income:* legs are realized capital gains and
+// must never be reported as dividends.
+func portfolioDisposalEntries(evaluation ledger.Evaluation, asOf string) map[int]bool {
+	result := map[int]bool{}
+	replay := ledger.ReplayBookedInventory(evaluation, asOf)
+	for _, change := range replay.Changes {
+		if !change.Consumed.IsZero() {
+			result[change.EntryIndex] = true
+			continue
+		}
+		tx := evaluatedTransaction(evaluation.Entries[change.EntryIndex])
+		if tx == nil || change.PostingIndex >= len(tx.Postings) {
+			continue
+		}
+		posting := tx.Postings[change.PostingIndex]
+		if posting.Cost != nil && change.Position.Units.Sign() < 0 {
+			result[change.EntryIndex] = true
+		}
+	}
+	return result
+}
+
+// portfolioSellProceeds returns the gross proceeds of a sell posting expressed
+// in its cost currency, together with the consumed cost basis. An explicit
+// "@ price" quote wins; when the posting carries no price annotation the
+// proceeds are reconstructed from the transaction's counterpart legs (realized
+// gain leg first, then cash inflow plus fees) so realized gain, XIRR and TWRR
+// stay exact for sells written without "@ price".
+func portfolioSellProceeds(evaluation ledger.Evaluation, tx *ledger.Transaction, change ledger.BookedInventoryChange, date string) (ledger.Decimal, ledger.Decimal, string, bool) {
+	if tx == nil || change.PostingIndex < 0 || change.PostingIndex >= len(tx.Postings) {
+		return ledger.Zero(), ledger.Zero(), "", false
+	}
+	posting := tx.Postings[change.PostingIndex]
+	basis := ledger.Zero()
+	costCurrency := ""
+	valid := len(change.ConsumedLots) > 0
+	for _, lot := range change.ConsumedLots {
+		if lot.Cost == nil {
+			valid = false
+			break
+		}
+		if costCurrency == "" {
+			costCurrency = lot.Cost.Currency
+		}
+		basis = basis.Add(lot.Units.Mul(lot.Cost.Number))
+	}
+	if !valid {
+		return ledger.Zero(), ledger.Zero(), "", false
+	}
+	if posting.Price != nil {
+		proceeds := ledger.DecimalFromNumber(posting.Price.Amount.Number)
+		if !posting.Price.Total {
+			proceeds = proceeds.Mul(change.Consumed)
+		}
+		converted, ok := convertPortfolioAmount(evaluation, proceeds, posting.Price.Amount.Currency, costCurrency, date)
+		if !ok {
+			return ledger.Zero(), ledger.Zero(), costCurrency, false
+		}
+		return converted, basis, costCurrency, true
+	}
+	if change.Consumed.IsZero() {
+		return ledger.Zero(), ledger.Zero(), costCurrency, false
+	}
+	totalUnits := ledger.Zero()
+	if posting.Units != nil {
+		totalUnits = ledger.DecimalFromNumber(posting.Units.Number).Neg()
+	}
+	if totalUnits.Sign() <= 0 {
+		totalUnits = change.Consumed
+	}
+	gainLeg := ledger.Zero()
+	hasGain := false
+	cashIn := ledger.Zero()
+	hasCash := false
+	fees := ledger.Zero()
+	for index, other := range tx.Postings {
+		if index == change.PostingIndex || other.Units == nil || other.Units.Currency == "" {
+			continue
+		}
+		if strings.HasPrefix(other.Account, "Income:") {
+			converted, ok := convertPortfolioAmount(evaluation, ledger.DecimalFromNumber(other.Units.Number), other.Units.Currency, costCurrency, date)
+			if !ok {
+				continue
+			}
+			gainLeg = gainLeg.Add(converted)
+			hasGain = true
+			continue
+		}
+		if other.Cost != nil || other.Price != nil {
+			continue
+		}
+		converted, ok := convertPortfolioAmount(evaluation, ledger.DecimalFromNumber(other.Units.Number), other.Units.Currency, costCurrency, date)
+		if !ok || converted.Sign() <= 0 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(other.Account, "Assets:") || strings.HasPrefix(other.Account, "Liabilities:"):
+			cashIn = cashIn.Add(converted)
+			hasCash = true
+		case strings.HasPrefix(other.Account, "Expenses:"):
+			fees = fees.Add(converted)
+		}
+	}
+	var unit ledger.Decimal
+	switch {
+	case hasGain:
+		// Income credits carry the realized gain, so proceeds = basis + gain.
+		unit = basis.Quo(change.Consumed).Sub(gainLeg.Quo(totalUnits))
+	case hasCash:
+		unit = cashIn.Add(fees).Quo(totalUnits)
+	default:
+		return ledger.Zero(), ledger.Zero(), costCurrency, false
+	}
+	return unit.Mul(change.Consumed), basis, costCurrency, true
+}
+
 func portfolioDividends(evaluation ledger.Evaluation, asOf, currency string, excluded func(string) bool, allowed func(string) bool) (map[string]ledger.Decimal, map[string][]PortfolioActivityEvent) {
 	totals := map[string]ledger.Decimal{}
 	events := map[string][]PortfolioActivityEvent{}
 	types := evaluation.AccountTypes()
-	for _, entry := range evaluation.Entries {
+	disposals := portfolioDisposalEntries(evaluation, asOf)
+	for entryIndex, entry := range evaluation.Entries {
 		tx := evaluatedTransaction(entry)
 		if tx == nil {
 			continue
 		}
 		if asOf != "" && tx.Date.Raw > asOf {
+			continue
+		}
+		// A transaction that reduces or disposes a position books realized
+		// capital gains, never dividend income.
+		if disposals[entryIndex] {
 			continue
 		}
 		incomePostings := make([]ledger.Posting, 0)
@@ -896,6 +1038,13 @@ func portfolioDividends(evaluation ledger.Evaluation, asOf, currency string, exc
 			if len(parts) > 1 {
 				references[parts[len(parts)-2]] = true
 			}
+			for _, meta := range posting.Meta {
+				if strings.EqualFold(strings.TrimSpace(meta.Key), "commodity") {
+					if text := ledgerValueText(meta.Value); text != "" {
+						references[text] = true
+					}
+				}
+			}
 		}
 		if len(incomePostings) == 0 {
 			continue
@@ -905,6 +1054,18 @@ func portfolioDividends(evaluation ledger.Evaluation, asOf, currency string, exc
 				if text := ledgerValueText(meta.Value); text != "" {
 					references[text] = true
 				}
+			}
+		}
+		// A narration or payee naming a held commodity identifies the payer.
+		for _, text := range []string{tx.Narration, tx.Payee} {
+			for _, token := range strings.FieldsFunc(text, func(r rune) bool {
+				return !(r == '_' || (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z'))
+			}) {
+				if token == "" {
+					continue
+				}
+				references[token] = true
+				references[strings.ToUpper(token)] = true
 			}
 		}
 		net := ledger.Zero()

@@ -322,7 +322,9 @@ func JournalBetween(e ledger.Evaluation, from, to *ledger.Date) query.Result {
 	// Keep posting metadata in the journal result so the browser can implement
 	// Fava-style flag/tag/link filters and expandable transaction details
 	// without reading source files or duplicating evaluator state.
-	result := evaluate("SELECT date, account, units, currency, flag, payee, narration, tags, links, file, span, kind FROM postings ORDER BY date, account", e)
+	// Internal AVERAGE-cost merge legs carry the posting flag "M"; they are
+	// synthetic clear/refill rows that must never surface in the journal.
+	result := evaluate("SELECT date, account, units, currency, flag, payee, narration, tags, links, file, span, kind FROM postings WHERE posting_flag != 'M' ORDER BY date, account", e)
 	if from == nil && to == nil {
 		return result
 	}
@@ -382,6 +384,9 @@ func PostingsPerAccount(e ledger.Evaluation) query.Result {
 			continue
 		}
 		for _, posting := range transaction.Postings {
+			if posting.Flag == "M" {
+				continue
+			}
 			counts[posting.Account]++
 		}
 	}

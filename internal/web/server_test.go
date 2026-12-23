@@ -926,6 +926,72 @@ func TestFavaAdapterJournalAcceptsQuarterTimeFilter(t *testing.T) {
 	}
 }
 
+func TestFavaJournalOmitsAverageMergingLegs(t *testing.T) {
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "main.bean")
+	text := `2000-01-01 open Assets:Cash USD
+2000-01-01 open Assets:Shares SH "AVERAGE"
+2000-01-01 open Income:Gains USD
+2000-01-05 * "buy first lot"
+  Assets:Shares 100 SH {10 USD}
+  Assets:Cash -1000 USD
+2000-02-05 * "buy second lot"
+  Assets:Shares 200 SH {12 USD}
+  Assets:Cash -2400 USD
+2000-03-05 * "sell part"
+  Assets:Shares -100 SH {} @ 15 USD
+  Assets:Cash 1500 USD
+  Income:Gains
+`
+	if err := os.WriteFile(entry, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	built := snapshot.Build(entry)
+	if built.Snapshot == nil {
+		t.Fatalf("build diagnostics=%+v", built.Diagnostics)
+	}
+	server, err := NewServer(Config{Store: snapshot.NewStore(built.Snapshot), Addr: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/__orangecount/fava/journal", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("journal status=%d body=%q", recorder.Code, recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), `"flag":"M"`) {
+		t.Fatalf("journal leaked merging leg: %s", recorder.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			Entries []struct {
+				Postings []struct {
+					Account string `json:"account"`
+					Flag    string `json:"flag"`
+				} `json:"postings"`
+			} `json:"entries"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	total, shares := 0, 0
+	for _, entry := range payload.Data.Entries {
+		for _, posting := range entry.Postings {
+			if posting.Flag == "M" {
+				t.Fatalf("posting flag M leaked: %+v", posting)
+			}
+			total++
+			if posting.Account == "Assets:Shares" {
+				shares++
+			}
+		}
+	}
+	if total != 7 || shares != 3 {
+		t.Fatalf("postings total=%d shares=%d, want 7/3", total, shares)
+	}
+}
+
 func TestTransplantedUIAssetsAreTheOnlyServedSurface(t *testing.T) {
 	server, err := NewServer(Config{Store: snapshot.NewStore(nil), Addr: "127.0.0.1:0"})
 	if err != nil {

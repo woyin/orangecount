@@ -460,3 +460,217 @@ func TestBuildPortfolioAnalyticsWithOptionsAssetClassesAndRebalance(t *testing.T
 		t.Fatalf("TopDetractors=%+v want STOCKA_600000 first", analytics.TopDetractors)
 	}
 }
+
+const portfolioAnalyticsAverageDividendLedger = `option "operating_currency" "USD"
+2000-01-01 open Assets:Cash USD
+2000-01-01 open Assets:Broker STK "AVERAGE"
+2000-01-01 open Income:Gains USD
+2000-01-01 open Income:Dividends USD
+2000-01-01 open Equity:Opening USD
+2000-01-01 commodity STK
+  asset_class: "US-Shares"
+2000-01-01 * "seed"
+  Assets:Cash 10000 USD
+  Equity:Opening -10000 USD
+2000-01-02 * "buy"
+  Assets:Broker 10 STK {100 USD}
+  Assets:Cash -1000 USD
+2000-06-01 * "sell half"
+  Assets:Broker -5 STK {} @ 150 USD
+  Assets:Cash 750 USD
+  Income:Gains -250 USD
+2000-06-02 price STK 160 USD
+2000-06-03 * "STK dividend"
+  Assets:Cash 50 USD
+  Income:Dividends -50 USD
+`
+
+const portfolioAnalyticsSaleWithoutPriceLedger = `option "operating_currency" "USD"
+2000-01-01 open Assets:Broker AAPL
+2000-01-01 open Assets:Cash USD
+2000-01-01 open Income:Gains USD
+2000-01-01 open Equity:Opening USD
+2000-01-01 commodity AAPL
+2000-01-01 * "seed"
+  Assets:Cash 10000 USD
+  Equity:Opening -10000 USD
+2000-01-02 * "buy"
+  Assets:Broker 10 AAPL {100 USD}
+  Assets:Cash -1000 USD
+2000-06-01 * "sell half"
+  Assets:Broker -5 AAPL {100 USD}
+  Assets:Cash 750 USD
+  Income:Gains -250 USD
+2000-06-02 price AAPL 160 USD
+`
+
+const portfolioAnalyticsSaleAtCostNoPriceLedger = `option "operating_currency" "USD"
+2000-01-01 open Assets:Broker AAPL
+2000-01-01 open Assets:Cash USD
+2000-01-01 open Equity:Opening USD
+2000-01-01 commodity AAPL
+2000-01-01 * "seed"
+  Assets:Cash 10000 USD
+  Equity:Opening -10000 USD
+2000-01-02 * "buy"
+  Assets:Broker 10 AAPL {100 USD}
+  Assets:Cash -1000 USD
+2000-06-01 * "sell at cost"
+  Assets:Broker -5 AAPL {100 USD}
+  Assets:Cash 500 USD
+`
+
+func TestBuildPortfolioAnalyticsAverageSaleGainIsNotDividend(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-average-dividend.bean", portfolioAnalyticsAverageDividendLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-06-03", Currency: "USD", Account: "Assets:Broker",
+	})
+	if analytics.TotalDividendsIncome != "50" {
+		t.Fatalf("TotalDividendsIncome=%q want 50 (realized gain must not count as dividend)", analytics.TotalDividendsIncome)
+	}
+	var position *PortfolioPositionAnalytics
+	for index := range analytics.Positions {
+		if analytics.Positions[index].Commodity == "STK" {
+			position = &analytics.Positions[index]
+		}
+	}
+	if position == nil {
+		t.Fatalf("missing STK position: %+v", analytics.Positions)
+	}
+	if position.RealizedGain != "250" {
+		t.Fatalf("STK RealizedGain=%q want 250", position.RealizedGain)
+	}
+	if position.DividendsIncome != "50" {
+		t.Fatalf("STK DividendsIncome=%q want 50", position.DividendsIncome)
+	}
+	dividends, sells := 0, 0
+	for _, event := range position.RecentEvents {
+		switch event.Type {
+		case "dividend":
+			dividends++
+			if event.Amount != "50" {
+				t.Fatalf("dividend event amount=%q want 50", event.Amount)
+			}
+		case "sell":
+			sells++
+			if event.Amount != "750" {
+				t.Fatalf("sell event amount=%q want 750", event.Amount)
+			}
+		}
+	}
+	if dividends != 1 {
+		t.Fatalf("dividend events=%d want 1: %+v", dividends, position.RecentEvents)
+	}
+	if sells != 1 {
+		t.Fatalf("sell events=%d want 1: %+v", sells, position.RecentEvents)
+	}
+}
+
+func TestBuildPortfolioAnalyticsDefaultsAsOfWhenDateEmpty(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-default-date.bean", portfolioAnalyticsOneYearLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Currency: "USD", Account: "Assets:Broker",
+	})
+	if analytics.AsOf != "" {
+		t.Fatalf("AsOf=%q want empty for an omitted date", analytics.AsOf)
+	}
+	if analytics.TotalXIRR == nil {
+		t.Fatal("TotalXIRR is nil when date is omitted")
+	}
+	if math.Abs(*analytics.TotalXIRR-0.10) > 1e-6 {
+		t.Fatalf("TotalXIRR=%.9f want 0.10", *analytics.TotalXIRR)
+	}
+	if len(analytics.Positions) != 1 || analytics.Positions[0].Commodity != "AAPL" {
+		t.Fatalf("positions=%+v want single AAPL", analytics.Positions)
+	}
+	if analytics.Positions[0].XIRR == nil || math.Abs(*analytics.Positions[0].XIRR-0.10) > 1e-6 {
+		t.Fatalf("AAPL XIRR=%v want 0.10", analytics.Positions[0].XIRR)
+	}
+	if len(analytics.Positions[0].Lots) != 1 || analytics.Positions[0].Lots[0].HoldingDays != 365 {
+		t.Fatalf("lots=%+v want one lot held 365 days", analytics.Positions[0].Lots)
+	}
+}
+
+func TestBuildPortfolioAnalyticsSaleWithoutPrice(t *testing.T) {
+	priced := evaluateReportText(t, "analytics-sale.bean", portfolioAnalyticsSaleLedger)
+	want := BuildPortfolioAnalyticsWithOptions(*priced, PortfolioAnalyticsOptions{
+		Date: "2000-06-02", Currency: "USD", Account: "Assets:Broker",
+	})
+	unpriced := evaluateReportText(t, "analytics-sale-no-price.bean", portfolioAnalyticsSaleWithoutPriceLedger)
+	got := BuildPortfolioAnalyticsWithOptions(*unpriced, PortfolioAnalyticsOptions{
+		Date: "2000-06-02", Currency: "USD", Account: "Assets:Broker",
+	})
+	if got.TotalRealizedGain != want.TotalRealizedGain || got.TotalRealizedGain != "250" {
+		t.Fatalf("TotalRealizedGain=%q want %q (250)", got.TotalRealizedGain, want.TotalRealizedGain)
+	}
+	if got.TotalXIRR == nil || want.TotalXIRR == nil || math.Abs(*got.TotalXIRR-*want.TotalXIRR) > 1e-9 {
+		t.Fatalf("TotalXIRR=%v want %v", got.TotalXIRR, want.TotalXIRR)
+	}
+	if got.TWRR == nil || want.TWRR == nil || math.Abs(*got.TWRR-*want.TWRR) > 1e-9 {
+		t.Fatalf("TWRR=%v want %v", got.TWRR, want.TWRR)
+	}
+	if len(got.Positions) != 1 || len(want.Positions) != 1 {
+		t.Fatalf("positions=%+v want 1", got.Positions)
+	}
+	gotPosition, wantPosition := got.Positions[0], want.Positions[0]
+	if gotPosition.RealizedGain != wantPosition.RealizedGain || gotPosition.RealizedGain != "250" {
+		t.Fatalf("position RealizedGain=%q want %q (250)", gotPosition.RealizedGain, wantPosition.RealizedGain)
+	}
+	if gotPosition.XIRR == nil || wantPosition.XIRR == nil || math.Abs(*gotPosition.XIRR-*wantPosition.XIRR) > 1e-9 {
+		t.Fatalf("position XIRR=%v want %v", gotPosition.XIRR, wantPosition.XIRR)
+	}
+	if math.Abs(portfolioXIRRNPV([]PortfolioCashflow{
+		{Date: "2000-01-02", Amount: -1000},
+		{Date: "2000-06-01", Amount: 750},
+		{Date: "2000-06-02", Amount: 800},
+	}, *gotPosition.XIRR)) > 1e-4 {
+		t.Fatalf("position XIRR=%.9f does not zero the cash flows", *gotPosition.XIRR)
+	}
+	sellEvents := 0
+	for _, event := range gotPosition.RecentEvents {
+		if event.Type == "sell" {
+			sellEvents++
+			if event.Amount != "750" {
+				t.Fatalf("sell event amount=%q want 750", event.Amount)
+			}
+		}
+		if event.Type == "dividend" {
+			t.Fatalf("unexpected dividend event for a sale: %+v", event)
+		}
+	}
+	if sellEvents != 1 {
+		t.Fatalf("sell events=%d want 1: %+v", sellEvents, gotPosition.RecentEvents)
+	}
+}
+
+func TestBuildPortfolioAnalyticsSaleAtCostWithoutPrice(t *testing.T) {
+	evaluation := evaluateReportText(t, "analytics-sale-at-cost.bean", portfolioAnalyticsSaleAtCostNoPriceLedger)
+	analytics := BuildPortfolioAnalyticsWithOptions(*evaluation, PortfolioAnalyticsOptions{
+		Date: "2000-06-01", Currency: "USD", Account: "Assets:Broker",
+	})
+	if analytics.TotalRealizedGain != "0" {
+		t.Fatalf("TotalRealizedGain=%q want 0", analytics.TotalRealizedGain)
+	}
+	if len(analytics.Positions) != 1 {
+		t.Fatalf("positions=%+v want 1", analytics.Positions)
+	}
+	position := analytics.Positions[0]
+	if position.RealizedGain != "0" {
+		t.Fatalf("RealizedGain=%q want 0", position.RealizedGain)
+	}
+	sellEvents := 0
+	for _, event := range position.RecentEvents {
+		if event.Type == "sell" {
+			sellEvents++
+			if event.Amount != "500" {
+				t.Fatalf("sell event amount=%q want 500", event.Amount)
+			}
+		}
+	}
+	if sellEvents != 1 {
+		t.Fatalf("sell events=%d want 1: %+v", sellEvents, position.RecentEvents)
+	}
+	if position.XIRR == nil {
+		t.Fatal("expected XIRR for the sale at cost")
+	}
+}

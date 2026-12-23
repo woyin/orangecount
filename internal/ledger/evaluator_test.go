@@ -714,6 +714,111 @@ func TestEvaluateAverageBookingReducesSingleLot(t *testing.T) {
 	}
 }
 
+func TestEvaluateAverageBookingRejectReasonMessages(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		want string
+	}{
+		{
+			name: "explicit-cost",
+			text: "2000-01-01 open Assets:Cash USD\n" +
+				"2000-01-01 open Assets:Shares SH \"AVERAGE\"\n" +
+				"2000-01-01 open Income:Gains USD\n" +
+				"2000-01-02 * \"buy\"\n  Assets:Shares 100 SH {10 USD}\n  Assets:Cash -1000 USD\n" +
+				"2000-01-03 * \"sell\"\n  Assets:Shares -50 SH {10 USD} @ 15 USD\n  Assets:Cash 750 USD\n  Income:Gains\n",
+			want: averageRejectExplicitCost,
+		},
+		{
+			name: "mixed-cost-currency",
+			text: "2000-01-01 open Assets:Cash USD, HKD\n" +
+				"2000-01-01 open Assets:Shares SH \"AVERAGE\"\n" +
+				"2000-01-01 open Income:Gains USD\n" +
+				"2000-01-02 * \"buy USD\"\n  Assets:Shares 100 SH {10 USD}\n  Assets:Cash -1000 USD\n" +
+				"2000-01-03 * \"buy HKD\"\n  Assets:Shares 100 SH {80 HKD}\n  Assets:Cash -8000 HKD\n" +
+				"2000-01-04 * \"sell\"\n  Assets:Shares -100 SH {} @ 15 USD\n  Assets:Cash 1500 USD\n  Income:Gains\n",
+			want: averageRejectMixedCurrency,
+		},
+		{
+			name: "empty-inventory",
+			text: "2000-01-01 open Assets:Cash USD\n" +
+				"2000-01-01 open Assets:Shares SH \"AVERAGE\"\n" +
+				"2000-01-01 open Income:Gains USD\n" +
+				"2000-01-02 * \"short\"\n  Assets:Shares -5 SH {} @ 15 USD\n  Assets:Cash 75 USD\n  Income:Gains\n",
+			want: averageRejectEmptyInventory,
+		},
+		{
+			name: "oversell-default",
+			text: "2000-01-01 open Assets:Cash USD\n" +
+				"2000-01-01 open Assets:Shares SH \"AVERAGE\"\n" +
+				"2000-01-01 open Income:Gains USD\n" +
+				"2000-01-02 * \"buy\"\n  Assets:Shares 100 SH {10 USD}\n  Assets:Cash -1000 USD\n" +
+				"2000-01-03 * \"oversell\"\n  Assets:Shares -101 SH {} @ 15 USD\n  Assets:Cash 1515 USD\n  Income:Gains\n",
+			want: diagnostic.LocalizeCode("E-EVAL-INVENTORY", "en"),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			file, parseDiagnostics := ParseText(tc.name+".bean", []byte(tc.text))
+			if parseDiagnostics.HasErrors() {
+				t.Fatalf("parse diagnostics=%+v", parseDiagnostics.All())
+			}
+			evaluation := EvaluateFiles(map[source.FileID]*File{1: file}, []source.FileID{1}, EvalOptions{})
+			if count := countCode(evaluation.Diagnostics, "E-EVAL-INVENTORY"); count != 1 {
+				t.Fatalf("E-EVAL-INVENTORY emitted %d times, want once: %+v", count, evaluation.Diagnostics)
+			}
+			for _, d := range evaluation.Diagnostics {
+				if d.Code == "E-EVAL-INVENTORY" {
+					if d.Message != tc.want {
+						t.Fatalf("message=%q, want %q", d.Message, tc.want)
+					}
+					return
+				}
+			}
+			t.Fatal("missing E-EVAL-INVENTORY diagnostic")
+		})
+	}
+}
+
+func TestEvaluateAverageBookingEmptyInventoryLeavesAccountUnchanged(t *testing.T) {
+	text := "2000-01-01 open Assets:Cash USD\n" +
+		"2000-01-01 open Assets:Shares SH \"AVERAGE\"\n" +
+		"2000-01-01 open Income:Gains USD\n" +
+		"2000-01-02 * \"short\"\n  Assets:Shares -5 SH {} @ 15 USD\n  Assets:Cash 75 USD\n  Income:Gains\n"
+	file, parseDiagnostics := ParseText("average-empty.bean", []byte(text))
+	if parseDiagnostics.HasErrors() {
+		t.Fatalf("parse diagnostics=%+v", parseDiagnostics.All())
+	}
+	evaluation := EvaluateFiles(map[source.FileID]*File{1: file}, []source.FileID{1}, EvalOptions{})
+	shares, ok := evaluation.Account("Assets:Shares")
+	if !ok || len(shares.Positions) != 0 || !shares.Balances["SH"].IsZero() {
+		t.Fatalf("empty-inventory AVERAGE rejection must leave shares unchanged, shares=%+v", shares)
+	}
+}
+
+func TestCostSpecFromCostFormatsRebuiltRaw(t *testing.T) {
+	number, err := ParseDecimal("34/3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := Date{Raw: "2000-01-02"}
+	full := costSpecFromCost(Cost{Number: number, Currency: "USD", Date: &date, Label: "first", LabelPresent: true}, &CostSpec{Raw: "{}"})
+	if full.Raw != "{34/3 USD, 2000-01-02, \"first\"}" {
+		t.Fatalf("full Raw=%q", full.Raw)
+	}
+	plainNumber, err := ParseDecimal("10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := costSpecFromCost(Cost{Number: plainNumber, Currency: "USD"}, &CostSpec{Raw: "{}"})
+	if plain.Raw != "{10 USD}" {
+		t.Fatalf("plain Raw=%q", plain.Raw)
+	}
+	if plain.Total || len(plain.Components) != 1 {
+		t.Fatalf("plain spec=%+v", plain)
+	}
+}
+
 func TestEvaluateFIFOReductionRemainsUnchangedWithExplicitBooking(t *testing.T) {
 	text := `2000-01-01 open Assets:Cash USD
 2000-01-01 open Assets:Shares SH "FIFO"
