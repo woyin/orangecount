@@ -571,6 +571,8 @@ func TestPricePreviewRejectsInvalidTargetBeforeFetchingUpstream(t *testing.T) {
 }
 
 func TestPriceWebMapsUpstreamTransportFailureToBadGateway(t *testing.T) {
+	restoreRetry := pricesource.SetYahooRetryDelayForTest(time.Millisecond)
+	defer restoreRetry()
 	server, entry, original := setupPriceServer(t)
 	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
 		return nil, errors.New("dial tcp: connection refused")
@@ -676,6 +678,8 @@ func TestPricePreviewCommitBindsQuotedRate(t *testing.T) {
 }
 
 func TestPriceWebMapsUpstreamHTTPStatuses(t *testing.T) {
+	restoreRetry := pricesource.SetYahooRetryDelayForTest(time.Millisecond)
+	defer restoreRetry()
 	cases := []struct {
 		name     string
 		upstream int
@@ -1102,6 +1106,7 @@ func TestPriceWebReportsStoreFailureWithoutFailingFetch(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := setupPriceServerWithCache(t, cacheDir)
+	server.priceCache.SetLockRetryForTest(2, time.Millisecond)
 	calls := 0
 	stubPriceUpstream(t, func(request *http.Request) (*http.Response, error) {
 		calls++

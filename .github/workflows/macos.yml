@@ -6,9 +6,23 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: native-macos-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   compatibility:
     uses: ./.github/workflows/compatibility.yml
+  linux-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+          cache: true
+      - name: Core gates (no Node required)
+        run: make fmt vet race license build
   native:
     runs-on: macos-15
     timeout-minutes: 25
@@ -17,7 +31,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.1'
-          cache: false
+          cache: true
       - name: Record selected toolchain
         run: |
           go version
@@ -25,14 +39,8 @@ jobs:
           # required; the release artifact is the Go binary with the
           # transplanted web UI embedded.
           uname -m
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: '3.11'
-      - run: uv sync --frozen --project tools/reference
-      - name: Core gates (no Node required)
-        run: make fmt vet test race license build
-      - name: Strict pinned v3 accounting comparison and AVERAGE extension
-        run: make parity-full
+      - name: Native macOS build and core smoke test
+        run: go build -trimpath -ldflags='-buildid=' -o bin/orangecount ./cmd/orangecount && go test ./cmd/orangecount ./internal/snapshot
       - uses: actions/upload-artifact@v4
         with:
           name: OrangeCount-arm64-development

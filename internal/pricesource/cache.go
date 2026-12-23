@@ -137,6 +137,10 @@ type QuoteCache struct {
 
 	now func() time.Time
 
+	// Lock retry tuning defaults to the package constants; tests may shorten it.
+	lockAttempts int
+	lockWait     time.Duration
+
 	mu            sync.Mutex
 	entries       map[string]quoteCacheEntry
 	hits          uint64
@@ -179,12 +183,28 @@ func NewQuoteCache(dir string, options QuoteCacheOptions) (*QuoteCache, error) {
 		name = defaultQuoteCacheFileName
 	}
 	return &QuoteCache{
-		path:     filepath.Join(dir, name),
-		ttl:      ttl,
-		capacity: capacity,
-		now:      time.Now,
-		entries:  make(map[string]quoteCacheEntry),
+		path:         filepath.Join(dir, name),
+		ttl:          ttl,
+		capacity:     capacity,
+		now:          time.Now,
+		lockAttempts: quoteCacheLockAttempts,
+		lockWait:     quoteCacheLockWait,
+		entries:      make(map[string]quoteCacheEntry),
 	}, nil
+}
+
+// SetLockRetryForTest shortens the lock retry budget for tests. Production
+// callers never use it, so the default cross-process lock timeout is unchanged.
+func (c *QuoteCache) SetLockRetryForTest(attempts int, wait time.Duration) {
+	if c == nil {
+		return
+	}
+	if attempts > 0 {
+		c.lockAttempts = attempts
+	}
+	if wait >= 0 {
+		c.lockWait = wait
+	}
 }
 
 // Get returns the unexpired quote stored under key. Expired entries are
@@ -271,7 +291,7 @@ func (c *QuoteCache) Put(key, source string, quote Quote) error {
 		return err
 	}
 	lock := c.path + ".lock"
-	if err := acquireCacheLock(lock); err != nil {
+	if err := acquireCacheLock(lock, c.lockAttempts, c.lockWait); err != nil {
 		c.storeFailures++
 		return err
 	}
@@ -307,7 +327,13 @@ func (c *QuoteCache) Put(key, source string, quote Quote) error {
 // live concurrent holder. A lock directory whose modification time predates
 // quoteCacheLockStaleAfter is treated as abandoned by a crashed process and is
 // reclaimed, so a crash can never permanently disable cache writes.
-func acquireCacheLock(lock string) error {
+func acquireCacheLock(lock string, attempts int, wait time.Duration) error {
+	if attempts <= 0 {
+		attempts = quoteCacheLockAttempts
+	}
+	if wait <= 0 {
+		wait = quoteCacheLockWait
+	}
 	for attempt := 0; ; attempt++ {
 		err := os.Mkdir(lock, 0700)
 		if err == nil {
@@ -321,10 +347,10 @@ func acquireCacheLock(lock string) error {
 				continue
 			}
 		}
-		if attempt >= quoteCacheLockAttempts {
+		if attempt >= attempts {
 			return err
 		}
-		time.Sleep(quoteCacheLockWait)
+		time.Sleep(wait)
 	}
 }
 

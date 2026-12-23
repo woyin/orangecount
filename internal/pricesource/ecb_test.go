@@ -306,7 +306,11 @@ func TestECBRetriesTooManyRequestsAndHonorsRetryAfter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
+	var waited time.Duration
+	source.retryWait = func(_ context.Context, delay time.Duration) error {
+		waited = delay
+		return nil
+	}
 	quote, err := source.Lookup(context.Background(), Request{Base: "EUR", Quote: "USD", Date: "2026-12-18"})
 	if err != nil || quote.Rate != "7.2" {
 		t.Fatalf("quote=%+v err=%v", quote, err)
@@ -314,8 +318,8 @@ func TestECBRetriesTooManyRequestsAndHonorsRetryAfter(t *testing.T) {
 	if got := requests.Load(); got != 2 {
 		t.Fatalf("requests=%d, want 2", got)
 	}
-	if elapsed := time.Since(start); elapsed < 900*time.Millisecond {
-		t.Fatalf("elapsed=%s, want the 1s Retry-After honored over the 1ms backoff", elapsed)
+	if waited < 900*time.Millisecond {
+		t.Fatalf("delay=%s, want the 1s Retry-After honored over the 1ms backoff", waited)
 	}
 }
 

@@ -6,6 +6,7 @@
 package ledger
 
 import (
+	"bytes"
 	"fmt"
 	"math/big"
 	"reflect"
@@ -148,7 +149,9 @@ func (p *parser) parse() {
 }
 
 func splitLines(f *source.SourceFile) []line {
-	var lines []line
+	// Every newline plus the final (possibly empty) segment yields one line,
+	// so the exact count is known up front and the slice never regrows.
+	lines := make([]line, 0, bytes.Count(f.Data, []byte{'\n'})+1)
 	start, number := 0, 1
 	for start <= len(f.Data) {
 		end := start
@@ -208,8 +211,25 @@ func commentOnLine(f *source.SourceFile, ln line) *Comment {
 // only decides which scanner applies.
 func tokenize(f *source.SourceFile, ln line) []token {
 	text := ln.text
-	var out []token
-	for i := 0; i < len(text); {
+	i := 0
+	for i < len(text) {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		i += size
+	}
+	if i >= len(text) || text[i] == ';' {
+		return nil
+	}
+	capacity := len(text[i:]) / 6
+	if capacity < 1 {
+		capacity = 1
+	} else if capacity > 16 {
+		capacity = 16
+	}
+	out := make([]token, 0, capacity)
+	for i < len(text) {
 		r, size := utf8.DecodeRuneInString(text[i:])
 		if unicode.IsSpace(r) {
 			i += size
@@ -311,7 +331,7 @@ func scanWordToken(f *source.SourceFile, ln line, text string, i int, out *[]tok
 			i++
 			continue
 		}
-		if unicode.IsSpace(r) || strings.ContainsRune("{}[](),@~=*;\"", r) {
+		if unicode.IsSpace(r) || isWordDelimiter(r) {
 			break
 		}
 		i += size
@@ -328,6 +348,19 @@ func scanWordToken(f *source.SourceFile, ln line, text string, i int, out *[]tok
 }
 
 func isASCIIDigit(value byte) bool { return value >= '0' && value <= '9' }
+
+// isWordDelimiter reports whether r ends a word token. Every delimiter is
+// ASCII, so non-ASCII runes take the fast false path.
+func isWordDelimiter(r rune) bool {
+	if r >= utf8.RuneSelf {
+		return false
+	}
+	switch r {
+	case '{', '}', '[', ']', '(', ')', ',', '@', '~', '=', '*', ';', '"':
+		return true
+	}
+	return false
+}
 
 // parseContinuation handles one indented line inside a directive: metadata
 // pairs, postings, and the dialect block forms.

@@ -228,6 +228,7 @@ func TestQuoteCacheRespectsFreshLock(t *testing.T) {
 	if err := os.Mkdir(lock, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	cache.SetLockRetryForTest(2, time.Millisecond)
 	// A fresh lock is a live holder, not a crash: Put must fail rather than
 	// steal it and race the holder's write.
 	if err := cache.Put("key", "ecb", cacheQuote("22.5")); err == nil {
@@ -578,6 +579,7 @@ func TestFetchCachedWithDiagnosticsReportsStoreFailure(t *testing.T) {
 	if err := os.Mkdir(lock, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	cache.SetLockRetryForTest(2, time.Millisecond)
 	spec := Spec{Kind: "ecb", Endpoint: server.URL, Base: "USD", Quote: "JPY", Date: "2026-12-18"}
 	quote, diagnostics, err := FetchCachedWithDiagnostics(context.Background(), spec, cache)
 	if err != nil {

@@ -215,6 +215,10 @@ func executeTypedPlan(q Query, evaluation ledger.Evaluation, rowCeiling int, bud
 	if err := resolveTypedAliases(&q); err != nil {
 		return typedPlan{}, err
 	}
+	includeID := queryNeedsDirectiveID(&q)
+	// Column needs are read from the parsed expressions, before compilation
+	// replaces them with opaque typed expressions.
+	needs := queryColumnNeeds(&q)
 	balanceTargets := []typedExpr{}
 	if q.Where != nil {
 		compiled, err := compiler.compile(q.Where)
@@ -326,7 +330,7 @@ func executeTypedPlan(q Query, evaluation ledger.Evaluation, rowCeiling int, bud
 		q.Limit = rowCeiling
 	}
 	if q.fromSubquery == nil {
-		rows, err = standardRows(table, evaluation, budget)
+		rows, err = standardRows(table, evaluation, budget, includeID, needs)
 		if err != nil {
 			return typedPlan{}, err
 		}
@@ -1528,6 +1532,9 @@ type metadataInteger struct{ Value ledger.Decimal }
 func lookupMetadata(raw any, key string) (any, bool, error) {
 	scope, _ := raw.(queryMetadata)
 	if key == "__tolerances__" && scope.HasTolerances {
+		if len(scope.Tolerances) == 0 {
+			return emptyDictionary, true, nil
+		}
 		values := dictionaryValue{}
 		for currency, value := range scope.Tolerances {
 			values[currency] = value
@@ -1714,6 +1721,161 @@ func resolveTypedAliases(q *Query) error {
 		q.OrderBy[i].Expr = resolved
 	}
 	return nil
+}
+
+// queryNeedsDirectiveID reports whether the compiled query can observe the
+// source "id" column. Wildcards are expanded before this check, so a table
+// whose wildcard omits "id" does not pay for the MD5 digest.
+func queryNeedsDirectiveID(q *Query) bool {
+	if q == nil {
+		return false
+	}
+	var exprNeedsID func(Expr) bool
+	exprNeedsID = func(expr Expr) bool {
+		switch node := expr.(type) {
+		case nil:
+			return false
+		case fieldExpr:
+			return strings.EqualFold(node.name, "id")
+		case starExpr:
+			return true
+		case parenExpr:
+			return exprNeedsID(node.inner)
+		case unaryExpr:
+			return exprNeedsID(node.inner)
+		case binaryExpr:
+			return exprNeedsID(node.left) || exprNeedsID(node.right)
+		case intervalExpr:
+			return exprNeedsID(node.text)
+		case functionExpr:
+			for _, arg := range node.args {
+				if exprNeedsID(arg) {
+					return true
+				}
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	for _, item := range q.Select {
+		if exprNeedsID(item.Expr) {
+			return true
+		}
+	}
+	if exprNeedsID(q.Where) {
+		return true
+	}
+	for _, expr := range q.GroupBy {
+		if exprNeedsID(expr) {
+			return true
+		}
+	}
+	for _, expr := range q.Pivot {
+		if exprNeedsID(expr) {
+			return true
+		}
+	}
+	if exprNeedsID(q.Having) {
+		return true
+	}
+	for _, item := range q.OrderBy {
+		if exprNeedsID(item.Expr) {
+			return true
+		}
+	}
+	return false
+}
+
+// postingColumnNeeds records which optional standard postings columns a query
+// can observe. Expressions that read none of them skip the corresponding work
+// while building rows; every other column is still produced exactly as before.
+type postingColumnNeeds struct {
+	meta          bool
+	entry         bool
+	balance       bool
+	otherAccounts bool
+	dateParts     bool
+	location      bool
+	id            bool
+}
+
+// allPostingColumnNeeds is the conservative answer for queries whose column
+// use cannot be determined statically (wildcards, unknown functions).
+var allPostingColumnNeeds = postingColumnNeeds{meta: true, entry: true, balance: true, otherAccounts: true, dateParts: true, location: true, id: true}
+
+// queryColumnNeeds scans every clause of a compiled query for the posting
+// columns its expressions can observe. A wildcard or an unrecognized function
+// marks every column needed, so an unusual query never loses a column it reads.
+func queryColumnNeeds(q *Query) postingColumnNeeds {
+	if q == nil {
+		return postingColumnNeeds{}
+	}
+	var needs postingColumnNeeds
+	var visit func(Expr)
+	visit = func(expr Expr) {
+		switch node := expr.(type) {
+		case nil, literalExpr:
+		case fieldExpr:
+			switch strings.ToLower(node.name) {
+			case "meta":
+				needs.meta = true
+			case "entry":
+				needs.entry = true
+			case "balance":
+				needs.balance = true
+			case "other_accounts":
+				needs.otherAccounts = true
+			case "year", "month", "day":
+				needs.dateParts = true
+			case "location", "filename", "lineno":
+				needs.location = true
+			case "id":
+				needs.id = true
+			}
+		case starExpr:
+			needs = allPostingColumnNeeds
+		case parenExpr:
+			visit(node.inner)
+		case unaryExpr:
+			visit(node.inner)
+		case binaryExpr:
+			visit(node.left)
+			visit(node.right)
+		case intervalExpr:
+			visit(node.text)
+		case functionExpr:
+			switch strings.ToLower(node.name) {
+			case "meta", "entry_meta", "any_meta":
+				needs.meta = true
+			}
+			if !supportedTypedFunctions[strings.ToLower(node.name)] {
+				// Scalar and unknown functions are not statically classified
+				// here, so assume they may read any column.
+				needs = allPostingColumnNeeds
+			}
+			for _, arg := range node.args {
+				visit(arg)
+			}
+		default:
+			needs = allPostingColumnNeeds
+		}
+	}
+	for _, item := range q.Select {
+		visit(item.Expr)
+	}
+	visit(q.Where)
+	for _, expr := range q.GroupBy {
+		visit(expr)
+	}
+	for _, expr := range q.Pivot {
+		visit(expr)
+	}
+	visit(q.Having)
+	for _, item := range q.OrderBy {
+		visit(item.Expr)
+	}
+	return needs
 }
 
 // Keep successful typed values representable by the existing analysis format.

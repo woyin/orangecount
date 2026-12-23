@@ -12,9 +12,23 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.1'
+      - name: Cache Go build artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', '**/*.go') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.11'
+      - name: Cache uv cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('tools/reference/uv.lock') }}
+          restore-keys: |
+            uv-${{ runner.os }}-
       - run: go test ./internal/web ./internal/authoring ./internal/snapshot
       - run: make parity-full query-parity paritygates favagates
       - run: make example-parity query-oracle-check

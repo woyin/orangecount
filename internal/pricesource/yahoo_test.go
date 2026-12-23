@@ -192,7 +192,7 @@ func TestYahooLookupEnforcesTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 	source, err := NewYahooWithOptions("yahoo-test", YahooOptions{
-		Symbol: "AAPL", Endpoint: server.URL, Client: server.Client(), Timeout: 20 * time.Millisecond,
+		Symbol: "AAPL", Endpoint: server.URL, Client: server.Client(), Timeout: 5 * time.Millisecond, RetryDelay: time.Millisecond,
 	})
 	if err != nil {
 		t.Fatal(err)

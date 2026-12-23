@@ -9,7 +9,18 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
+	"time"
 )
+
+var yahooRetryDelayTestOverride atomic.Int64
+
+// SetYahooRetryDelayForTest overrides the retry delay used when Spec.Source
+// builds a Yahoo source. The returned function restores the production default.
+func SetYahooRetryDelayForTest(delay time.Duration) (restore func()) {
+	previous := yahooRetryDelayTestOverride.Swap(int64(delay))
+	return func() { yahooRetryDelayTestOverride.Store(previous) }
+}
 
 // Spec describes one price source lookup for CLI and web callers. Network
 // sources are still explicit and are never resolved implicitly.
@@ -73,7 +84,11 @@ func (s Spec) Source() (Source, Request, error) {
 		if name == "" {
 			name = "yahoo"
 		}
-		source, err := NewYahoo(name, s.Symbol, s.Endpoint, nil)
+		options := YahooOptions{Symbol: s.Symbol, Endpoint: s.Endpoint}
+		if delay := time.Duration(yahooRetryDelayTestOverride.Load()); delay > 0 {
+			options.RetryDelay = delay
+		}
+		source, err := NewYahooWithOptions(name, options)
 		return source, request, err
 	case "sge":
 		if name == "" {

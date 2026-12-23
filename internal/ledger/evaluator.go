@@ -820,10 +820,7 @@ func (e *evaluator) bookTransaction(tx *Transaction) *Transaction {
 	booked := *tx
 	e.bookingSpan = tx.Span()
 	booked.Postings = make([]Posting, 0, len(tx.Postings))
-	working := make(map[string][]Position)
-	for account, state := range e.accounts {
-		working[account] = append([]Position(nil), state.state.Positions...)
-	}
+	working := &workingInventory{e: e}
 	for _, posting := range tx.Postings {
 		none := e.options.SemanticsProfile == V3 && e.accounts[posting.Account] != nil && e.accounts[posting.Account].state.Booking == "NONE"
 		if e.options.SemanticsProfile == V3 {
@@ -853,7 +850,7 @@ func (e *evaluator) bookTransaction(tx *Transaction) *Transaction {
 // unchanged: applyPosting later attempts the same reduction against the
 // authoritative account state and emits E-EVAL-INVENTORY exactly once.
 // Reporting in both places produced a duplicate diagnostic for one oversell.
-func (e *evaluator) bookPosting(posting Posting, working map[string][]Position) []Posting {
+func (e *evaluator) bookPosting(posting Posting, working *workingInventory) []Posting {
 	if !isReducingPosting(posting) {
 		return []Posting{posting}
 	}
@@ -863,7 +860,7 @@ func (e *evaluator) bookPosting(posting Posting, working map[string][]Position) 
 		return []Posting{posting}
 	}
 	constraints := deriveCostConstraints(*posting.Cost)
-	ordered := orderBookingMatches(bookingMatches(working[posting.Account], posting.Units.Currency, constraints), account.state.Booking)
+	ordered := orderBookingMatches(bookingMatches(working.get(posting.Account), posting.Units.Currency, constraints), account.state.Booking)
 	if len(ordered) == 0 {
 		if e.options.SemanticsProfile == V3 {
 			e.bookingFailure("E-EVAL-INVENTORY", "", posting.Span())
@@ -1189,7 +1186,7 @@ func orderBookingMatches(matches []Position, booking string) []Position {
 func numberFromDecimal(value Decimal) Number {
 	raw := value.String()
 	rat := value.Rat()
-	return Number{Raw: raw, Rat: rat, DecimalText: value.decimalText}
+	return Number{Raw: raw, Rat: rat, DecimalText: value.text()}
 }
 
 func costSpecFromCost(cost Cost, original *CostSpec) CostSpec {
@@ -1213,12 +1210,42 @@ func costSpecFromCost(cost Cost, original *CostSpec) CostSpec {
 	return spec
 }
 
+// workingInventory lazily copies the positions of accounts that booking
+// actually consults, so transactions with no inventory-relevant posting skip
+// allocation entirely and the rest copy each touched account at most once.
+type workingInventory struct {
+	e     *evaluator
+	items map[string][]Position
+}
+
+func (w *workingInventory) get(account string) []Position {
+	if positions, ok := w.items[account]; ok {
+		return positions
+	}
+	if w.items == nil {
+		w.items = make(map[string][]Position)
+	}
+	var positions []Position
+	if state := w.e.accounts[account]; state != nil {
+		positions = append([]Position(nil), state.state.Positions...)
+	}
+	w.items[account] = positions
+	return positions
+}
+
+func (w *workingInventory) set(account string, positions []Position) {
+	if w.items == nil {
+		w.items = make(map[string][]Position)
+	}
+	w.items[account] = positions
+}
+
 // updateWorkingPositions folds an interpolated posting into the per-account
 // working inventory used by balance assertions. Additions append a lot at the
 // recorded cost; reductions consume matching lots in order without going
 // negative — the booking step has already decided the authoritative
 // matching, so this only tracks quantities.
-func updateWorkingPositions(working map[string][]Position, posting Posting, merge ...bool) {
+func updateWorkingPositions(working *workingInventory, posting Posting, merge ...bool) {
 	if posting.averageRejected {
 		return
 	}
@@ -1230,13 +1257,13 @@ func updateWorkingPositions(working map[string][]Position, posting Posting, merg
 		return
 	}
 	amount := DecimalFromNumber(posting.Units.Number)
-	positions := working[posting.Account]
+	positions := working.get(posting.Account)
 	if amount.Sign() > 0 || (len(merge) > 1 && merge[1]) {
 		added := Position{Units: amount, Currency: posting.Units.Currency, Cost: &cost}
 		if len(merge) > 0 && merge[0] {
-			working[posting.Account] = appendOrMergeLot(positions, added)
+			working.set(posting.Account, appendOrMergeLot(positions, added))
 		} else {
-			working[posting.Account] = append(positions, added)
+			working.set(posting.Account, append(positions, added))
 		}
 		return
 	}
@@ -1259,7 +1286,7 @@ func updateWorkingPositions(working map[string][]Position, posting Posting, merg
 		}
 		index++
 	}
-	working[posting.Account] = positions
+	working.set(posting.Account, positions)
 }
 
 // addContribution records the value a posting contributes to transaction
@@ -1703,7 +1730,7 @@ func (e *evaluator) finish() {
 }
 
 func accountWithin(parent, account string) bool {
-	return account == parent || strings.HasPrefix(account, parent+":")
+	return account == parent || (len(account) > len(parent) && account[len(parent)] == ':' && strings.HasPrefix(account, parent))
 }
 
 // eventBeforeBalance reports whether an account event contributes to a

@@ -64,6 +64,9 @@ type ECB struct {
 
 	now func() time.Time
 
+	// retryWait is nil in production; tests may inject it to observe retry delays.
+	retryWait func(context.Context, time.Duration) error
+
 	cacheMu sync.Mutex
 	cache   map[string]ecbCacheEntry
 	order   []string
@@ -311,15 +314,25 @@ func (e *ECB) observations(ctx context.Context, currency, start, end string) (ma
 		if delay < 0 {
 			delay = 0
 		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
+		if err := e.waitRetry(ctx, delay); err != nil {
+			return nil, err
 		}
 	}
 	return nil, lastErr
+}
+
+func (e *ECB) waitRetry(ctx context.Context, delay time.Duration) error {
+	if e.retryWait != nil {
+		return e.retryWait(ctx, delay)
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // backoff returns the bounded exponential delay before the next attempt.
