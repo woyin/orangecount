@@ -4,6 +4,16 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+## [0.5.3] - 2026-12-23
+
+### Added
+
+- **Portfolio investment analytics overhaul**: pure investment mode (`exclude_cash=true`), cost-basis fallback (`fallback=cost`), automatic & metadata-driven asset-class grouping and rebalancing (`targets` / `orangecount.portfolio.json`), total return breakdown (unrealized + realized + dividends/interest), TWRR net-value curve, max drawdown with peak/trough dates, top gainers/detractors, expandable open tax lots & recent activity drill-down, CLI `--exclude-cash`/`--fallback`/`--targets` flags, and Web UI live price freshness + one-click batch refresh.
+
+### Fixed
+
+- **AVERAGE booking & journal/portfolio polish**: filtered synthetic `M` merging legs out of `journal`, Fava journal, and `PostingsPerAccount`; formatted resolved cost specs in `costSpecFromCost`; added specific `E-EVAL-INVENTORY` refusal messages for explicit cost, mixed cost currencies, and short/empty reductions; fixed portfolio realized-gain inference on sells without `@ price`, excluded disposal gains from dividends/interest, and defaulted XIRR terminal date when `date` is omitted.
+
 ## [0.5.2] - 2026-12-23
 
 ### Performance
