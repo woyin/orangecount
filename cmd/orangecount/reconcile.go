@@ -25,6 +25,9 @@ func runReconcile(args []string, stdout, stderr io.Writer) int {
 	format := fs.String("format", "text", "output format (text or json)")
 	window := fs.Int("window", 2, "date matching window in days (default 2)")
 	accountFilter := fs.String("account", "", "optional account substring filter for ledger matching and extra detection")
+	fromDate := fs.String("from", "", "optional inclusive start date (YYYY-MM-DD)")
+	toDate := fs.String("to", "", "optional inclusive end date (YYYY-MM-DD)")
+	excludeCardPassthrough := fs.Bool("exclude-card-passthrough", false, "defer all wallet credit-card passthrough items even outside supplied card periods")
 	onlyMissing := fs.Bool("only-missing", false, "in text format, omit matched details and focus on summary, deduped count, missing, and extra items")
 
 	if err := fs.Parse(args); err != nil {
@@ -84,8 +87,11 @@ func runReconcile(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report := reconcile.Reconcile(built.Snapshot.Evaluation(), sources, reconcile.Options{
-		DateWindowDays: *window,
-		AccountFilter:  strings.TrimSpace(*accountFilter),
+		DateWindowDays:         *window,
+		AccountFilter:          strings.TrimSpace(*accountFilter),
+		From:                   strings.TrimSpace(*fromDate),
+		To:                     strings.TrimSpace(*toDate),
+		ExcludeCardPassthrough: *excludeCardPassthrough,
 	})
 
 	if fmtMode == "json" {
@@ -109,8 +115,24 @@ func writeReconcileText(w io.Writer, rep reconcile.Report, onlyMissing bool) {
 	fmt.Fprintf(w, "  Cross-channel deduped:  %d\n", s.CrossChannelDeduped)
 	fmt.Fprintf(w, "  Unique statement items: %d\n", s.UniqueStatementItems)
 	fmt.Fprintf(w, "  Matched in ledger:      %d\n", s.MatchedCount)
+	fmt.Fprintf(w, "  Offset refunds (0-net): %d\n", s.OffsetRefundCount)
+	fmt.Fprintf(w, "  Amount diff hints:      %d\n", s.AmountDiffCount)
+	fmt.Fprintf(w, "  Deferred (unbilled):    %d\n", s.DeferredCount)
 	fmt.Fprintf(w, "  Missing in ledger:      %d\n", s.MissingCount)
 	fmt.Fprintf(w, "  Extra in ledger:        %d\n", s.ExtraCount)
+
+	if len(rep.AmountDiffs) > 0 {
+		fmt.Fprintf(w, "\nAmount Diff Hints (%d)\n", len(rep.AmountDiffs))
+		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "STMT_DATE\tSTMT_AMT\tLEDGER_AMT\tDIFF\tSTMT_DESC\tLEDGER_DESC")
+		for _, d := range rep.AmountDiffs {
+			sDesc := strings.TrimSpace(strings.TrimSpace(d.Statement.Payee) + " " + strings.TrimSpace(d.Statement.Narration))
+			lDesc := strings.TrimSpace(strings.TrimSpace(d.LedgerPayee) + " " + strings.TrimSpace(d.LedgerNarration))
+			fmt.Fprintf(tw, "%s\t%s %s\t%s %s\t%s\t%s\t%s\n",
+				d.Statement.Date, d.Statement.Amount, d.Currency, d.LedgerAmount, d.Currency, d.Diff, sDesc, lDesc)
+		}
+		_ = tw.Flush()
+	}
 
 	if len(rep.Missing) > 0 {
 		fmt.Fprintf(w, "\nMissing in Ledger (%d)\n", len(rep.Missing))

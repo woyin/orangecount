@@ -31,7 +31,7 @@ func TestRunReconcileEndToEndAndReadOnly(t *testing.T) {
 	}
 	wechatPath := filepath.Join(dir, "wechat.csv")
 	wechatCSV := "微信支付账单明细\n交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注\n" +
-		"2026-12-20 09:00:00,商户消费,Coffee Shop,Americano,支出,¥43.90,广发银行信用卡(1036),支付成功,1,1,\n" +
+		"2026-12-20 09:00:00,商户消费,Coffee Shop,Americano,支出,¥43.90,广发银行信用卡(9999),支付成功,1,1,\n" +
 		"2026-12-21 12:00:00,商户消费,Noodle House,Lunch,支出,¥28.00,零钱,支付成功,2,2,\n"
 	if err := os.WriteFile(wechatPath, []byte(wechatCSV), 0o600); err != nil {
 		t.Fatal(err)

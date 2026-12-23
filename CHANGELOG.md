@@ -4,6 +4,15 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+## [0.5.1] - 2026-12-23
+
+### Improved
+
+- **Posting-level ledger reconciliation**: `orangecount reconcile` now matches statements against individual `Assets:`/`Liabilities:` postings rather than whole transactions, supporting merged multi-posting entries without false misses.
+- **Zero-net full-refund offset & partial-refund net matching**: automatically pairs full refunds (same merchant within 14 days, or same payment-gateway prefix such as `抖音支付-` / `财付通-` / `支付宝-` within 3 days) into `offset_refunds`, and aggregates gross expense + partial refund(s) to match net-recorded ledger entries.
+- **Small amount-diff hints**: surfaces near matches (`0 < |stmt - ledger| <= 1.00`, e.g. coupon/red-packet discrepancies) under `amount_diffs` instead of splitting them into false `missing` + `extra` noise.
+- **Credit-card billing-cycle passthrough routing & date slicing**: fixed `payment_method` parsing after `method: ` whitespace, suppressed duplicate alerts for wallet credit-card passthrough items covered by a supplied card billing cycle, deferred unbilled passthrough items to `deferred`, and added `--from`, `--to`, and `--exclude-card-passthrough` flags.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
