@@ -542,7 +542,7 @@
       {/if}
     </div>
 
-    <h3>{isZh ? "批量更新（预览 -&gt; 提交）" : "Batch Update (Preview -&gt; Commit)"}</h3>
+    <h3>{isZh ? "批量更新（预览 → 提交）" : "Batch Update (Preview -&gt; Commit)"}</h3>
     <div class="state-panel price-form">
       <div class="form-row">
         <label>

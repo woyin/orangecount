@@ -9771,7 +9771,15 @@ function PageTitle($$anchor, $$props) {
     help: "help",
     source: "source",
     diagnostics: "diagnostics",
-    errors: "diagnostics"
+    errors: "diagnostics",
+    dashboard: "dashboard",
+    portfolio: "portfolio",
+    budget: "budget",
+    reconcile: "reconcile",
+    "quick-entry": "quickEntry",
+    prices: "prices",
+    planning: "planning",
+    "quick-profile": "quickProfile"
   };
   legacy_pre_effect(() => (translations, deep_read_state(locale())), () => {
     set(catalog, translations[locale() === "zh-CN" ? "zh-CN" : "en"]);
@@ -104157,7 +104165,7 @@ function PricesReport($$anchor, $$props) {
         set_text(text_35, get(isZh) ? "\u9884\u89C8" : "Preview");
         button_3.disabled = get(busy) !== "" || !get(stagedPreview);
         set_text(text_36, get(isZh) ? "\u63D0\u4EA4" : "Commit");
-        set_text(text_42, get(isZh) ? "\u6279\u91CF\u66F4\u65B0\uFF08\u9884\u89C8 -&gt; \u63D0\u4EA4\uFF09" : "Batch Update (Preview -&gt; Commit)");
+        set_text(text_42, get(isZh) ? "\u6279\u91CF\u66F4\u65B0\uFF08\u9884\u89C8 \u2192 \u63D0\u4EA4\uFF09" : "Batch Update (Preview -&gt; Commit)");
         set_text(text_43, `${get(isZh) ? "\u6279\u91CF\u65E5\u671F" : "Batch date"} `);
         button_4.disabled = get(batchBusy) !== "";
         set_text(text_44, get(isZh) ? "\u9884\u89C8\u6279\u91CF\u66F4\u65B0" : "Preview Batch Update");

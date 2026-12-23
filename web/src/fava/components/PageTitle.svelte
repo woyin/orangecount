@@ -37,7 +37,9 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     journal: "journal", query: "query", holdings: "holdings", commodities: "commodities",
     documents: "documents", events: "events", statistics: "statistics", editor: "editor",
     import: "import", options: "options", help: "help", source: "source", diagnostics: "diagnostics",
-    errors: "diagnostics",
+    errors: "diagnostics", dashboard: "dashboard", portfolio: "portfolio", budget: "budget",
+    reconcile: "reconcile", "quick-entry": "quickEntry", prices: "prices",
+    planning: "planning", "quick-profile": "quickProfile",
   };
   $: catalog = translations[(locale === "zh-CN" ? "zh-CN" : "en") as Locale];
   $: title = route === "account" && account ? account : catalog[translationKeys[route] || ""] || pageLabel(route);
