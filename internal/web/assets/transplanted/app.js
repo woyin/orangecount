@@ -8857,6 +8857,10 @@ var translations = {
     quickProfileName: "Name",
     quickProfileAdd: "Add profile rule",
     quickProfileType: "Type",
+    dashboard: "Dashboard",
+    portfolio: "Portfolio",
+    budget: "Budget & Recurring",
+    reconcile: "Reconcile",
     planning: "Planning",
     planningSetup: "Planning setup required",
     safeToSpend: "Safe to spend",
@@ -9095,6 +9099,10 @@ var translations = {
     quickProfileName: "\u540D\u79F0",
     quickProfileAdd: "\u6DFB\u52A0\u914D\u7F6E\u89C4\u5219",
     quickProfileType: "\u7C7B\u578B",
+    dashboard: "\u8D22\u52A1\u603B\u89C8",
+    portfolio: "\u6295\u8D44\u7EC4\u5408",
+    budget: "\u9884\u7B97\u4E0E\u5468\u671F",
+    reconcile: "\u8D26\u5355\u5BF9\u8D26",
     planning: "\u89C4\u5212",
     planningSetup: "\u9700\u8981\u5B8C\u6210\u89C4\u5212\u8BBE\u7F6E",
     safeToSpend: "\u5B89\u5168\u53EF\u652F\u914D\u91D1\u989D",
@@ -109862,7 +109870,14 @@ function Sidebar($$anchor, $$props) {
     help: "help",
     diagnostics: "diagnostics",
     account: "accounts",
-    planning: "planning"
+    planning: "planning",
+    dashboard: "dashboard",
+    portfolio: "portfolio",
+    budget: "budget",
+    reconcile: "reconcile",
+    "quick-entry": "quickEntry",
+    prices: "prices",
+    "quick-profile": "quickProfile"
   };
   legacy_pre_effect(() => (translate, deep_read_state(locale()), pageLabel), () => {
     set(label, (routeName) => {

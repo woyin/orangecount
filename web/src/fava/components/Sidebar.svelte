@@ -76,7 +76,7 @@ web/provenance-manifest.json. The MIT notice is reproduced here:
     options: "g o",
     help: "g H",
   };
-  const keys: Record<string, string> = { income_statement: "incomeStatement", balance_sheet: "balanceSheet", trial_balance: "trialBalance", journal: "journal", query: "query", holdings: "holdings", commodities: "commodities", documents: "documents", events: "events", statistics: "statistics", editor: "editor", import: "import", options: "options", help: "help", diagnostics: "diagnostics", account: "accounts", planning: "planning" };
+  const keys: Record<string, string> = { income_statement: "incomeStatement", balance_sheet: "balanceSheet", trial_balance: "trialBalance", journal: "journal", query: "query", holdings: "holdings", commodities: "commodities", documents: "documents", events: "events", statistics: "statistics", editor: "editor", import: "import", options: "options", help: "help", diagnostics: "diagnostics", account: "accounts", planning: "planning", dashboard: "dashboard", portfolio: "portfolio", budget: "budget", reconcile: "reconcile", "quick-entry": "quickEntry", prices: "prices", "quick-profile": "quickProfile" };
   $: label = (routeName: string): string => { const key = keys[routeName]; return key ? translate(locale, key) : pageLabel(routeName); };
   $: t = (key: string) => translate(locale, key);
 </script>
