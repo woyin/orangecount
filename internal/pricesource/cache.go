@@ -84,6 +84,7 @@ const (
 // same set to require an explicit --expected-directive on apply.
 var onlineKinds = map[string]bool{
 	"ecb":       true,
+	"cfets":     true,
 	"eastmoney": true,
 	"yahoo":     true,
 	"sge":       true,
@@ -579,5 +580,5 @@ func cachedQuoteMatches(quote Quote, request Request, source Source, kind string
 	if strings.TrimSpace(source.Name()) == "" {
 		return false
 	}
-	return kind == "ecb" || kind == "eastmoney" || kind == "tencent"
+	return kind == "ecb" || kind == "cfets" || kind == "eastmoney" || kind == "tencent"
 }

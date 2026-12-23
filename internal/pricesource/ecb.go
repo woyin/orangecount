@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -207,6 +208,82 @@ func (e *ECB) Lookup(ctx context.Context, request Request) (Quote, error) {
 		return Quote{}, err
 	}
 	return result, nil
+}
+
+// LookupRange returns one cross rate per date that both legs publish inside the
+// inclusive [StartDate, EndDate] window, ascending by date. Each leg is fetched
+// once for the whole window and combined with exact rational arithmetic. A
+// same-currency pair is rejected because a range of identity rates carries no
+// information.
+func (e *ECB) LookupRange(ctx context.Context, request RangeRequest) ([]Quote, error) {
+	if err := checkContext(ctx); err != nil {
+		return nil, err
+	}
+	normalized, err := ValidateRangeRequest(request)
+	if err != nil {
+		return nil, err
+	}
+	if normalized.Base == normalized.Quote {
+		return nil, fmt.Errorf("%w: ECB range lookup needs distinct base and quote currencies, got %q", ErrInvalidRequest, normalized.Base)
+	}
+	baseObs, err := e.rangeObservations(ctx, normalized.Base, normalized.StartDate, normalized.EndDate)
+	if err != nil {
+		return nil, err
+	}
+	quoteObs, err := e.rangeObservations(ctx, normalized.Quote, normalized.StartDate, normalized.EndDate)
+	if err != nil {
+		return nil, err
+	}
+	dates := make([]string, 0, len(baseObs)+len(quoteObs))
+	switch {
+	case baseObs == nil:
+		for date := range quoteObs {
+			dates = append(dates, date)
+		}
+	case quoteObs == nil:
+		for date := range baseObs {
+			dates = append(dates, date)
+		}
+	default:
+		for date := range baseObs {
+			if _, ok := quoteObs[date]; ok {
+				dates = append(dates, date)
+			}
+		}
+	}
+	if len(dates) == 0 {
+		return nil, fmt.Errorf("%w: ECB has no shared %s/%s reference rates between %s and %s", ErrNoQuote, normalized.Base, normalized.Quote, normalized.StartDate, normalized.EndDate)
+	}
+	sort.Strings(dates)
+	quotes := make([]Quote, 0, len(dates))
+	for _, date := range dates {
+		baseRate := big.NewRat(1, 1)
+		if baseObs != nil {
+			baseRate = baseObs[date]
+		}
+		quoteRate := big.NewRat(1, 1)
+		if quoteObs != nil {
+			quoteRate = quoteObs[date]
+		}
+		rate := new(big.Rat).Quo(quoteRate, baseRate)
+		rateText := strings.TrimRight(strings.TrimRight(rate.FloatString(12), "0"), ".")
+		quote := Quote{Base: normalized.Base, Quote: normalized.Quote, Date: date, Rate: rateText}
+		if err := quote.Validate(); err != nil {
+			return nil, upstreamResponseError(fmt.Errorf("ECB response: %w", err))
+		}
+		quotes = append(quotes, quote)
+	}
+	return quotes, nil
+}
+
+// rangeObservations fetches the daily ECB series for currency across the whole
+// window. EUR is the API's base unit, so it is reported as nil, meaning an
+// identity rate on every date observed for the other leg.
+func (e *ECB) rangeObservations(ctx context.Context, currency, start, end string) (map[string]*big.Rat, error) {
+	if currency == "EUR" {
+		return nil, nil
+	}
+	return e.observations(ctx, currency, start, end)
 }
 
 // rateOnOrBefore returns the rate for currency observed on the latest ECB

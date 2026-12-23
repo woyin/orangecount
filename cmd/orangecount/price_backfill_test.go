@@ -6,42 +6,34 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
-func runBackfill(t *testing.T, args ...string) (int, string, string) {
-	t.Helper()
-	var out, errOut bytes.Buffer
-	code := runPriceBackfill(args, &out, &errOut)
-	return code, out.String(), errOut.String()
-}
-
-func backfillTestLedger(t *testing.T, pricesBody string) (entryPath, pricePath string) {
+func backfillTestLedger(t *testing.T, priceBody string) (entryPath, pricePath string) {
 	t.Helper()
 	dir := t.TempDir()
 	pricePath = filepath.Join(dir, "prices.bean")
-	if err := os.WriteFile(pricePath, []byte(pricesBody), 0o600); err != nil {
+	if err := os.WriteFile(pricePath, []byte(priceBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	entryPath = filepath.Join(dir, "main.bean")
 	entryBody := strings.Join([]string{
 		`option "operating_currency" "CNY"`,
 		`include "prices.bean"`,
-		"2026-01-01 open Assets:Cash USD",
+		"2026-01-01 open Assets:Cash CNY",
+		"2026-01-01 open Assets:Stock STOCKA_600000",
 		"2026-01-01 open Equity:Opening",
 		"2026-01-02 * \"Init\"",
-		"  Assets:Cash 10 USD",
+		"  Assets:Cash 1000 CNY",
+		"  Assets:Stock 10 STOCKA_600000",
 		"  Equity:Opening",
 		"",
 	}, "\n")
@@ -51,394 +43,337 @@ func backfillTestLedger(t *testing.T, pricesBody string) (entryPath, pricePath s
 	return entryPath, pricePath
 }
 
-func backfillYahooServer(t *testing.T, calls *atomic.Int32) *httptest.Server {
+func backfillTencentConfig(t *testing.T, dir string) string {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if calls != nil {
-			calls.Add(1)
-		}
-		period1, err := strconv.ParseInt(r.URL.Query().Get("period1"), 10, 64)
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		date := time.Unix(period1, 0).UTC().Format("2006-01-02")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"currency":"USD"},"timestamp":[%d],"indicators":{"quote":[{"close":[7.25]}]}}],"error":null}}`, period1)
-		_ = date
-	}))
-	t.Cleanup(server.Close)
-	return server
-}
-
-func TestBackfillDateSequence(t *testing.T) {
-	parse := func(value string) time.Time {
-		t.Helper()
-		parsed, err := time.Parse("2006-01-02", value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return parsed
-	}
-	cases := []struct {
-		name string
-		from string
-		to   string
-		step string
-		want []string
-	}{
-		{
-			name: "daily weekdays only",
-			from: "2026-01-02",
-			to:   "2026-01-06",
-			step: "daily",
-			want: []string{"2026-01-02", "2026-01-05", "2026-01-06"},
-		},
-		{
-			name: "weekly includes to",
-			from: "2026-01-05",
-			to:   "2026-01-16",
-			step: "weekly",
-			want: []string{"2026-01-05", "2026-01-12", "2026-01-16"},
-		},
-		{
-			name: "weekly exact multiple does not duplicate to",
-			from: "2026-01-05",
-			to:   "2026-01-19",
-			step: "weekly",
-			want: []string{"2026-01-05", "2026-01-12", "2026-01-19"},
-		},
-		{
-			name: "monthly month ends includes to",
-			from: "2026-01-15",
-			to:   "2026-03-10",
-			step: "monthly",
-			want: []string{"2026-01-31", "2026-02-28", "2026-03-10"},
-		},
-		{
-			name: "monthly exact month end does not duplicate to",
-			from: "2026-01-31",
-			to:   "2026-02-28",
-			step: "monthly",
-			want: []string{"2026-01-31", "2026-02-28"},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := backfillDateSequence(parse(tc.from), parse(tc.to), tc.step)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
-				t.Fatalf("dates=%v, want %v", got, tc.want)
-			}
-		})
-	}
-	if _, err := backfillDateSequence(parse("2026-01-02"), parse("2026-01-01"), "daily"); err == nil {
-		t.Fatal("expected from > to error")
-	}
-	if _, err := backfillDateSequence(parse("2025-01-01"), parse("2026-01-02"), "weekly"); err == nil {
-		t.Fatal("expected range limit error")
-	}
-}
-
-func TestRunPriceBackfillValidationAndNoConfigNoNetwork(t *testing.T) {
-	entry, _ := backfillTestLedger(t, "")
-	var calls atomic.Int32
-	server := backfillYahooServer(t, &calls)
-
-	cases := []struct {
-		name string
-		args []string
-		code int
-		want string
-	}{
-		{name: "missing from", args: []string{"--to", "2026-01-09", entry}, code: 2, want: "--from"},
-		{name: "missing to", args: []string{"--from", "2026-01-05", entry}, code: 2, want: "--to"},
-		{name: "invalid from", args: []string{"--from", "2026-13-01", "--to", "2026-01-09", entry}, code: 2, want: "invalid --from"},
-		{name: "invalid to", args: []string{"--from", "2026-01-05", "--to", "bad", entry}, code: 2, want: "invalid --to"},
-		{name: "from after to", args: []string{"--from", "2026-01-09", "--to", "2026-01-05", entry}, code: 2, want: "must not be after"},
-		{name: "invalid step", args: []string{"--from", "2026-01-05", "--to", "2026-01-09", "--step", "yearly", entry}, code: 2, want: "invalid --step"},
-		{name: "too many days", args: []string{"--from", "2025-01-01", "--to", "2026-01-02", entry}, code: 2, want: "exceeding"},
-		{name: "dry-run and apply", args: []string{"--from", "2026-01-05", "--to", "2026-01-09", "--dry-run", "--apply", entry}, code: 2, want: "cannot be combined"},
-		{name: "apply missing snapshot", args: []string{"--from", "2026-01-05", "--to", "2026-01-09", "--apply", entry}, code: 2, want: "--snapshot-id"},
-		{name: "apply missing directive", args: []string{"--from", "2026-01-05", "--to", "2026-01-09", "--apply", "--snapshot-id", "abc", entry}, code: 2, want: "--expected-directive"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			code, _, errOut := runBackfill(t, tc.args...)
-			if code != tc.code || !strings.Contains(errOut, tc.want) {
-				t.Fatalf("code=%d err=%q, want code=%d containing %q", code, errOut, tc.code, tc.want)
-			}
-		})
-	}
-
-	code, _, errOut := runBackfill(t,
-		"--from", "2026-01-05", "--to", "2026-01-09",
-		"--endpoint", server.URL, "--cache-dir", "", entry)
-	if code != 1 || !strings.Contains(errOut, "route config is required") {
-		t.Fatalf("no config code=%d err=%q", code, errOut)
-	}
-	if calls.Load() != 0 {
-		t.Fatalf("no config performed %d network calls", calls.Load())
-	}
-}
-
-func TestRunPriceBackfillDryRunApplyWorkflow(t *testing.T) {
-	var calls atomic.Int32
-	server := backfillYahooServer(t, &calls)
-	entry, pricePath := backfillTestLedger(t, "")
-	cfg := `{
+	return writeRouteConfig(t, dir, `{
   "version": 2,
   "default_quote": "CNY",
   "target": "prices.bean",
   "max_age_days": 3,
   "concurrency": 2,
   "routes": [
-    {"pattern": "USD", "source": "yahoo", "symbol": "USD=X"}
+    {"pattern": "STOCKA_*", "source": "tencent"}
   ]
-}`
-	writeRouteConfig(t, filepath.Dir(entry), cfg)
-	cacheDir := t.TempDir()
-	rangeArgs := []string{
-		"--from", "2026-01-05", "--to", "2026-01-16", "--step", "weekly",
-		"--endpoint", server.URL, "--cache-dir", cacheDir,
-	}
+}`)
+}
 
-	code, out, errOut := runBackfill(t, append(append([]string{"--json"}, rangeArgs...), entry)...)
+// backfillTencentServer serves the Tencent fqkline day rows for the requested
+// symbol and calendar window, entirely offline.
+func backfillTencentServer(t *testing.T, calls *atomic.Int32) *httptest.Server {
+	t.Helper()
+	rows := []struct {
+		date  string
+		close string
+	}{
+		{"2026-01-02", "7.10"},
+		{"2026-01-05", "7.20"},
+		{"2026-01-09", "7.30"},
+		{"2026-01-12", "7.40"},
+		{"2026-01-16", "7.50"},
+		{"2026-01-19", "7.60"},
+		{"2026-01-23", "7.70"},
+		{"2026-01-26", "7.80"},
+		{"2026-01-30", "7.90"},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls != nil {
+			calls.Add(1)
+		}
+		parts := strings.Split(r.URL.Query().Get("param"), ",")
+		if len(parts) < 4 {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		symbol, start, end := parts[0], parts[2], parts[3]
+		dayRows := make([]string, 0, len(rows))
+		for _, row := range rows {
+			if row.date < start || row.date > end {
+				continue
+			}
+			dayRows = append(dayRows, fmt.Sprintf(`["%s","0","%s","0","0","0"]`, row.date, row.close))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"code":0,"data":{"%s":{"day":[%s]}}}`, symbol, strings.Join(dayRows, ","))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestRunPriceBackfillDryRunAndApplyWorkflow(t *testing.T) {
+	entry, pricePath := backfillTestLedger(t, "2026-01-09 price STOCKA_600000 1.00 CNY\n")
+	var calls atomic.Int32
+	server := backfillTencentServer(t, &calls)
+	backfillTencentConfig(t, filepath.Dir(entry))
+
+	code, out, errOut := runPriceCommand(t,
+		"price", "backfill",
+		"--from", "2026-01-01",
+		"--to", "2026-01-31",
+		"--freq", "weekly",
+		"--endpoint", server.URL,
+		"--json",
+		entry,
+	)
 	if code != 0 || errOut != "" {
 		t.Fatalf("dry-run code=%d out=%q err=%q", code, out, errOut)
 	}
-	var preview struct {
-		DryRun     bool     `json:"dry_run"`
-		SnapshotID string   `json:"snapshot_id"`
-		Target     string   `json:"target"`
-		Dates      []string `json:"dates"`
-		Count      int      `json:"count"`
-		Directive  string   `json:"directive"`
+	var dryRun struct {
+		DryRun     bool   `json:"dry_run"`
+		SnapshotID string `json:"snapshot_id"`
+		Target     string `json:"target"`
+		Freq       string `json:"freq"`
+		Count      int    `json:"count"`
+		Directive  string `json:"directive"`
+		Quotes     []struct {
+			Base  string `json:"base"`
+			Quote string `json:"quote"`
+			Date  string `json:"date"`
+			Rate  string `json:"rate"`
+		} `json:"quotes"`
+		Skipped []struct {
+			Date   string `json:"date"`
+			Reason string `json:"reason"`
+		} `json:"skipped"`
+		Failed []struct {
+			Base string `json:"base"`
+		} `json:"failed"`
 	}
-	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+	if err := json.Unmarshal([]byte(out), &dryRun); err != nil {
 		t.Fatalf("unmarshal dry-run: %v out=%s", err, out)
 	}
-	if !preview.DryRun || preview.Target != "prices.bean" || preview.Count != 3 {
-		t.Fatalf("preview=%+v", preview)
+	if !dryRun.DryRun || dryRun.Target != "prices.bean" || dryRun.Freq != "weekly" {
+		t.Fatalf("dry-run payload = %+v", dryRun)
 	}
-	if strings.Join(preview.Dates, ",") != "2026-01-05,2026-01-12,2026-01-16" {
-		t.Fatalf("dates=%v", preview.Dates)
+	// Weekly sampling keeps the last trading day per ISO week: 01-02, 01-09,
+	// 01-16, 01-23, 01-30. The 01-09 quote already exists in prices.bean.
+	wantDates := []string{"2026-01-02", "2026-01-16", "2026-01-23", "2026-01-30"}
+	gotDates := make([]string, 0, len(dryRun.Quotes))
+	for _, quote := range dryRun.Quotes {
+		gotDates = append(gotDates, quote.Date)
 	}
-	for _, date := range preview.Dates {
-		want := date + " price USD 7.25 CNY"
-		if !strings.Contains(preview.Directive, want) {
-			t.Fatalf("directive missing %q: %q", want, preview.Directive)
-		}
+	if strings.Join(gotDates, ",") != strings.Join(wantDates, ",") {
+		t.Fatalf("quote dates = %v, want %v", gotDates, wantDates)
 	}
-	if unchanged, err := os.ReadFile(pricePath); err != nil || len(unchanged) != 0 {
-		t.Fatalf("dry-run modified prices.bean: %q err=%v", unchanged, err)
+	if dryRun.Count != 4 || len(dryRun.Failed) != 0 {
+		t.Fatalf("count=%d failed=%+v", dryRun.Count, dryRun.Failed)
 	}
-
-	code, _, errOut = runBackfill(t,
-		append(append([]string{"--apply"}, rangeArgs...),
-			"--snapshot-id", preview.SnapshotID, entry)...)
-	if code != 2 || !strings.Contains(errOut, "--expected-directive") {
-		t.Fatalf("apply without directive code=%d err=%q", code, errOut)
+	if len(dryRun.Skipped) != 1 || dryRun.Skipped[0].Reason != "existing" || dryRun.Skipped[0].Date != "2026-01-09" {
+		t.Fatalf("skipped = %+v", dryRun.Skipped)
 	}
-
-	code, _, errOut = runBackfill(t,
-		append(append([]string{"--apply"}, rangeArgs...),
-			"--snapshot-id", preview.SnapshotID,
-			"--expected-directive", "2026-01-05 price USD 9.99 CNY", entry)...)
-	if code != 1 || !strings.Contains(errOut, "expected-directive") {
-		t.Fatalf("apply wrong directive code=%d err=%q", code, errOut)
+	wantDirective := strings.Join([]string{
+		"2026-01-02 price STOCKA_600000 7.10 CNY",
+		"2026-01-16 price STOCKA_600000 7.50 CNY",
+		"2026-01-23 price STOCKA_600000 7.70 CNY",
+		"2026-01-30 price STOCKA_600000 7.90 CNY",
+	}, "\n\n")
+	if dryRun.Directive != wantDirective {
+		t.Fatalf("directive = %q, want %q", dryRun.Directive, wantDirective)
 	}
-	if unchanged, err := os.ReadFile(pricePath); err != nil || len(unchanged) != 0 {
-		t.Fatalf("rejected apply modified prices.bean: %q err=%v", unchanged, err)
+	if calls.Load() == 0 {
+		t.Fatal("expected at least one range request to the local stub")
 	}
 
-	callsBeforeApply := calls.Load()
-	code, out, errOut = runBackfill(t,
-		append(append([]string{"--apply"}, rangeArgs...),
-			"--snapshot-id", preview.SnapshotID,
-			"--expected-directive", strings.TrimSpace(preview.Directive), entry)...)
+	beforeApply, err := os.ReadFile(pricePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A mismatched expected directive must not touch the ledger.
+	code, _, errOut = runPriceCommand(t,
+		"price", "backfill",
+		"--from", "2026-01-01", "--to", "2026-01-31", "--freq", "weekly",
+		"--endpoint", server.URL,
+		"--apply", "--snapshot-id", dryRun.SnapshotID,
+		"--expected-directive", "2026-01-02 price STOCKA_600000 0.00 CNY",
+		entry,
+	)
+	if code != 1 || !strings.Contains(errOut, "expected-directive does not match") {
+		t.Fatalf("mismatch code=%d err=%q", code, errOut)
+	}
+	unchanged, err := os.ReadFile(pricePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(unchanged) != string(beforeApply) {
+		t.Fatal("ledger changed after rejected apply")
+	}
+
+	code, out, errOut = runPriceCommand(t,
+		"price", "backfill",
+		"--from", "2026-01-01", "--to", "2026-01-31", "--freq", "weekly",
+		"--endpoint", server.URL,
+		"--apply", "--snapshot-id", dryRun.SnapshotID,
+		"--expected-directive", wantDirective,
+		entry,
+	)
 	if code != 0 || errOut != "" {
 		t.Fatalf("apply code=%d out=%q err=%q", code, out, errOut)
 	}
-	if calls.Load() <= callsBeforeApply {
-		t.Fatalf("apply did not revalidate upstream: before=%d after=%d", callsBeforeApply, calls.Load())
-	}
 	var applied struct {
-		Published bool   `json:"published"`
-		Backup    string `json:"backup"`
-		Target    string `json:"target"`
-		Count     int    `json:"count"`
-		Updates   []struct {
-			Cache struct {
-				Status string `json:"status"`
-			} `json:"cache"`
-		} `json:"updates"`
+		Published  bool   `json:"published"`
+		SnapshotID string `json:"snapshot_id"`
+		Backup     string `json:"backup"`
+		Count      int    `json:"count"`
 	}
 	if err := json.Unmarshal([]byte(out), &applied); err != nil {
 		t.Fatalf("unmarshal apply: %v out=%s", err, out)
 	}
-	if !applied.Published || applied.Target != "prices.bean" || applied.Count != 3 || applied.Backup == "" {
-		t.Fatalf("applied=%+v", applied)
+	if !applied.Published || applied.Count != 4 || applied.SnapshotID == dryRun.SnapshotID {
+		t.Fatalf("apply payload = %+v", applied)
 	}
-	for _, update := range applied.Updates {
-		if update.Cache.Status != "bypass" {
-			t.Fatalf("apply update cache status=%q, want bypass", update.Cache.Status)
-		}
-	}
-	written, err := os.ReadFile(pricePath)
+	afterApply, err := os.ReadFile(pricePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, date := range preview.Dates {
-		want := date + " price USD 7.25 CNY"
-		if strings.Count(string(written), want) != 1 {
-			t.Fatalf("written missing %q: %q", want, written)
+	for _, line := range strings.Split(wantDirective, "\n\n") {
+		if !strings.Contains(string(afterApply), line) {
+			t.Fatalf("applied ledger missing %q:\n%s", line, afterApply)
 		}
-	}
-
-	code, out, errOut = runBackfill(t, append(append([]string{"--json"}, rangeArgs...), entry)...)
-	if code != 0 || errOut != "" {
-		t.Fatalf("rerun code=%d out=%q err=%q", code, out, errOut)
-	}
-	var second struct {
-		Count   int `json:"count"`
-		Skipped []struct {
-			Commodity string `json:"commodity"`
-			Reason    string `json:"reason"`
-		} `json:"skipped"`
-	}
-	if err := json.Unmarshal([]byte(out), &second); err != nil {
-		t.Fatalf("unmarshal rerun: %v out=%s", err, out)
-	}
-	if second.Count != 0 {
-		t.Fatalf("rerun count=%d, want 0", second.Count)
-	}
-	unchangedCount := 0
-	for _, skipped := range second.Skipped {
-		if skipped.Commodity == "USD" && skipped.Reason == "unchanged" {
-			unchangedCount++
-		}
-	}
-	if unchangedCount != 3 {
-		t.Fatalf("rerun unchanged skipped=%d, want 3: %+v", unchangedCount, second.Skipped)
 	}
 }
 
-func TestRunPriceBackfillDedupsFallbackDates(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.URL.Path, "D.USD.EUR") {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", "text/csv")
-		fmt.Fprint(w, "KEY,FREQ,CURRENCY,CURRENCY_DENOM,TIME_PERIOD,OBS_VALUE\nD.USD.EUR.SP00.A,D,USD,EUR,2026-01-02,7.2500\n")
-	}))
-	defer server.Close()
+func TestRunPriceBackfillValidationErrors(t *testing.T) {
 	entry, _ := backfillTestLedger(t, "")
-	cfg := `{
-  "version": 2,
-  "default_quote": "EUR",
-  "target": "prices.bean",
-  "concurrency": 2,
-  "routes": [
-    {"pattern": "USD", "source": "ecb"}
-  ]
-}`
-	writeRouteConfig(t, filepath.Dir(entry), cfg)
-	code, out, errOut := runBackfill(t,
-		"--json", "--from", "2026-01-05", "--to", "2026-01-09", "--step", "daily",
-		"--endpoint", server.URL, "--cache-dir", t.TempDir(), entry)
-	if code != 0 || errOut != "" {
-		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	backfillTencentConfig(t, filepath.Dir(entry))
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "missing from", args: []string{"--to", "2026-01-31"}, want: "--from is required"},
+		{name: "bad from", args: []string{"--from", "2026-1-1"}, want: "invalid --from"},
+		{name: "bad to", args: []string{"--from", "2026-01-01", "--to", "nope"}, want: "invalid --to"},
+		{name: "reversed", args: []string{"--from", "2026-02-01", "--to", "2026-01-01"}, want: "--from must not be after --to"},
+		{name: "bad freq", args: []string{"--from", "2026-01-01", "--freq", "hourly"}, want: "invalid --freq"},
+		{name: "apply without snapshot", args: []string{"--from", "2026-01-01", "--apply"}, want: "--snapshot-id is required"},
+		{name: "dry-run and apply", args: []string{"--from", "2026-01-01", "--dry-run", "--apply"}, want: "cannot be combined"},
 	}
-	var payload struct {
-		Count   int `json:"count"`
-		Updates []struct {
-			Quote struct {
-				Date string `json:"date"`
-			} `json:"quote"`
-		} `json:"updates"`
-		Skipped []struct {
-			Reason string `json:"reason"`
-		} `json:"skipped"`
-		Directive string `json:"directive"`
-	}
-	if err := json.Unmarshal([]byte(out), &payload); err != nil {
-		t.Fatalf("unmarshal: %v out=%s", err, out)
-	}
-	if payload.Count != 1 || len(payload.Updates) != 1 || payload.Updates[0].Quote.Date != "2026-01-02" {
-		t.Fatalf("payload=%+v", payload)
-	}
-	if !strings.Contains(payload.Directive, "2026-01-02 price USD ") || !strings.Contains(payload.Directive, " EUR") {
-		t.Fatalf("directive=%q", payload.Directive)
-	}
-	duplicates := 0
-	for _, skipped := range payload.Skipped {
-		if skipped.Reason == "duplicate" {
-			duplicates++
-		}
-	}
-	if duplicates != 4 {
-		t.Fatalf("duplicates=%d skipped=%+v", duplicates, payload.Skipped)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, _, errOut := runPriceCommand(t, append([]string{"price", "backfill"}, append(tc.args, entry)...)...)
+			if code != 2 || !strings.Contains(errOut, tc.want) {
+				t.Fatalf("code=%d err=%q, want %q", code, errOut, tc.want)
+			}
+		})
 	}
 }
 
-func TestRunPriceBackfillCommodityFilter(t *testing.T) {
-	server := backfillYahooServer(t, nil)
-	dir := t.TempDir()
-	pricePath := filepath.Join(dir, "prices.bean")
-	if err := os.WriteFile(pricePath, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	entry := filepath.Join(dir, "main.bean")
+func TestRunPriceBackfillSortTarget(t *testing.T) {
 	body := strings.Join([]string{
-		`option "operating_currency" "CNY"`,
-		`include "prices.bean"`,
-		"2026-01-01 open Assets:Cash USD",
-		"2026-01-01 open Assets:Stock AAPL",
-		"2026-01-01 open Equity:Opening",
-		"2026-01-02 * \"Init\"",
-		"  Assets:Cash 10 USD",
-		"  Assets:Stock 5 AAPL",
-		"  Equity:Opening",
+		"; header comment",
+		"2026-01-05 price STOCKA_600000 2.00 CNY",
+		"2026-01-02 price STOCKA_600000 1.00 CNY",
+		"2026-01-05 price STOCKA_600000 2.50 CNY",
 		"",
 	}, "\n")
-	if err := os.WriteFile(entry, []byte(body), 0o600); err != nil {
+	entry, pricePath := backfillTestLedger(t, body)
+	server := backfillTencentServer(t, nil)
+	backfillTencentConfig(t, filepath.Dir(entry))
+
+	// Restrict to an unrouted commodity so the plan holds no new quotes and
+	// only the sort runs.
+	code, out, errOut := runPriceCommand(t,
+		"price", "backfill",
+		"--from", "2026-01-01", "--to", "2026-01-31",
+		"--commodities", "UNROUTED",
+		"--sort-target", "--json",
+		entry,
+	)
+	if code != 0 || errOut != "" {
+		t.Fatalf("dry-run code=%d out=%q err=%q", code, out, errOut)
+	}
+	var dryRun struct {
+		SnapshotID  string `json:"snapshot_id"`
+		Count       int    `json:"count"`
+		SortTarget  bool   `json:"sort_target"`
+		SortChanged bool   `json:"sort_changed"`
+	}
+	if err := json.Unmarshal([]byte(out), &dryRun); err != nil {
+		t.Fatalf("unmarshal: %v out=%s", err, out)
+	}
+	if !dryRun.SortTarget || !dryRun.SortChanged || dryRun.Count != 0 {
+		t.Fatalf("payload = %+v", dryRun)
+	}
+	original, err := os.ReadFile(pricePath)
+	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := `{
+	if string(original) != body {
+		t.Fatal("dry-run modified the target file")
+	}
+
+	code, out, errOut = runPriceCommand(t,
+		"price", "backfill",
+		"--from", "2026-01-01", "--to", "2026-01-31",
+		"--commodities", "UNROUTED",
+		"--sort-target", "--apply", "--snapshot-id", dryRun.SnapshotID,
+		"--endpoint", server.URL,
+		entry,
+	)
+	if code != 0 || errOut != "" {
+		t.Fatalf("apply code=%d out=%q err=%q", code, out, errOut)
+	}
+	sorted, err := os.ReadFile(pricePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{
+		"; header comment",
+		"",
+		"2026-01-02 price STOCKA_600000 1.00 CNY",
+		"2026-01-05 price STOCKA_600000 2.50 CNY",
+		"",
+	}, "\n")
+	if string(sorted) != want {
+		t.Fatalf("sorted =\n%s\nwant:\n%s", sorted, want)
+	}
+}
+
+func TestRunPriceBackfillRequiresRouteConfig(t *testing.T) {
+	entry, _ := backfillTestLedger(t, "")
+	code, _, errOut := runPriceCommand(t, "price", "backfill", "--from", "2026-01-01", entry)
+	if code != 1 || !strings.Contains(errOut, "route config is required") {
+		t.Fatalf("code=%d err=%q", code, errOut)
+	}
+}
+
+func TestRunPriceBackfillReportsSourceFailure(t *testing.T) {
+	entry, _ := backfillTestLedger(t, "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	writeRouteConfig(t, filepath.Dir(entry), `{
   "version": 2,
   "default_quote": "CNY",
   "target": "prices.bean",
+  "max_age_days": 3,
+  "concurrency": 1,
   "routes": [
-    {"pattern": "USD", "source": "yahoo", "symbol": "USD=X"},
-    {"pattern": "AAPL", "source": "yahoo", "symbol": "AAPL"}
+    {"pattern": "STOCKA_*", "source": "tencent"}
   ]
-}`
-	writeRouteConfig(t, dir, cfg)
-	code, out, errOut := runBackfill(t,
-		"--json", "--from", "2026-01-05", "--to", "2026-01-16", "--step", "weekly",
-		"--commodity", "USD", "--endpoint", server.URL, "--cache-dir", "", entry)
+}`)
+	code, out, errOut := runPriceCommand(t,
+		"price", "backfill",
+		"--from", "2026-01-01", "--to", "2026-01-05",
+		"--endpoint", server.URL, "--json",
+		entry,
+	)
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
 	var payload struct {
-		Count   int `json:"count"`
-		Updates []struct {
-			Commodity string `json:"commodity"`
-		} `json:"updates"`
+		Count  int `json:"count"`
+		Failed []struct {
+			Base   string `json:"base"`
+			Source string `json:"source"`
+			Error  string `json:"error"`
+		} `json:"failed"`
 	}
 	if err := json.Unmarshal([]byte(out), &payload); err != nil {
 		t.Fatalf("unmarshal: %v out=%s", err, out)
 	}
-	if payload.Count != 3 {
-		t.Fatalf("count=%d payload=%+v", payload.Count, payload)
-	}
-	for _, update := range payload.Updates {
-		if update.Commodity != "USD" {
-			t.Fatalf("unexpected commodity %q", update.Commodity)
-		}
+	if payload.Count != 0 || len(payload.Failed) != 1 || payload.Failed[0].Base != "STOCKA_600000" {
+		t.Fatalf("payload = %+v", payload)
 	}
 }

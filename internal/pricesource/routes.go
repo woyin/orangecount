@@ -55,6 +55,9 @@ type Route struct {
 	Symbol  string `json:"symbol,omitempty"`
 	Product string `json:"product,omitempty"`
 	Quote   string `json:"quote,omitempty"`
+	// FallbackSource optionally names a second online source tried when Source
+	// fails. It is validated against the supported online source kinds.
+	FallbackSource string `json:"fallback_source,omitempty"`
 }
 
 // RouteConfig is the auditable on-disk form of the price routing table.
@@ -80,12 +83,13 @@ type routeConfigWire struct {
 }
 
 type routeWire struct {
-	Pattern string          `json:"pattern"`
-	Source  string          `json:"source"`
-	Name    string          `json:"name,omitempty"`
-	Symbol  string          `json:"symbol,omitempty"`
-	Product string          `json:"product,omitempty"`
-	Quote   json.RawMessage `json:"quote"`
+	Pattern        string          `json:"pattern"`
+	Source         string          `json:"source"`
+	Name           string          `json:"name,omitempty"`
+	Symbol         string          `json:"symbol,omitempty"`
+	Product        string          `json:"product,omitempty"`
+	Quote          json.RawMessage `json:"quote"`
+	FallbackSource json.RawMessage `json:"fallback_source"`
 }
 
 // ParseRouteConfig decodes and validates a route config. Unknown fields are
@@ -109,7 +113,7 @@ func ParseRouteConfig(data []byte) (*RouteConfig, error) {
 	}
 	hasV2Field := len(wire.DefaultQuote) > 0 || len(wire.Target) > 0 || len(wire.MaxAgeDays) > 0 || len(wire.Concurrency) > 0
 	for _, route := range wire.Routes {
-		if len(route.Quote) > 0 {
+		if len(route.Quote) > 0 || len(route.FallbackSource) > 0 {
 			hasV2Field = true
 		}
 	}
@@ -183,6 +187,13 @@ func ParseRouteConfig(data []byte) (*RouteConfig, error) {
 			}
 			route.Quote = strings.TrimSpace(quote)
 		}
+		if len(wireRoute.FallbackSource) > 0 {
+			fallback, err := decodePresentString(wireRoute.FallbackSource, "fallback_source")
+			if err != nil {
+				return nil, fmt.Errorf("%w: route %d: %v", ErrInvalidRoute, index+1, err)
+			}
+			route.FallbackSource = strings.TrimSpace(fallback)
+		}
 		if err := route.validate(); err != nil {
 			return nil, fmt.Errorf("%w: route %d: %v", ErrInvalidRoute, index+1, err)
 		}
@@ -253,7 +264,12 @@ func (r Route) validate() error {
 		return errors.New("source is required")
 	}
 	if !IsOnlineKind(source) {
-		return fmt.Errorf("unknown source %q (allowed: eastmoney, ecb, sge, tencent, yahoo)", r.Source)
+		return fmt.Errorf("unknown source %q (allowed: eastmoney, ecb, cfets, sge, tencent, yahoo)", r.Source)
+	}
+	if fallback := strings.ToLower(strings.TrimSpace(r.FallbackSource)); fallback != "" {
+		if !IsOnlineKind(fallback) {
+			return fmt.Errorf("unknown fallback_source %q (allowed: eastmoney, ecb, cfets, sge, tencent, yahoo)", r.FallbackSource)
+		}
 	}
 	if quote := strings.TrimSpace(r.Quote); quote != "" {
 		if err := validateCurrency(quote); err != nil {
@@ -293,11 +309,12 @@ func (r Route) Spec(base, quote, date string) Spec {
 		quoteValue = strings.TrimSpace(r.Quote)
 	}
 	spec := Spec{
-		Kind:  strings.ToLower(strings.TrimSpace(r.Source)),
-		Name:  strings.TrimSpace(r.Name),
-		Base:  strings.TrimSpace(base),
-		Quote: quoteValue,
-		Date:  strings.TrimSpace(date),
+		Kind:           strings.ToLower(strings.TrimSpace(r.Source)),
+		Name:           strings.TrimSpace(r.Name),
+		Base:           strings.TrimSpace(base),
+		Quote:          quoteValue,
+		Date:           strings.TrimSpace(date),
+		FallbackSource: strings.ToLower(strings.TrimSpace(r.FallbackSource)),
 	}
 	switch spec.Kind {
 	case "yahoo":
