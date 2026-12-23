@@ -4,6 +4,14 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+## [0.6.0] - 2026-12-23
+
+### Added
+
+- **Site-wide Apache ECharts interactive charts (default)**: upgraded Balance Sheet, Income Statement, Account, Generic, Portfolio, Commodities, Query, and Events charts to Apache ECharts 6 with gradient area fills, monthly plotted data points, Hi/Lo extrema & average guides, MoM delta tooltips, DataZoom sliders with quick time presets (`6M`/`1Y`/`3Y`/`ALL`), interactive Treemap/Sunburst hierarchy drill-down, Portfolio asset-class donut chart, and 2× PNG export (with one-click `Classic` / `?chart_layer=classic` switch-back to the Fava parity baseline).
+- **CFETS official CNY FX price source (`cfets`) & route fallback**: added China Foreign Exchange Trade System (`chinamoney.com.cn`) central parity FX lookups (supporting `USD`, `EUR`, `JPY` with exact `100JPY/100` arithmetic, `HKD`, `GBP`, `AUD`, `NZD`, `SGD`, `CHF`, `CAD`) plus `fallback_source` route configuration for automatic failover (e.g., `cfets` → `ecb`).
+- **Historical price range backfill (`orangecount price backfill`)**: added `RangeSource` historical range queries for `tencent`, `eastmoney`, `ecb`, and `cfets`, `daily`/`weekly`/`monthly` quote sampling, and the `orangecount price backfill` CLI with `--from`, `--to`, `--freq`, `--commodities`, two-step `--dry-run`/`--apply`, and `--sort-target` deduplication/sorting.
+
 ## [0.5.3] - 2026-12-23
 
 ### Added
