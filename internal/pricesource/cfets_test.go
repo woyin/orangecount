@@ -253,7 +253,7 @@ func TestCFETSWeekendLookback(t *testing.T) {
 	if queries[0].StartDate != "2026-12-17" || queries[0].EndDate != "2026-12-27" {
 		t.Fatalf("window=%s..%s, want 2026-12-17..2026-12-27", queries[0].StartDate, queries[0].EndDate)
 	}
-	if queries[0].Currency != "USD/CNY" || queries[0].PageSize != 100 {
+	if queries[0].Currency != "USD/CNY" || queries[0].PageSize != 50 {
 		t.Fatalf("query=%+v", queries[0])
 	}
 }

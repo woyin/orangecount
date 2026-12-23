@@ -26,7 +26,7 @@ const (
 	defaultCFETSRetryDelay    = 100 * time.Millisecond
 	defaultCFETSMaxRetryDelay = 2 * time.Second
 	cfetsMaxResponseBytes     = 2 << 20
-	cfetsPageSize             = 100
+	cfetsPageSize             = 50
 	cfetsLookbackDays         = 10
 	cfetsMaxPages             = 200
 	cfetsPairColumn           = "CNY"
@@ -441,6 +441,8 @@ func (c *CFETS) fetchPageOnce(ctx context.Context, column, start, end string, pa
 		return nil, 0, false, 0, upstreamRequestError(fmt.Sprintf("CFETS request %s", column), err)
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Referer", "https://www.chinamoney.com.cn/chinese/bkccpr/")
+	req.Header.Set("User-Agent", "Mozilla/5.0")
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, 0, true, 0, upstreamRequestError(fmt.Sprintf("CFETS request %s", column), err)
