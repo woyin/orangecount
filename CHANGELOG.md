@@ -4,6 +4,20 @@ All notable changes to OrangeCount are documented in this file.
 
 ## Unreleased
 
+## [0.7.0] - 2026-12-24
+
+### Added
+
+- **Household Financial Dashboard (`/dashboard`)**: one-screen household overview with 6 KPI cards (net worth, monthly income, monthly expense with MoM delta, monthly net savings & savings rate, pure-investment market value/gain, credit card dues), 24-month net worth & cash-flow ECharts trend, savings-rate gauge, ECharts Sankey household cash-flow diagram, credit card balances breakdown, and top spending categories.
+- **Budget & Recurring Transactions (`/budget`)**: monthly/yearly category budget tracking (loaded from `orangecount.budget.json` or ledger `custom "budget"` directives) with `OK`/`WARNING`/`EXCEEDED` alerts and online budget rule editing, plus recurring transaction templates with automatic booked/due detection and one-click preview/atomic commit.
+- **Web Drag-and-Drop Reconcile Workbench (`/reconcile`)**: upload Alipay CSV, WeChat Pay CSV/XLSX, CMB PDF, or CGB PDF statements directly in the browser, auto-detect importer and highlight missing/amount-mismatch/refund-offset/ledger-extra rows, assign expense accounts, and batch-commit missing transactions atomically to the target `.bean` file.
+- **Mobile-first PWA & Quick Entry (`/quick-entry`, `/manifest.webmanifest`, `/sw.js`)**: installable PWA manifest & service worker plus a mobile-optimized quick-entry form reusing `orangecount.quick-account.v1` account chips and frequent payees for 3-second expense/income/transfer entry with live Beancount preview and atomic commit.
+
+### Fixed & Improved
+
+- **Complete zh-CN / en i18n across all OrangeCount workspaces**: added full Simplified Chinese and English translations across the sidebar, `PageTitle` header, and all 6 OrangeCount views (`Dashboard`, `Portfolio`, `Budget`, `Reconcile`, `Quick Entry`, `Prices`).
+- **Exact rational number formatting, overflow prevention & dark-mode contrast**: formatted `AVERAGE`-produced exact fractions (e.g., `a/b`) into thousand-separated decimals with full exact values preserved in hover `title` tooltips, enforced card/grid/table overflow boundaries, fixed dark-mode pill/badge contrast, and fixed `Positions / Missing Prices` fallback counts in `Portfolio`.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added
